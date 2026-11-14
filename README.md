@@ -1,10 +1,10 @@
 # Kyrqen
 
-**Every shipment. One source of truth.**
+**Freight paperwork, made operational.**
 
 Kyrqen is a document-first trade operations workspace. Its initial product foundation converts uploaded freight PDFs into structured shipment records that authorized logistics teams can review.
 
-The longer-term positioning is **The Autonomous Intelligence Layer for Global Trade**. The application in this repository is an early, working foundation—not a claim that autonomous customs processing, carrier integrations, customer pilots, security certification or payment rails already exist.
+The long-term vision is an intelligence layer for global trade. That is a direction, not a claim that autonomous trade operations are already delivered. The application in this repository is an early, working foundation—not a claim that autonomous customs processing, carrier integrations, customer pilots, security certification or payment rails already exist.
 
 ## Implemented in this foundation
 
