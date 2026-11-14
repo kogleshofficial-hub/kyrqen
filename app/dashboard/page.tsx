@@ -1,0 +1,114 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { signOutAction, createOrganizationAction } from "@/app/actions";
+import { createClient } from "@/lib/supabase/server";
+import { DashboardClient } from "./dashboard-client";
+
+export const metadata: Metadata = { title: "Operations" };
+export const dynamic = "force-dynamic";
+
+type Organization = { id: string; name: string; slug: string };
+type Shipment = {
+  id: string;
+  organization_id: string;
+  tracking_number: string | null;
+  carrier: string | null;
+  origin_port: string | null;
+  destination_port: string | null;
+  status: string;
+  created_at: string;
+};
+
+export default async function DashboardPage({
+  searchParams
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const supabase = await createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) redirect("/login");
+
+  const { data: organizationRows, error: organizationError } = await supabase
+    .from("organizations")
+    .select("id, name, slug")
+    .order("created_at", { ascending: true });
+
+  const organizations = (organizationRows ?? []) as Organization[];
+  const organizationIds = organizations.map((organization) => organization.id);
+
+  let shipments: Shipment[] = [];
+  let shipmentError: string | null = null;
+
+  if (organizationIds.length > 0) {
+    const result = await supabase
+      .from("shipments")
+      .select("id, organization_id, tracking_number, carrier, origin_port, destination_port, status, created_at")
+      .in("organization_id", organizationIds)
+      .order("created_at", { ascending: false })
+      .limit(30);
+
+    if (result.error) shipmentError = result.error.message;
+    shipments = (result.data ?? []) as Shipment[];
+  }
+
+  const params = await searchParams;
+  const createError = params.error === "organization-name"
+    ? "Workspace names must contain between 2 and 150 characters."
+    : params.error === "organization-create"
+      ? "The workspace could not be created. Check the database migration and try again."
+      : null;
+
+  return (
+    <main className="dashboard-shell">
+      <header className="dashboard-header">
+        <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
+        <div className="dashboard-user">
+          <span>{authData.user.email}</span>
+          <form action={signOutAction}><button className="button button-secondary" type="submit">Sign out</button></form>
+        </div>
+      </header>
+
+      <section className="dashboard-main">
+        <div className="dashboard-title-row">
+          <div>
+            <div className="eyebrow">TRADE OPERATIONS / WORKSPACE</div>
+            <h1>Operations overview</h1>
+            <p className="dashboard-subtitle">Your organization&apos;s shipment records and source documents.</p>
+          </div>
+          {organizations.length > 0 ? (
+            <div className="workspace-select">{organizations.length} workspace{organizations.length === 1 ? "" : "s"} available</div>
+          ) : null}
+        </div>
+
+        {organizationError ? (
+          <div className="dashboard-alert">
+            The Kyrqen database tables are not available yet. Apply the migration in supabase/migrations before using the workspace. Database response: {organizationError.message}
+          </div>
+        ) : null}
+        {createError ? <div className="dashboard-alert">{createError}</div> : null}
+
+        {organizations.length === 0 ? (
+          <section className="panel org-card">
+            <div className="eyebrow">FIRST STEP</div>
+            <h2>Create your organization workspace</h2>
+            <p>The account that creates the workspace becomes its owner. You can invite and assign teammates after the membership management flow is enabled.</p>
+            <form className="create-org-form" action={createOrganizationAction}>
+              <input name="name" required minLength={2} maxLength={150} placeholder="Company or organization name" aria-label="Organization name" />
+              <button className="button button-primary" type="submit">Create workspace ↗</button>
+            </form>
+          </section>
+        ) : (
+          <>
+            <div className="dashboard-metrics">
+              <div className="metric-card"><span>Shipments recorded</span><strong>{shipments.length}</strong><small>Latest 30 records across your workspaces</small></div>
+              <div className="metric-card"><span>Organizations</span><strong>{organizations.length}</strong><small>Workspaces you can access</small></div>
+              <div className="metric-card"><span>Document workflow</span><strong>Ready</strong><small>PDF upload and extraction endpoint configured</small></div>
+            </div>
+            <DashboardClient organizations={organizations} shipments={shipments} shipmentError={shipmentError} />
+          </>
+        )}
+      </section>
+    </main>
+  );
+}
