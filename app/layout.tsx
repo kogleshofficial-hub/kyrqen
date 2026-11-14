@@ -4,10 +4,10 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Kyrqen — Every shipment. One source of truth.",
+    default: "Kyrqen — Freight paperwork, made operational.",
     template: "%s | Kyrqen"
   },
-  description: "The autonomous intelligence layer for global trade. Turn freight documents into structured shipment operations.",
+  description: "Document intelligence for global freight operations. Turn freight documents into structured shipment records that teams can review.",
   metadataBase: new URL("https://kyrqen.io"),
   applicationName: "Kyrqen"
 };
