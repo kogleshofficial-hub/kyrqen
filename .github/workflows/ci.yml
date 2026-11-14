@@ -38,6 +38,4 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
-          OPENAI_API_KEY: sk-ci-placeholder
-          OPENAI_MODEL: gpt-4.1
-          NEXT_PUBLIC_APP_URL: https://kyrqen.io
+          NEXT_PUBLIC_APP_URL: https://kyrqen.vercel.app
