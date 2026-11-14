@@ -71,7 +71,6 @@ async function readPdfPages(buffer: Buffer): Promise<PageText[]> {
     data: new Uint8Array(buffer),
     useSystemFonts: true,
     disableFontFace: true,
-    isEvalSupported: false,
     verbosity: 0,
   });
   const pdf = await task.promise;
@@ -100,7 +99,7 @@ async function readPdfPages(buffer: Buffer): Promise<PageText[]> {
     }
     return pages;
   } finally {
-    await pdf.destroy();
+    await task.destroy();
   }
 }
 
@@ -128,7 +127,7 @@ function findLabel(
       const line = page.lines[index];
       const match = label.exec(line);
       if (!match) continue;
-      let candidate = line.slice(match.index + match[0].length).replace(/^\s*[:#\-–.]\s*/, "").trim();
+      let candidate: string | null = line.slice(match.index + match[0].length).replace(/^\s*[:#\-–.]\s*/, "").trim();
       if (!candidate) {
         const next = page.lines[index + 1]?.trim() ?? "";
         if (next && !/^(?:port of|place of|final destination|gross weight|net weight|container|vessel|voyage|shipper|consignee|booking|bill of lading|b\/l no)/i.test(next)) {
