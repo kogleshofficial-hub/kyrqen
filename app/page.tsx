@@ -39,8 +39,8 @@ export default function HomePage() {
 
       <section className="hero container">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="status-dot" /> AUTONOMOUS TRADE INTELLIGENCE</div>
-          <h1>Every shipment.<br /><span>One source of truth.</span></h1>
+          <div className="eyebrow"><span className="status-dot" /> FREIGHT DOCUMENT INTELLIGENCE</div>
+          <h1>Freight paperwork.<br /><span>Made operational.</span></h1>
           <p className="hero-lede">
             Turn freight documents into structured shipment intelligence. Give your operations team a clearer view of every record, handoff and exception.
           </p>
@@ -108,7 +108,7 @@ export default function HomePage() {
         <Link className="button button-primary button-large" href="/signup">Create your Kyrqen workspace <span aria-hidden="true">↗</span></Link>
       </section>
 
-      <footer className="site-footer container"><Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link><span>Every shipment. One source of truth.</span><span>© {new Date().getFullYear()} Kyrqen</span></footer>
+      <footer className="site-footer container"><Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link><span>Freight paperwork, made operational.</span><span>© {new Date().getFullYear()} Kyrqen</span></footer>
     </main>
   );
 }
