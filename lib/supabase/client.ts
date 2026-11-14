@@ -1,6 +1,7 @@
 import { createBrowserClient } from "@supabase/ssr";
+import type { Database } from "@/types/database.types";
 
-let browserClient: ReturnType<typeof createBrowserClient> | undefined;
+let browserClient: ReturnType<typeof createBrowserClient<Database>> | undefined;
 
 export function createClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -10,6 +11,6 @@ export function createClient() {
     throw new Error("Supabase public environment variables are missing.");
   }
 
-  browserClient ??= createBrowserClient(url, key);
+  browserClient ??= createBrowserClient<Database>(url, key);
   return browserClient;
 }
