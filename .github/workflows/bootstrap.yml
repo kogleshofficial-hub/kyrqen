@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "source/Kyrqen-source.tar.gz.b64"
+      - "source/Kyrqen-source.tar.xz.b64"
 
 permissions:
   contents: write
@@ -21,7 +21,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/kyrqen-source"
-          base64 -d source/Kyrqen-source.tar.gz.b64 | tar -xz -C "$RUNNER_TEMP/kyrqen-source"
+          base64 -d source/Kyrqen-source.tar.xz.b64 | tar -xJ -C "$RUNNER_TEMP/kyrqen-source"
           cp -a "$RUNNER_TEMP/kyrqen-source/kyrqen/." .
           rm -rf source
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
