@@ -8,15 +8,21 @@ import { DashboardClient } from "./dashboard-client";
 export const metadata: Metadata = { title: "Operations" };
 export const dynamic = "force-dynamic";
 
-type Organization = { id: string; name: string; slug: string };
+type Organization = { id: string; name: string; slug: string; inbound_email_alias: string };
 type Shipment = {
   id: string;
   organization_id: string;
+  reference: string | null;
   tracking_number: string | null;
   carrier: string | null;
   origin_port: string | null;
   destination_port: string | null;
   status: string;
+  risk_level: string;
+  demurrage_deadline: string | null;
+  estimated_demurrage_daily_rate: number | null;
+  demurrage_currency: string | null;
+  customs_required: boolean;
   created_at: string;
 };
 type DocumentRecord = {
@@ -31,6 +37,16 @@ type DocumentRecord = {
   processing_error: string | null;
   created_at: string;
 };
+type RiskAlert = {
+  shipmentId: string;
+  trackingNumber: string;
+  riskLevel: "at_risk" | "critical_delay";
+  deadline: string | null;
+  hoursRemaining: number | null;
+  customsMissing: boolean;
+  dailyRate: number | null;
+  currency: string | null;
+};
 
 export default async function DashboardPage({
   searchParams
@@ -40,12 +56,11 @@ export default async function DashboardPage({
   const supabase = await createClient();
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) redirect("/login");
+  const db = supabase as unknown as { from: (table: string) => any };
 
-  const { data: organizationRows, error: organizationError } = await supabase
-    .from("organizations")
-    .select("id, name, slug")
+  const { data: organizationRows, error: organizationError } = await db.from("organizations")
+    .select("id, name, slug, inbound_email_alias")
     .order("created_at", { ascending: true });
-
   const organizations = (organizationRows ?? []) as Organization[];
   const organizationIds = organizations.map((organization) => organization.id);
 
@@ -56,26 +71,30 @@ export default async function DashboardPage({
   let reviewCount = 0;
   let shipmentError: string | null = null;
   let documentError: string | null = null;
+  let customsDocumentShipmentIds = new Set<string>();
 
   if (organizationIds.length > 0) {
-    const [shipmentResult, documentResult, reviewResult] = await Promise.all([
-      supabase
-        .from("shipments")
-        .select("id, organization_id, tracking_number, carrier, origin_port, destination_port, status, created_at", { count: "exact" })
+    const [shipmentResult, documentResult, reviewResult, customsResult] = await Promise.all([
+      db.from("shipments")
+        .select("id, organization_id, reference, tracking_number, carrier, origin_port, destination_port, status, risk_level, demurrage_deadline, estimated_demurrage_daily_rate, demurrage_currency, customs_required, created_at", { count: "exact" })
         .in("organization_id", organizationIds)
         .order("created_at", { ascending: false })
         .limit(30),
-      supabase
-        .from("documents")
+      db.from("documents")
         .select("id, organization_id, shipment_id, document_type, processing_status, file_name, file_size, missing_fields, processing_error, created_at", { count: "exact" })
         .in("organization_id", organizationIds)
         .order("created_at", { ascending: false })
         .limit(20),
-      supabase
-        .from("documents")
+      db.from("documents")
         .select("id", { count: "exact", head: true })
         .in("organization_id", organizationIds)
-        .eq("processing_status", "needs_review")
+        .eq("processing_status", "needs_review"),
+      db.from("documents")
+        .select("shipment_id")
+        .in("organization_id", organizationIds)
+        .eq("document_type", "customs_declaration")
+        .in("processing_status", ["processed", "needs_review"])
+        .limit(1000)
     ]);
 
     if (shipmentResult.error) shipmentError = shipmentResult.error.message;
@@ -85,10 +104,33 @@ export default async function DashboardPage({
     shipmentCount = shipmentResult.count ?? shipments.length;
     documentCount = documentResult.count ?? documents.length;
     reviewCount = reviewResult.count ?? 0;
-    if (reviewResult.error) {
-      documentError = documentError ?? "The review queue count could not be loaded.";
-    }
+    customsDocumentShipmentIds = new Set<string>((customsResult.data ?? []).map((row: { shipment_id: string | null }) => row.shipment_id).filter((id: string | null): id is string => !!id));
+    if (reviewResult.error || customsResult.error) documentError = documentError ?? "Some document checks could not be loaded.";
   }
+
+  const now = Date.now();
+  const riskAlerts: RiskAlert[] = shipments.flatMap((shipment) => {
+    if (shipment.status === "delivered") return [];
+    const hoursRemaining = shipment.demurrage_deadline ? (Date.parse(shipment.demurrage_deadline) - now) / 3_600_000 : null;
+    const customsMissing = shipment.customs_required && !customsDocumentShipmentIds.has(shipment.id);
+    let riskLevel: "at_risk" | "critical_delay" | null = null;
+    if (hoursRemaining !== null && hoursRemaining <= 0) riskLevel = "critical_delay";
+    else if (hoursRemaining !== null && hoursRemaining <= 48) riskLevel = "at_risk";
+    else if (customsMissing) riskLevel = "at_risk";
+    else if (shipment.risk_level === "critical_delay") riskLevel = "critical_delay";
+    else if (shipment.risk_level === "at_risk") riskLevel = "at_risk";
+    if (!riskLevel) return [];
+    return [{
+      shipmentId: shipment.id,
+      trackingNumber: shipment.tracking_number || shipment.reference || shipment.id.slice(0, 8),
+      riskLevel,
+      deadline: shipment.demurrage_deadline,
+      hoursRemaining,
+      customsMissing,
+      dailyRate: shipment.estimated_demurrage_daily_rate,
+      currency: shipment.demurrage_currency
+    }];
+  });
 
   const params = await searchParams;
   const createError = params.error === "organization-name"
@@ -112,17 +154,13 @@ export default async function DashboardPage({
           <div>
             <div className="eyebrow">TRADE OPERATIONS / WORKSPACE</div>
             <h1>Operations overview</h1>
-            <p className="dashboard-subtitle">Your organization&apos;s shipment records and source documents.</p>
+            <p className="dashboard-subtitle">Your organization's shipment records and source documents.</p>
           </div>
-          {organizations.length > 0 ? (
-            <div className="workspace-select">{organizations.length} workspace{organizations.length === 1 ? "" : "s"} available</div>
-          ) : null}
+          {organizations.length > 0 ? <div className="workspace-select">{organizations.length} workspace{organizations.length === 1 ? "" : "s"} available</div> : null}
         </div>
 
         {organizationError ? (
-          <div className="dashboard-alert">
-            The Kyrqen database tables are not available yet. Apply the migration in supabase/migrations before using the workspace. Database response: {organizationError.message}
-          </div>
+          <div className="dashboard-alert">The Kyrqen database tables are not available yet. Apply the migration in supabase/migrations before using the workspace. Database response: {organizationError.message}</div>
         ) : null}
         {createError ? <div className="dashboard-alert">{createError}</div> : null}
 
@@ -147,6 +185,7 @@ export default async function DashboardPage({
               organizations={organizations}
               shipments={shipments}
               documents={documents}
+              riskAlerts={riskAlerts}
               shipmentError={shipmentError}
               documentError={documentError}
             />
