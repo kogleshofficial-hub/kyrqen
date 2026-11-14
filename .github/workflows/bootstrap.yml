@@ -23,6 +23,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/kyrqen-source"
           cat source/chunks/*.b64 | base64 -d | tar -xJ -C "$RUNNER_TEMP/kyrqen-source"
           cp -a "$RUNNER_TEMP/kyrqen-source/kyrqen/." .
+          rm -f .github/workflows/ci.yml README.md.tmp
           rm -rf source
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           git config user.name "github-actions[bot]"
