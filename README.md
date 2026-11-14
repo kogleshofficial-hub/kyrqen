@@ -15,7 +15,8 @@ The long-term vision is an intelligence layer for global trade. That is a direct
 - PostgreSQL RLS policies and a private Storage bucket scoped by organization UUID.
 - Authenticated PDF upload, SHA-256 file fingerprinting, OpenAI Responses API extraction and Zod structured-output validation.
 - Human-review state when required shipment fields are missing.
-- Shipment dashboard with recent records.
+- Shipment dashboard with exact total counts, recent records and a document register.
+- Authenticated PDF downloads through short-lived signed URLs; private Storage objects are never made public.
 
 ## Stack
 

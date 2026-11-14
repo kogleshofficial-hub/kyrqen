@@ -215,3 +215,32 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .create-org-form .button { min-height: 43px; }
   .upload-actions { align-items: stretch; flex-direction: column; }
 }
+
+.document-panel { margin-top: 14px; }
+.document-table-wrap { overflow-x: auto; }
+.document-table { width: 100%; border-collapse: collapse; text-align: left; }
+.document-table th { padding: 12px 16px; color: #728195; font-size: 8px; letter-spacing: 1px; font-weight: 800; white-space: nowrap; }
+.document-table td { padding: 13px 16px; border-top: 1px solid rgba(161,178,198,.09); color: #b9c4d0; font-size: 10px; white-space: nowrap; vertical-align: middle; }
+.document-file-cell { min-width: 230px; white-space: normal !important; }
+.document-file-cell strong, .document-file-cell small { display: block; }
+.document-file-cell strong { color: #edf2f7; font-size: 10px; overflow-wrap: anywhere; }
+.document-file-cell small { margin-top: 5px; color: #78889a; font-size: 9px; line-height: 1.5; }
+.document-file-cell .document-missing { color: #e6ad85; }
+.document-file-cell .document-error { color: #ed9b8e; }
+.status-tag-processing { color: #e5c98a; border-color: rgba(229,201,138,.25); }
+.status-tag-needs_review { color: #f0b07e; border-color: rgba(240,176,126,.28); background: rgba(240,176,126,.05); }
+.status-tag-failed { color: #ef9d93; border-color: rgba(239,157,147,.28); background: rgba(239,157,147,.05); }
+.status-tag-uploaded { color: #aab8ca; border-color: rgba(170,184,202,.25); }
+.document-download { display: inline-flex; align-items: center; color: #f09a78; font-size: 9px; font-weight: 700; }
+.document-download:hover { color: #ffc0a7; text-decoration: underline; }
+.document-register-footnote { padding: 12px 16px; border-top: 1px solid var(--line); color: #718195; font-size: 9px; line-height: 1.6; }
+.document-error-banner { padding: 0 16px; }
+.extraction-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(120,198,163,.18); }
+.extraction-preview div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.extraction-preview span { color: #829b8e; font-size: 8px; text-transform: uppercase; letter-spacing: .5px; }
+.extraction-preview strong { color: #d2eadc; font-size: 10px; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .document-table th, .document-table td { padding: 11px 12px; }
+  .document-file-cell { min-width: 185px; }
+  .extraction-preview { grid-template-columns: 1fr; }
+}
