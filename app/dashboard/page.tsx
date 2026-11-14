@@ -19,6 +19,18 @@ type Shipment = {
   status: string;
   created_at: string;
 };
+type DocumentRecord = {
+  id: string;
+  organization_id: string;
+  shipment_id: string | null;
+  document_type: string;
+  processing_status: string;
+  file_name: string;
+  file_size: number;
+  missing_fields: string[];
+  processing_error: string | null;
+  created_at: string;
+};
 
 export default async function DashboardPage({
   searchParams
@@ -38,18 +50,44 @@ export default async function DashboardPage({
   const organizationIds = organizations.map((organization) => organization.id);
 
   let shipments: Shipment[] = [];
+  let documents: DocumentRecord[] = [];
+  let shipmentCount = 0;
+  let documentCount = 0;
+  let reviewCount = 0;
   let shipmentError: string | null = null;
+  let documentError: string | null = null;
 
   if (organizationIds.length > 0) {
-    const result = await supabase
-      .from("shipments")
-      .select("id, organization_id, tracking_number, carrier, origin_port, destination_port, status, created_at")
-      .in("organization_id", organizationIds)
-      .order("created_at", { ascending: false })
-      .limit(30);
+    const [shipmentResult, documentResult, reviewResult] = await Promise.all([
+      supabase
+        .from("shipments")
+        .select("id, organization_id, tracking_number, carrier, origin_port, destination_port, status, created_at", { count: "exact" })
+        .in("organization_id", organizationIds)
+        .order("created_at", { ascending: false })
+        .limit(30),
+      supabase
+        .from("documents")
+        .select("id, organization_id, shipment_id, document_type, processing_status, file_name, file_size, missing_fields, processing_error, created_at", { count: "exact" })
+        .in("organization_id", organizationIds)
+        .order("created_at", { ascending: false })
+        .limit(20),
+      supabase
+        .from("documents")
+        .select("id", { count: "exact", head: true })
+        .in("organization_id", organizationIds)
+        .eq("processing_status", "needs_review")
+    ]);
 
-    if (result.error) shipmentError = result.error.message;
-    shipments = (result.data ?? []) as Shipment[];
+    if (shipmentResult.error) shipmentError = shipmentResult.error.message;
+    if (documentResult.error) documentError = documentResult.error.message;
+    shipments = (shipmentResult.data ?? []) as Shipment[];
+    documents = (documentResult.data ?? []) as DocumentRecord[];
+    shipmentCount = shipmentResult.count ?? shipments.length;
+    documentCount = documentResult.count ?? documents.length;
+    reviewCount = reviewResult.count ?? 0;
+    if (reviewResult.error) {
+      documentError = documentError ?? "The review queue count could not be loaded.";
+    }
   }
 
   const params = await searchParams;
@@ -74,7 +112,7 @@ export default async function DashboardPage({
           <div>
             <div className="eyebrow">TRADE OPERATIONS / WORKSPACE</div>
             <h1>Operations overview</h1>
-            <p className="dashboard-subtitle">Your organization&apos;s shipment records and source documents.</p>
+            <p className="dashboard-subtitle">Your organization's shipment records and source documents.</p>
           </div>
           {organizations.length > 0 ? (
             <div className="workspace-select">{organizations.length} workspace{organizations.length === 1 ? "" : "s"} available</div>
@@ -101,11 +139,17 @@ export default async function DashboardPage({
         ) : (
           <>
             <div className="dashboard-metrics">
-              <div className="metric-card"><span>Shipments recorded</span><strong>{shipments.length}</strong><small>Latest 30 records across your workspaces</small></div>
-              <div className="metric-card"><span>Organizations</span><strong>{organizations.length}</strong><small>Workspaces you can access</small></div>
-              <div className="metric-card"><span>Document workflow</span><strong>Ready</strong><small>PDF upload and extraction endpoint configured</small></div>
+              <div className="metric-card"><span>Total shipments</span><strong>{shipmentCount.toLocaleString("en-US")}</strong><small>All records visible to your workspaces</small></div>
+              <div className="metric-card"><span>Documents stored</span><strong>{documentCount.toLocaleString("en-US")}</strong><small>Latest 20 documents shown below</small></div>
+              <div className="metric-card"><span>Require review</span><strong>{reviewCount.toLocaleString("en-US")}</strong><small>Documents with required fields missing</small></div>
             </div>
-            <DashboardClient organizations={organizations} shipments={shipments} shipmentError={shipmentError} />
+            <DashboardClient
+              organizations={organizations}
+              shipments={shipments}
+              documents={documents}
+              shipmentError={shipmentError}
+              documentError={documentError}
+            />
           </>
         )}
       </section>
