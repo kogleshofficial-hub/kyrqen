@@ -2,38 +2,40 @@
 
 **Freight paperwork, made operational.**
 
-Kyrqen is a document-first trade operations workspace. Its initial product foundation converts uploaded freight PDFs into structured shipment records that authorized logistics teams can review.
+Kyrqen is an early-stage document-first workspace for freight operations. The current foundation stores shipping PDFs privately and extracts a limited set of clearly labelled fields for an operator to review.
 
-The long-term vision is an intelligence layer for global trade. That is a direction, not a claim that autonomous trade operations are already delivered. The application in this repository is an early, working foundation—not a claim that autonomous customs processing, carrier integrations, customer pilots, security certification or payment rails already exist.
+This is not autonomous customs processing or an enterprise-ready freight platform. It is a controlled prototype with explicit limits.
 
-## Implemented in this foundation
+## Current capabilities
 
-- Next.js App Router with TypeScript and Tailwind CSS 4.
+- Next.js App Router, TypeScript and Tailwind CSS.
 - Supabase email/password authentication using cookie-based SSR sessions.
-- Workspace creation; the creator is assigned the owner role by a database trigger.
-- Multi-tenant organizations, memberships, shipments, documents, tracking events and audit logs.
-- PostgreSQL RLS policies and a private Storage bucket scoped by organization UUID.
-- Authenticated PDF upload, SHA-256 file fingerprinting, OpenAI Responses API extraction and Zod structured-output validation.
-- Human-review state when required shipment fields are missing.
-- Shipment dashboard with exact total counts, recent records and a document register.
-- Authenticated PDF downloads through short-lived signed URLs; private Storage objects are never made public.
+- Organization workspaces and role-based membership.
+- PostgreSQL row-level security and private Supabase Storage.
+- Authenticated PDF upload with a 4 MiB limit and PDF signature checks.
+- SHA-256 duplicate detection within a workspace.
+- Local PDF text extraction using Mozilla PDF.js; the extraction path does not call a paid AI API and requires no OpenAI API key.
+- Freight-specific labelled-field and ISO 6346 container check-digit screening.
+- Page-level text evidence and warnings saved with each extraction.
+- All automatically extracted documents remain in `needs_review`; this route never creates or changes a shipment record.
+- Authenticated PDF downloads through short-lived signed URLs.
 
-## Stack
+## Technology
 
-- Node.js 24+
+- Node.js 22+
 - Next.js 16.4.6 / React 19.3.1
 - TypeScript 5.9
 - Tailwind CSS 4
 - Supabase PostgreSQL, Auth and private Storage
-- OpenAI Node SDK 7.17.0
+- PDF.js (`pdfjs-dist` 6.5.438)
 - Zod 4
 
 ## Local setup
 
-1. Install Node.js 24 or newer.
+1. Install Node.js 22 or newer.
 2. Copy `.env.example` to `.env.local`.
-3. Fill in the Supabase publishable key and server-only OpenAI API key.
-4. Install packages and start the app.
+3. Set the Supabase URL and publishable key for the Kyrqen Supabase project.
+4. Install dependencies and run the app.
 
 ```bash
 npm install
@@ -48,69 +50,62 @@ Required environment variables:
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | Browser-safe |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key | Browser-safe; RLS remains mandatory |
-| `OPENAI_API_KEY` | Calls OpenAI Responses API | Server only |
-| `OPENAI_MODEL` | Vision-capable extraction model; default `gpt-4.1` | Server only |
-| `NEXT_PUBLIC_APP_URL` | Exact app origin for auth callback and origin checks | Browser-safe |
+| `NEXT_PUBLIC_APP_URL` | Exact public origin for authentication redirects | Browser-safe |
 
-Never add a Supabase secret/service-role key or OpenAI API key to a `NEXT_PUBLIC_` variable. Never commit `.env.local`.
+No OpenAI, Gemini or other hosted model API key is required for the current PDF intake route. Supabase remains necessary for authentication and private storage. Never put a Supabase secret/service-role key in a `NEXT_PUBLIC_` variable or commit `.env.local`.
 
-## Supabase project setup
+## Supabase setup
 
-The `.env.example` contains the project URL supplied for Kyrqen. Confirm that the Supabase Dashboard you use actually owns project reference `mtbbpzxcznywlwfnznhf` before applying the migration. The database migration is additive, but it creates application types, tables, policies and a Storage bucket; do not point it at another product's database.
+The `.env.example` contains the Supabase project URL assigned to Kyrqen. Confirm that the dashboard project reference is `mtbbpzxcznywlwfnznhf` before applying any migration.
 
-Install/use the Supabase CLI, authenticate, link the project and apply the tracked migration:
+The core schema migration is:
 
-```bash
-npx supabase login
-npx supabase link --project-ref mtbbpzxcznywlwfnznhf
-npx supabase db push
-```
+`supabase/migrations/20261114000100_kyrqen_core.sql`
 
-The migration is at `supabase/migrations/20261114000100_kyrqen_core.sql`.
+Apply it only to the intended Kyrqen Supabase project. The migration creates the application tables, row-level security policies and private Storage bucket.
 
-The Data API must expose `public` for the app's table queries. The `private` schema is intentionally not exposed. The migration grants only the required table/column privileges to `authenticated` and relies on RLS for row isolation.
+In Supabase Auth settings, configure the Site URL and redirect URLs for local development and the actual production domain. The production origin must match the Vercel deployment domain.
 
-In Supabase Auth settings, configure the Site URL and redirect URLs:
+## PDF intake flow
 
-- `http://localhost:3000`
-- `http://localhost:3000/auth/callback`
-- `https://kyrqen.io`
-- `https://kyrqen.io/auth/callback`
+`POST /api/extract` accepts multipart form data containing:
 
-Add your deployed Vercel origin and callback URL when you configure the deployment. Email confirmation behavior depends on your Supabase Auth settings.
+- `file`: a PDF, maximum 4 MiB.
+- `organizationId`: the destination workspace UUID.
+- Header `x-kyrqen-request: 1`, sent by the included same-origin dashboard UI.
 
-## Extraction flow
+The route verifies the Supabase session, checks workspace membership and role, validates the PDF signature, stores the original file in private Storage, records its SHA-256 fingerprint, extracts embedded text with PDF.js and records the result with evidence and warnings.
 
-`POST /api/extract` accepts `multipart/form-data` with:
+### Current extraction limits
 
-- `file`: a PDF file, maximum 4 MiB.
-- `organizationId`: the target organization UUID.
-- Header `x-kyrqen-request: 1` (sent by the included same-origin UI).
+- Maximum 30 pages and 180,000 extracted text characters.
+- Reads embedded text only. Scanned/image-only PDFs are stored and marked for human review; OCR is not included.
+- Field matching is deterministic and template-dependent. It can miss valid fields or capture the wrong adjacent text.
+- A container-number candidate is screened with the ISO 6346 check digit, but this is not proof that the container belongs to the shipment.
+- The system does not currently perform field approval, OCR, carrier lookups, customs filing, shipment creation from the extraction, or automatic operational decisions.
+- Every extraction stays pending human review. Verify the original PDF before using any extracted value.
 
-The route verifies the Supabase user, checks organization membership and role, validates the PDF signature, writes it to the private bucket, creates a document record, calls the OpenAI Responses API with `store: false`, validates the returned structure, creates or links a shipment, then records an audit event.
+## Verification
 
-A missing/uncertain value is not invented. If a required field is absent, the document is marked `needs_review`; a shipment is only created automatically when a tracking number is extracted. Existing shipments with the same tracking number within the same organization are linked rather than overwritten.
-
-## Verification commands
+Run:
 
 ```bash
+npm ci --no-audit --no-fund
 npm run lint
 npm run typecheck
 npm run build
 ```
 
-Before accepting real customer records, also test at least two separate test organizations and two users. Confirm that a member of organization A cannot read organization B's rows or Storage objects, and test viewer/finance/ops permissions with real authenticated JWT sessions. Run Supabase Security and Performance Advisors after applying the migration.
+Before any real customer pilot, test separate workspaces and users, verify that cross-workspace reads and downloads are blocked, test all role permissions, and run the Supabase Security and Performance Advisors.
 
-## Operational limits and known follow-up work
+## Operational and privacy limits
 
-This first version deliberately caps a PDF at 4 MiB. The extraction route runs synchronously and has a 60-second function ceiling. For customer-scale ingestion, use direct signed uploads or resumable uploads into private Storage, then queue extraction with idempotent jobs, retry/dead-letter handling and durable rate limiting. Vercel's request-body limit makes increasing this route's file size alone unsafe.
+The upload throttle is a best-effort database count, not a distributed rate limiter. The synchronous upload path is designed for small prototypes, not high-volume ingestion. It does not currently include malware scanning, OCR, queue/retry infrastructure, confidence calibration, a complete human approval workflow or formal incident handling.
 
-The current upload throttle is best-effort and database-count based; it is not a distributed rate limiter. The first extraction workflow does not perform malware scanning, PDF page-count limits, duplicate-document suppression, cross-document reconciliation, field confidence scoring or human approval workflows. Do not process sensitive customer documents until contractual permissions, data-processing terms, retention expectations and incident procedures are understood.
+Do not upload customer or confidential freight documents during development. A pilot involving company information requires the company's written permission, appropriate data-handling terms, and an adult/guardian to participate in any formal agreements.
 
-`store: false` requests that the Responses API response not be stored for later retrieval. It does not by itself establish zero data retention or eliminate abuse-monitoring retention. Confirm the provider's applicable data controls before promising a retention policy to customers.
-
-RLS and private Storage policies are controls, not a SOC 2 certification. Certification requires a scoped security program, evidence, operating controls and an independent audit.
+RLS and private Storage are important controls; they do not constitute SOC 2 certification or a guarantee of security.
 
 ## Product truth
 
-No customer count, shipment volume, extraction accuracy, processing-time benchmark, savings metric, carrier connection, ERP integration, payment feature or security certification is claimed by this repository. Those claims require measured evidence and completed integrations.
+No customer count, extraction accuracy, time savings, shipment volume, carrier integration, ERP integration, certification or revenue is claimed. Those claims require measured evidence and completed integrations.
