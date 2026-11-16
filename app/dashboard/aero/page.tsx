@@ -59,7 +59,7 @@ export default async function AeroPage() {
         )}
 
         <p className="aero-disclaimer">
-          AERO is an AI assistant, not an operational authority. Verify critical trade, customs, legal and financial decisions with qualified people and current authoritative sources.
+          AERO uses an open-weight model hosted by Cloudflare Workers AI under a limited free daily allowance. Do not submit confidential client data without your organisation’s approval. AERO is not an operational authority; verify critical trade, customs, legal and financial decisions with qualified people and current authoritative sources.
         </p>
       </section>
     </main>
