@@ -68,6 +68,8 @@ Never add a Supabase secret/service-role key or the Cloudflare API token to a `N
 
 Do not paste the Cloudflare token into GitHub source files, an issue, an email, or a chat message. Add it only in the hosting provider's encrypted environment-variable settings.
 
+**Hosting-plan warning:** the connected Vercel team currently reports the Hobby plan. Vercel's current terms restrict Hobby to personal or non-commercial use. Kyrqen is intended as a B2B business product, so do not use a Hobby deployment to host commercial client pilots. Before inviting logistics companies, move to hosting whose terms allow the intended business use. Cloudflare Workers is a possible route to evaluate, but this repository has not yet been migrated to it.
+
 **Free-plan boundary:** Cloudflare currently includes 10,000 Workers AI neurons per day on its Free Workers plan. When the allowance is reached, further AI operations fail until the daily reset; Kyrqen does not automatically upgrade the account or switch to a billable third-party provider. This is a limited pilot allowance, not unlimited free production capacity. Keep the Cloudflare account on the Free plan and do not enable paid upgrades or prepaid credits unless an adult account owner has reviewed and approved that decision.
 
 ## Supabase project setup
