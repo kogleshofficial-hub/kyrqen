@@ -62,20 +62,21 @@ Never add a Supabase secret/service-role key or OpenAI API key to a `NEXT_PUBLIC
 
 AERO's chat inference uses an open-weight model on a machine controlled by Kyrqen. It does not require an OpenAI, Anthropic, Google or other hosted model API key.
 
-Requirements for the default `qwen3:8b` model: a reasonably capable computer; 16 GB system RAM is a practical starting point for quantized local inference, with more memory or a compatible GPU improving speed. The model download takes several GB of disk space. If the computer is too limited, change `AERO_MODEL` to a smaller Ollama model supported by your hardware.
+Requirements for the default `qwen3:8b` base model: a reasonably capable computer; 16 GB system RAM is a practical starting point for quantized local inference, with more memory or a compatible GPU improving speed. The model download takes several GB of disk space. If the computer is too limited, change the `FROM` model in `models/aero/Modelfile` to a smaller Ollama model supported by your hardware.
 
 Start the local model runtime:
 
 ```bash
 docker compose -f docker-compose.aero.yml up -d
 docker exec -it kyrqen-aero-model ollama pull qwen3:8b
+docker exec -it kyrqen-aero-model ollama create aero-kyrqen -f /modelfiles/Modelfile
 ```
 
 Set these server-side values in `.env.local`:
 
 ```env
 AERO_BASE_URL=http://127.0.0.1:11434
-AERO_MODEL=qwen3:8b
+AERO_MODEL=aero-kyrqen
 AERO_REASONING_EFFORT=high
 ```
 
@@ -129,7 +130,7 @@ A missing/uncertain value is not invented. If a required field is absent, the do
 
 ## AERO AI assistant
 
-AERO is a separate, authenticated assistant module inside the Kyrqen workspace. It runs an open-weight language model through a self-hosted Ollama runtime. The default model is `qwen3:8b`, served locally at `http://127.0.0.1:11434` during development. AERO does not call OpenAI, Anthropic, Google or another hosted inference API. The model weights and inference runtime execute on infrastructure controlled by Kyrqen.
+AERO is a separate, authenticated assistant module inside the Kyrqen workspace. It runs an open-weight language model through a self-hosted Ollama runtime. The custom `aero-kyrqen` model is built locally from the open-weight `qwen3:8b` base using Kyrqen's AERO Modelfile, and served at `http://127.0.0.1:11434` during development. AERO does not call OpenAI, Anthropic, Google or another hosted inference API. The model weights and inference runtime execute on infrastructure controlled by Kyrqen.
 
 Implemented in this release:
 
