@@ -11,6 +11,7 @@ services:
       - "127.0.0.1:11434:11434"
     volumes:
       - aero-models:/root/.ollama
+      - ./models/aero:/modelfiles:ro
 
 volumes:
   aero-models:
