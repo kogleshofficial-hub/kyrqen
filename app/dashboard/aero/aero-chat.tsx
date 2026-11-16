@@ -102,6 +102,29 @@ export function AeroChat({ organizations }: Props) {
     setError(null);
   }
 
+  async function deleteConversation(item: Conversation) {
+    if (sending || !window.confirm("Delete this conversation and its saved messages? This cannot be undone.")) return;
+    setError(null);
+    try {
+      const query = new URLSearchParams({
+        organizationId,
+        conversationId: item.id
+      });
+      const response = await fetch("/api/aero/chat?" + query.toString(), {
+        method: "DELETE",
+        headers: { "x-kyrqen-request": "1" }
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      setConversations((current) => current.filter((conversation) => conversation.id !== item.id));
+      if (conversationId === item.id) {
+        setConversationId(null);
+        setMessages([]);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to delete this conversation.");
+    }
+  }
+
   async function sendMessage(value?: string) {
     const content = (value ?? draft).trim();
     if (!content || sending || !organizationId) return;
@@ -226,15 +249,26 @@ export function AeroChat({ organizations }: Props) {
           {conversations.length === 0 ? (
             <p className="aero-history-empty">Your conversations will appear here.</p>
           ) : conversations.map((item) => (
-            <button
-              className={"aero-history-item" + (conversationId === item.id ? " active" : "")}
-              key={item.id}
-              type="button"
-              onClick={() => loadConversation(organizationId, item.id)}
-            >
-              <span>{item.title}</span>
-              <small>{new Date(item.updated_at).toLocaleDateString()}</small>
-            </button>
+            <div className="aero-history-row" key={item.id}>
+              <button
+                className={"aero-history-item" + (conversationId === item.id ? " active" : "")}
+                type="button"
+                onClick={() => loadConversation(organizationId, item.id)}
+              >
+                <span>{item.title}</span>
+                <small>{new Date(item.updated_at).toLocaleDateString()}</small>
+              </button>
+              <button
+                className="aero-history-delete"
+                type="button"
+                aria-label={"Delete conversation: " + item.title}
+                title="Delete conversation"
+                onClick={() => void deleteConversation(item)}
+                disabled={sending}
+              >
+                ×
+              </button>
+            </div>
           ))}
         </div>
         <div className="aero-sidebar-foot">PRIVATE TO YOUR ACCOUNT</div>
