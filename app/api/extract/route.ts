@@ -8,6 +8,7 @@ import {
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { parseFreightPdfDeterministically } from "@/lib/extraction/pdfFreightParser";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -296,12 +297,9 @@ export async function POST(request: Request) {
       console.error("[Kyrqen] Missing Supabase server configuration.");
       return json({ error: "Kyrqen database configuration is incomplete." }, 500);
     }
-    if (!cloudflare) {
-      console.error("[Kyrqen] Missing or invalid Cloudflare Workers AI configuration.");
-      return json({
-        error: "AI extraction is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to the server environment, then redeploy."
-      }, 503);
-    }
+    // Cloudflare Workers AI is optional. When it is not configured or its free
+    // allowance is exhausted, Kyrqen uses local PDF text extraction and
+    // deterministic field rules instead of returning "Server configuration is incomplete".
 
     const cookieStore = await cookies();
     supabase = createServerClient(supabaseUrl, supabaseKey, {
@@ -430,26 +428,58 @@ export async function POST(request: Request) {
     }
 
     let rawExtraction: ShipmentExtraction;
+    let extractionMethod: "cloudflare_workers_ai" | "deterministic_pdf_text" = "deterministic_pdf_text";
+    let extractionWarnings: string[] = [];
+    let invalidContainerNumbers: Array<{
+      containerNumber: string;
+      calculatedCheckDigit: number;
+      suggestedCorrection: string;
+    }> = [];
 
     try {
-      rawExtraction = await extractShipmentFieldsWithWorkersAi(buffer, safeFileName, cloudflare);
+      if (cloudflare) {
+        try {
+          rawExtraction = await extractShipmentFieldsWithWorkersAi(buffer, safeFileName, cloudflare);
+          extractionMethod = "cloudflare_workers_ai";
+        } catch (cloudflareError) {
+          console.warn(
+            "[Kyrqen] Workers AI unavailable; using deterministic PDF text extraction:",
+            cloudflareError instanceof Error ? cloudflareError.message : "unknown error"
+          );
+          const fallback = await parseFreightPdfDeterministically(new Uint8Array(buffer));
+          rawExtraction = ShipmentExtractionSchema.parse(fallback.extraction);
+          extractionMethod = "deterministic_pdf_text";
+          extractionWarnings = [
+            "Cloudflare Workers AI was unavailable, so Kyrqen used deterministic text rules. This is not generative AI; verify every extracted field.",
+            ...fallback.warnings
+          ];
+          invalidContainerNumbers = fallback.invalidContainerNumbers;
+        }
+      } else {
+        const fallback = await parseFreightPdfDeterministically(new Uint8Array(buffer));
+        rawExtraction = ShipmentExtractionSchema.parse(fallback.extraction);
+        extractionMethod = "deterministic_pdf_text";
+        extractionWarnings = [
+          "No AI model is configured. Kyrqen used deterministic PDF text rules only; verify every extracted field.",
+          ...fallback.warnings
+        ];
+        invalidContainerNumbers = fallback.invalidContainerNumbers;
+      }
     } catch (error) {
       await supabase.from("documents").update({
         processing_status: "failed",
         processing_error: "Extraction failed. The original file is retained for an authorized retry."
       }).eq("id", documentId).eq("organization_id", organizationId);
 
-      const safeMessage = error instanceof Error
-        ? error.message
-        : "Workers AI document extraction failed.";
-      console.error("[Kyrqen] AI extraction failed:", safeMessage);
-      const status = /free daily AI allowance|scanned image-only|too much extracted text/i.test(safeMessage)
-        ? 422
-        : 503;
+      const message = error instanceof Error ? error.message : "unknown error";
+      console.error("[Kyrqen] PDF extraction failed:", message);
+      if (/PDF_PAGE_LIMIT|PDF_TEXT_LIMIT/.test(message)) {
+        return json({ error: message, documentId }, 422);
+      }
       return json({
-        error: safeMessage + " The original PDF remains stored in the private workspace.",
+        error: "Kyrqen could not extract readable text from this PDF. The source document remains stored privately for manual review.",
         documentId
-      }, status);
+      }, 422);
     }
 
     const extraction = normalizeExtraction(rawExtraction);
@@ -457,6 +487,7 @@ export async function POST(request: Request) {
       "tracking_number", "carrier", "shipper", "consignee", "origin_port", "destination_port"
     ] as const;
     const missingFields = requiredFields.filter((field) => !extraction[field]);
+    if (invalidContainerNumbers.length > 0) missingFields.push("container_numbers_invalid_check_digit");
     const processingStatus = missingFields.length === 0 ? "processed" : "needs_review";
 
     let shipmentId: string | null = null;
@@ -541,7 +572,7 @@ export async function POST(request: Request) {
       processing_status: processingStatus,
       extracted_data: extraction,
       missing_fields: [...missingFields],
-      processing_error: null
+      processing_error: extractionWarnings.length > 0 ? extractionWarnings.join(" ").slice(0, 1000) : null
     }).eq("id", documentId).eq("organization_id", organizationId);
 
     if (documentUpdateError) {
@@ -563,6 +594,8 @@ export async function POST(request: Request) {
         shipment_id: shipmentId,
         document_type: extraction.document_type,
         processing_status: processingStatus,
+        extraction_method: extractionMethod,
+        invalid_container_count: invalidContainerNumbers.length,
         missing_fields: [...missingFields]
       }
     });
@@ -574,6 +607,9 @@ export async function POST(request: Request) {
       document: { id: documentId, status: processingStatus, file_name: safeFileName },
       shipment: shipmentId ? { id: shipmentId, tracking_number: extraction.tracking_number } : null,
       extraction,
+      extraction_method: extractionMethod,
+      extraction_warnings: extractionWarnings,
+      invalid_container_numbers: invalidContainerNumbers,
       validation: {
         is_complete: missingFields.length === 0,
         missing_fields: [...missingFields],
