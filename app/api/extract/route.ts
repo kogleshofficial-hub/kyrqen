@@ -153,7 +153,7 @@ async function extractShipmentFieldsWithWorkersAi(
     method: "POST",
     headers: cloudflareAuthHeaders(config.apiToken),
     body: pdfForm,
-    signal: AbortSignal.timeout(35_000),
+    signal: AbortSignal.timeout(25_000),
     cache: "no-store"
   });
 
@@ -164,7 +164,12 @@ async function extractShipmentFieldsWithWorkersAi(
   const conversionPayload = await conversionResponse.json() as {
     success?: boolean;
     errors?: Array<{ message?: string }>;
-    result?: Array<{ data?: string; success?: boolean; name?: string }>;
+    result?: Array<{
+      data?: string;
+      format?: "markdown" | "text" | "error";
+      error?: string;
+      name?: string;
+    }>;
   };
 
   if (conversionPayload.success === false) {
@@ -172,8 +177,15 @@ async function extractShipmentFieldsWithWorkersAi(
     throw new Error(reason || "Cloudflare could not convert this PDF.");
   }
 
+  const conversionErrors = (conversionPayload.result ?? [])
+    .filter((item) => item.format === "error")
+    .map((item) => item.error ?? "Cloudflare could not read one PDF document.");
+  if (conversionErrors.length > 0) {
+    throw new Error("PDF conversion failed: " + conversionErrors.slice(0, 2).join(" "));
+  }
+
   const markdown = (conversionPayload.result ?? [])
-    .filter((item) => item.success !== false)
+    .filter((item) => item.format !== "error")
     .map((item) => item.data ?? "")
     .join("\n\n")
     .replace(/\u0000/g, "")
@@ -220,7 +232,7 @@ async function extractShipmentFieldsWithWorkersAi(
       max_tokens: 1800,
       temperature: 0
     }),
-    signal: AbortSignal.timeout(35_000),
+    signal: AbortSignal.timeout(25_000),
     cache: "no-store"
   });
 
