@@ -227,7 +227,7 @@ export async function parseFreightPdfDeterministically(
   const extracted = await extractText(pdf, { mergePages: true });
   // unpdf returns a single string when mergePages is true.
   const text = extracted.text
-    .replace(/\\u0000/g, "")
+    .replace(/\u0000/g, "")
     .trim();
 
   if (text.length > MAX_TEXT_CHARACTERS) {
