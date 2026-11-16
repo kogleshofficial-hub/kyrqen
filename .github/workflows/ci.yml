@@ -3,7 +3,7 @@ name: Kyrqen CI
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/aero-ai-assistant]
+    branches: [main, feature/aero-ai-assistant, feature/aero-pdf-fallback]
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
