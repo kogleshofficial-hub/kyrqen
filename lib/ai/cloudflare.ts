@@ -51,7 +51,9 @@ export async function cloudflareErrorMessage(response: Response) {
     return "The free daily AI allowance has been reached. No automatic paid upgrade is enabled. Try again after the daily reset.";
   }
   if (response.status === 403 && /5035|workers paid|paid plan/i.test(providerMessage)) {
-    return "The selected AI model is not available on the Cloudflare Free plan. Choose a model that is eligible for the Free plan; Kyrqen will not upgrade the account automatically.";\n  }\n  if (response.status === 401 || response.status === 403) {
+    return "The selected AI model is not available on the Cloudflare Free plan. Choose a model that is eligible for the Free plan; Kyrqen will not upgrade the account automatically.";
+  }
+  if (response.status === 401 || response.status === 403) {
     return "Cloudflare rejected the Workers AI credentials or permissions. Check the account ID and Workers AI API token.";
   }
   if (response.status === 404 || response.status === 410) {
