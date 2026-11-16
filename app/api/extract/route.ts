@@ -93,12 +93,12 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     "EXW", "FCA", "FAS", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"
   ]);
   const incotermCandidate = cleanText(data.incoterms)?.toUpperCase() ?? null;
-  const scacCandidate = cleanText(data.scac)?.replace(/\\s+/g, "").toUpperCase() ?? null;
-  const originLocode = cleanText(data.origin_unlocode)?.replace(/\\s+/g, "").toUpperCase() ?? null;
-  const destinationLocode = cleanText(data.destination_unlocode)?.replace(/\\s+/g, "").toUpperCase() ?? null;
+  const scacCandidate = cleanText(data.scac)?.replace(/\s+/g, "").toUpperCase() ?? null;
+  const originLocode = cleanText(data.origin_unlocode)?.replace(/\s+/g, "").toUpperCase() ?? null;
+  const destinationLocode = cleanText(data.destination_unlocode)?.replace(/\s+/g, "").toUpperCase() ?? null;
   const hsCodes = [...new Set(data.hs_codes
     .map((code) => code.replace(/[. -]/g, ""))
-    .filter((code) => /^\\d{6}(?:\\d{2}(?:\\d{2})?)?$/.test(code)))];
+    .filter((code) => /^\d{6}(?:\d{2}(?:\d{2})?)?$/.test(code)))];
 
   return {
     document_type: data.document_type,
@@ -107,7 +107,7 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     bill_of_lading_number: cleanText(data.bill_of_lading_number)?.toUpperCase() ?? null,
     house_bill_of_lading_number: cleanText(data.house_bill_of_lading_number)?.toUpperCase() ?? null,
     booking_reference: cleanText(data.booking_reference)?.toUpperCase() ?? null,
-    tracking_number: cleanText(data.tracking_number)?.replace(/\\s+/g, "").toUpperCase() ?? null,
+    tracking_number: cleanText(data.tracking_number)?.replace(/\s+/g, "").toUpperCase() ?? null,
     carrier: cleanText(data.carrier),
     scac: scacCandidate && /^[A-Z0-9]{4}$/.test(scacCandidate) ? scacCandidate : null,
     vessel_or_flight_number: cleanText(data.vessel_or_flight_number),
