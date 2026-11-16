@@ -175,7 +175,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               />
             </label>
             <div className="upload-actions">
-              <span className="upload-note">Files are stored in a private organization folder.</span>
+              <span className="upload-note">Files are stored privately. PDF content is also processed by Cloudflare Workers AI; upload customer documents only with permission.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
