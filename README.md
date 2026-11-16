@@ -13,7 +13,7 @@ The long-term vision is an intelligence layer for global trade. That is a direct
 - Workspace creation; the creator is assigned the owner role by a database trigger.
 - Multi-tenant organizations, memberships, shipments, documents, tracking events and audit logs.
 - PostgreSQL RLS policies and a private Storage bucket scoped by organization UUID.
-- Authenticated PDF upload, SHA-256 file fingerprinting, OpenAI Responses API extraction and Zod structured-output validation.
+- Authenticated PDF upload, SHA-256 file fingerprinting, local PDF text extraction, deterministic freight-field parsing, optional Cloudflare Workers AI extraction and Zod validation.
 - Human-review state when required shipment fields are missing.
 - Shipment dashboard with exact total counts, recent records and a document register.
 - Authenticated PDF downloads through short-lived signed URLs; private Storage objects are never made public.
@@ -25,14 +25,15 @@ The long-term vision is an intelligence layer for global trade. That is a direct
 - TypeScript 5.9
 - Tailwind CSS 4
 - Supabase PostgreSQL, Auth and private Storage
-- OpenAI Node SDK 7.17.0
+- Cloudflare Workers AI (optional hosted inference with a bounded free daily allowance)
+- unpdf 1.8.0 for local PDF text extraction
 - Zod 4
 
 ## Local setup
 
 1. Install Node.js 24 or newer.
 2. Copy `.env.example` to `.env.local`.
-3. Fill in the Supabase publishable key and server-only OpenAI API key.
+3. Fill in the Supabase publishable key. Cloudflare Workers AI is optional; without it, text-based PDFs use local deterministic extraction.
 4. Install packages and start the app.
 
 ```bash
@@ -48,11 +49,12 @@ Required environment variables:
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | Browser-safe |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key | Browser-safe; RLS remains mandatory |
-| `OPENAI_API_KEY` | Calls OpenAI Responses API | Server only |
-| `OPENAI_MODEL` | Vision-capable extraction model; default `gpt-4.1` | Server only |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID used for optional Workers AI | Server only |
+| `CLOUDFLARE_API_TOKEN` | Optional Workers AI token with Workers AI Write permission | Server only |
+| `KYRQEN_EXTRACTION_MODEL` | Optional hosted model; default `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | Server only |
 | `NEXT_PUBLIC_APP_URL` | Exact app origin for auth callback and origin checks | Browser-safe |
 
-Never add a Supabase secret/service-role key or OpenAI API key to a `NEXT_PUBLIC_` variable. Never commit `.env.local`.
+Never add a Supabase secret/service-role key or Cloudflare API token to a `NEXT_PUBLIC_` variable. Never commit `.env.local`.
 
 ## Supabase project setup
 
@@ -79,6 +81,16 @@ In Supabase Auth settings, configure the Site URL and redirect URLs:
 
 Add your deployed Vercel origin and callback URL when you configure the deployment. Email confirmation behavior depends on your Supabase Auth settings.
 
+## Optional Cloudflare Workers AI
+
+Cloudflare Workers AI is optional for PDF uploads. Without its token, the application reads the PDF's embedded text layer on the Kyrqen server and applies deterministic field rules; PDF content is not sent to an AI provider. When configured, the route sends the PDF to Cloudflare's Markdown Conversion endpoint and uses the selected hosted model for structured extraction.
+
+The Cloudflare account ID from the dashboard URL supplied for this project is set as the code default. Create a Cloudflare API token restricted to **Workers AI Write** and add it to the Vercel project's encrypted server-side environment as `CLOUDFLARE_API_TOKEN`. The token must never be placed in a `NEXT_PUBLIC_` variable or committed to source control. Redeploy after adding it. The account ID is configurable through `CLOUDFLARE_ACCOUNT_ID` if the account changes.
+
+Cloudflare currently provides 10,000 Workers AI neurons per day on the Free Workers plan. The daily allowance resets at 00:00 UTC; once reached, additional AI operations fail until reset. The app does not automatically upgrade the Cloudflare account or use paid provider fallback. Some models require a paid billing method, so check the current model catalog and keep the selected model eligible for the Free plan.
+
+If Cloudflare credentials are missing, invalid, temporarily unavailable, or out of quota, Kyrqen falls back to local deterministic extraction. The fallback requires an embedded readable PDF text layer; scanned image-only PDFs need OCR/manual review and are not guessed. Verify all extracted fields against the original document.
+
 ## Extraction flow
 
 `POST /api/extract` accepts `multipart/form-data` with:
@@ -87,7 +99,7 @@ Add your deployed Vercel origin and callback URL when you configure the deployme
 - `organizationId`: the target organization UUID.
 - Header `x-kyrqen-request: 1` (sent by the included same-origin UI).
 
-The route verifies the Supabase user, checks organization membership and role, validates the PDF signature, writes it to the private bucket, creates a document record, calls the OpenAI Responses API with `store: false`, validates the returned structure, creates or links a shipment, then records an audit event.
+The route verifies the Supabase user, checks organization membership and role, validates the PDF signature, writes it to the private bucket, creates a document record and SHA-256 fingerprint, then extracts freight fields. If Cloudflare Workers AI is configured, Kyrqen converts the PDF to Markdown and requests structured fields. Otherwise—or when the provider is unavailable or its free quota is exhausted—it extracts embedded text locally with `unpdf` and applies deterministic label-based rules. Zod validates the result before any shipment is created or linked.
 
 A missing/uncertain value is not invented. If a required field is absent, the document is marked `needs_review`; a shipment is only created automatically when a tracking number is extracted. Existing shipments with the same tracking number within the same organization are linked rather than overwritten.
 
