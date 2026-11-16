@@ -1,4 +1,4 @@
-import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import { validateISO6346ContainerNumber } from "./iso6346";
 
 export type TradeDocumentKind =
   | "bill_of_lading"
@@ -180,8 +180,8 @@ function compareParty(
   party: "shipper" | "consignee",
   threshold: number
 ) {
-  const leftName = leftDocument[party + "Name"];
-  const rightName = rightDocument[party + "Name"];
+  const leftName = party === "shipper" ? leftDocument.shipperName : leftDocument.consigneeName;
+  const rightName = party === "shipper" ? rightDocument.shipperName : rightDocument.consigneeName;
   if (!leftName || !rightName) return;
 
   const similarity = entityNameSimilarity(leftName, rightName);
@@ -196,8 +196,8 @@ function compareParty(
     });
   }
 
-  const leftTaxId = leftDocument[party + "TaxId"];
-  const rightTaxId = rightDocument[party + "TaxId"];
+  const leftTaxId = party === "shipper" ? leftDocument.shipperTaxId : leftDocument.consigneeTaxId;
+  const rightTaxId = party === "shipper" ? rightDocument.shipperTaxId : rightDocument.consigneeTaxId;
   if (leftTaxId && rightTaxId && normalizeEntity(leftTaxId) !== normalizeEntity(rightTaxId)) {
     findings.push({
       code: "PARTY_TAX_ID_MISMATCH",
@@ -251,7 +251,7 @@ export function compareFreightDocuments(
 
   for (const document of documents) {
     const gross = toKilograms(document.grossWeight, document.grossWeightUnit);
-    const net = toKilograms(document.netWeight, document.grossWeightUnit);
+    const net = toKilograms(document.netWeight, document.netWeightUnit ?? document.grossWeightUnit);
     if (gross !== null && net !== null && net > gross) {
       findings.push({
         code: "NET_WEIGHT_EXCEEDS_GROSS",
