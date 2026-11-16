@@ -48,11 +48,12 @@ Required environment variables:
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | Browser-safe |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key | Browser-safe; RLS remains mandatory |
-| `OPENAI_API_KEY` | Calls OpenAI Responses API | Server only |
-| `OPENAI_MODEL` | Vision-capable extraction model; default `gpt-4.1` | Server only |
-| `AERO_MODEL` | General assistant model; default `gpt-6.1-sol`; `gpt-6-astra` is the premium flagship option | Server only |
-| `AERO_REASONING_EFFORT` | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max`; default `max` | Server only |
-| `AERO_RUNTIME_TOKEN` | Optional bearer token used to authenticate with the self-hosted Ollama runtime | Server only |
+| `OPENAI_API_KEY` | Existing hosted PDF-extraction feature only; not used by AERO chat | Server only |
+| `OPENAI_MODEL` | Vision-capable PDF-extraction model; default `gpt-4.1` | Server only |
+| `AERO_BASE_URL` | Self-hosted Ollama URL; local default `http://127.0.0.1:11434` | Server only |
+| `AERO_MODEL` | Open-weight model loaded by Ollama; default `qwen3:8b` | Server only |
+| `AERO_REASONING_EFFORT` | `low` disables Qwen3 thinking; other supported values enable it | Server only |
+| `AERO_RUNTIME_TOKEN` | Optional bearer token for a protected self-hosted runtime | Server only |
 | `NEXT_PUBLIC_APP_URL` | Exact app origin for auth callback and origin checks | Browser-safe |
 
 Never add a Supabase secret/service-role key or OpenAI API key to a `NEXT_PUBLIC_` variable. Never commit `.env.local`.
