@@ -50,7 +50,8 @@ Required environment variables:
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key | Browser-safe; RLS remains mandatory |
 | `OPENAI_API_KEY` | Calls OpenAI Responses API | Server only |
 | `OPENAI_MODEL` | Vision-capable extraction model; default `gpt-4.1` | Server only |
-| `AERO_MODEL` | General assistant model; default `gpt-6.1-sol` | Server only |
+| `AERO_MODEL` | General assistant model; default `gpt-6.1-sol`; `gpt-6-astra` is the premium flagship option | Server only |
+| `AERO_REASONING_EFFORT` | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max`; default `max` | Server only |
 | `AERO_API_KEY` | Optional separate provider key for AERO; otherwise it reuses `OPENAI_API_KEY` | Server only |
 | `NEXT_PUBLIC_APP_URL` | Exact app origin for auth callback and origin checks | Browser-safe |
 
@@ -106,12 +107,15 @@ Implemented in this release:
 - User messages, saved history and model output are bounded; a best-effort per-user message throttle is applied.
 - The AI has no tools or direct ability to change shipments, documents, members, payments or external systems.
 - The system prompt reflects Kyrqen's verified capabilities and instructs the assistant not to invent shipment facts, claim live data access or present uncertain trade determinations as authoritative.
+- A user can explicitly opt in per message to a bounded, read-only snapshot of up to 30 recent shipments, 30 document-status records and 50 tracking events. This uses the authenticated Supabase client and existing row-level security.
+- Each workspace snapshot access is recorded in `audit_logs` before the data is sent to the model provider. If audit logging fails, the snapshot is not sent.
+- The snapshot excludes PDF bytes, original filenames, storage paths, contact emails/phone numbers, public tracking secrets and raw extracted document payloads.
 
 Apply the additive migration `supabase/migrations/20261116000100_aero_ai.sql` to the same Supabase project used by Kyrqen before using AERO. The migration creates only the AERO conversation and message tables; it does not alter the existing freight workflow. The follow-up migration `20261116000200_aero_conversation_owner_index.sql` adds the supporting owner index.
 
-AERO sends conversation history to the configured model provider. `store: false` requests that the Responses API not store the response for retrieval, but it is not a zero-retention guarantee. Do not use real customer-confidential or sensitive trade records until provider terms, retention settings, lawful basis, contracts and organizational approval have been reviewed. AERO v1 does not yet read Kyrqen shipment or PDF data; users must not assume that it has inspected a workspace record.
+AERO sends conversation history to the configured model provider. When a user checks the per-message workspace-data option, it also sends the bounded snapshot described above. `store: false` requests that the Responses API not store the response for retrieval, but it is not a zero-retention guarantee. Do not use real customer-confidential or sensitive trade records until provider terms, retention settings, lawful basis, contracts and organizational approval have been reviewed. AERO reads selected shipment and operational metadata only when the user opts in; it does not read PDF bytes or full document contents.
 
-Model inference is usage-billed by the configured provider. Set a budget/usage alert with the provider before production use. Do not treat a successful deployment as evidence of model quality, trade compliance or customer readiness.
+Model inference is usage-billed by the configured provider. GPT-6.1 Sol is the default quality/cost balance, with maximum reasoning effort enabled; the more expensive GPT-6 Astra can be selected explicitly. Set budget/usage alerts and per-user limits with the provider before production use. Do not treat a successful deployment as evidence of model quality, trade compliance or customer readiness.
 
 ## Verification commands
 
