@@ -115,9 +115,26 @@ function parseWeight(lines: string[]): { value: number | null; unit: string | nu
 }
 
 function extractContainerNumbers(text: string): string[] {
-  const candidates = text.toUpperCase().match(/\b[A-Z]{4}[\s-]?\d{7}\b/g) ?? [];
+  const candidates = new Set<string>();
+  let insideContainerSection = false;
 
-  return [...new Set(candidates.map((value) => value.replace(/[\s-]/g, "")))].slice(0, 100);
+  for (const line of splitLines(text)) {
+    if (/\b(container|equipment|cntr)\b/i.test(line)) {
+      insideContainerSection = true;
+    } else if (/^(seal|gross weight|net weight|measurement|volume|description|packages|marks|remarks|freight|vessel|voyage|shipper|consignee)\b/i.test(line)) {
+      insideContainerSection = false;
+    }
+
+    const hasExplicitContainerContext = /\b(container|equipment|cntr)\b/i.test(line);
+    if (!insideContainerSection && !hasExplicitContainerContext) continue;
+
+    const matches = line.toUpperCase().match(/\b[A-Z]{4}[\s-]?\d{7}\b/g) ?? [];
+    for (const match of matches) {
+      candidates.add(match.replace(/[\s-]/g, ""));
+    }
+  }
+
+  return [...candidates].slice(0, 100);
 }
 
 function extractIncoterm(lines: string[], text: string): string | null {
