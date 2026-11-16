@@ -15,6 +15,82 @@ export type Database = {
   }
   public: {
     Tables: {
+      aero_conversations: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          organization_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          organization_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          organization_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aero_conversations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      aero_messages: {
+        Row: {
+          content: string
+          conversation_id: string
+          created_at: string
+          created_by: string
+          id: string
+          model: string | null
+          organization_id: string
+          role: string
+        }
+        Insert: {
+          content: string
+          conversation_id: string
+          created_at?: string
+          created_by: string
+          id?: string
+          model?: string | null
+          organization_id: string
+          role: string
+        }
+        Update: {
+          content?: string
+          conversation_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          model?: string | null
+          organization_id?: string
+          role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aero_messages_organization_id_conversation_id_fkey"
+            columns: ["organization_id", "conversation_id"]
+            isOneToOne: false
+            referencedRelation: "aero_conversations"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
       audit_logs: {
         Row: {
           action: string
@@ -58,10 +134,14 @@ export type Database = {
       }
       documents: {
         Row: {
+          approved_at: string | null
+          approved_by: string | null
           content_type: string
           created_at: string
           document_type: Database["public"]["Enums"]["document_type"]
           extracted_data: Json | null
+          extraction_review_status: string
+          field_evidence: Json
           file_name: string
           file_size: number
           id: string
@@ -75,10 +155,14 @@ export type Database = {
           uploaded_by: string | null
         }
         Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
           content_type?: string
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_review_status?: string
+          field_evidence?: Json
           file_name: string
           file_size: number
           id?: string
@@ -92,10 +176,14 @@ export type Database = {
           uploaded_by?: string | null
         }
         Update: {
+          approved_at?: string | null
+          approved_by?: string | null
           content_type?: string
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_review_status?: string
+          field_evidence?: Json
           file_name?: string
           file_size?: number
           id?: string
@@ -185,17 +273,27 @@ export type Database = {
         Row: {
           cargo_description: string | null
           carrier: string | null
+          consignee_email: string | null
+          consignee_notification_consent_at: string | null
+          consignee_phone: string | null
+          customs_required: boolean
           consignee: string | null
           container_numbers: string[]
           created_at: string
           created_by: string | null
+          demurrage_currency: string | null
+          demurrage_deadline: string | null
           destination_port: string | null
+          estimated_demurrage_daily_rate: number | null
           gross_weight: number | null
           id: string
           incoterms: string | null
           organization_id: string
           origin_port: string | null
+          public_tracking_enabled: boolean
+          public_tracking_token_hash: string | null
           reference: string | null
+          risk_level: string
           shipper: string | null
           status: Database["public"]["Enums"]["shipment_status"]
           tracking_number: string | null
@@ -207,17 +305,27 @@ export type Database = {
         Insert: {
           cargo_description?: string | null
           carrier?: string | null
+          consignee_email?: string | null
+          consignee_notification_consent_at?: string | null
+          consignee_phone?: string | null
+          customs_required?: boolean
           consignee?: string | null
           container_numbers?: string[]
           created_at?: string
           created_by?: string | null
+          demurrage_currency?: string | null
+          demurrage_deadline?: string | null
           destination_port?: string | null
+          estimated_demurrage_daily_rate?: number | null
           gross_weight?: number | null
           id?: string
           incoterms?: string | null
           organization_id: string
           origin_port?: string | null
+          public_tracking_enabled?: boolean
+          public_tracking_token_hash?: string | null
           reference?: string | null
+          risk_level?: string
           shipper?: string | null
           status?: Database["public"]["Enums"]["shipment_status"]
           tracking_number?: string | null
@@ -229,17 +337,27 @@ export type Database = {
         Update: {
           cargo_description?: string | null
           carrier?: string | null
+          consignee_email?: string | null
+          consignee_notification_consent_at?: string | null
+          consignee_phone?: string | null
+          customs_required?: boolean
           consignee?: string | null
           container_numbers?: string[]
           created_at?: string
           created_by?: string | null
+          demurrage_currency?: string | null
+          demurrage_deadline?: string | null
           destination_port?: string | null
+          estimated_demurrage_daily_rate?: number | null
           gross_weight?: number | null
           id?: string
           incoterms?: string | null
           organization_id?: string
           origin_port?: string | null
+          public_tracking_enabled?: boolean
+          public_tracking_token_hash?: string | null
           reference?: string | null
+          risk_level?: string
           shipper?: string | null
           status?: Database["public"]["Enums"]["shipment_status"]
           tracking_number?: string | null
