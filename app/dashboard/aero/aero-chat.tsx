@@ -346,7 +346,7 @@ export function AeroChat({ organizations }: Props) {
             />
             <span>
               <strong>Use Kyrqen workspace data for this message</strong>
-              <small>Optional, off by default. Sends a bounded, read-only shipment, document-status and tracking snapshot to Kyrqen’s self-hosted model runtime. Consent resets after sending.</small>
+              <small>Optional, off by default. Sends a bounded, read-only shipment, document-status and tracking snapshot to Cloudflare Workers AI. Consent resets after sending.</small>
             </span>
           </label>
           <div className="aero-composer-footer">
