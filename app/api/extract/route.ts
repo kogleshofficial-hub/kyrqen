@@ -784,7 +784,7 @@ export async function POST(request: Request) {
         console.error("[Kyrqen] Discrepancy source query failed:", linkedDocumentsError.code);
       } else {
         discrepancyFindings = runShipmentDiscrepancyAudit(
-          (linkedDocuments ?? []).map((doc) => ({
+          (linkedDocuments ?? []).map((doc: { id: string; document_type: string; extracted_data: unknown }) => ({
             id: doc.id,
             document_type: doc.document_type,
             extracted_data: doc.extracted_data && typeof doc.extracted_data === "object"
@@ -794,7 +794,7 @@ export async function POST(request: Request) {
         );
 
         const desiredKeys = new Set(
-          discrepancyFindings.map((finding) => finding.rule_code + ":" + finding.field_key)
+          discrepancyFindings.map((finding: ReturnType<typeof runShipmentDiscrepancyAudit>[number]) => finding.rule_code + ":" + finding.field_key)
         );
         const { data: openFindings, error: existingFindingError } = await supabase
           .from("shipment_discrepancies")
@@ -808,8 +808,8 @@ export async function POST(request: Request) {
           console.error("[Kyrqen] Existing discrepancy query failed:", existingFindingError.code);
         } else {
           const staleIds = (openFindings ?? [])
-            .filter((finding) => !desiredKeys.has(finding.rule_code + ":" + finding.field_key))
-            .map((finding) => finding.id);
+            .filter((finding: { id: string; rule_code: string; field_key: string }) => !desiredKeys.has(finding.rule_code + ":" + finding.field_key))
+            .map((finding: { id: string; rule_code: string; field_key: string }) => finding.id);
 
           if (staleIds.length > 0) {
             const { error: resolveError } = await supabase
