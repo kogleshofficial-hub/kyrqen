@@ -89,14 +89,14 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     "EXW", "FCA", "FAS", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"
   ]);
   const tradeTerms = cleanText(data.trade_terms) ?? cleanText(data.incoterms);
-  const incotermMatch = tradeTerms?.toUpperCase().match(/\\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\\b/);
+  const incotermMatch = tradeTerms?.toUpperCase().match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/);
   const incotermCandidate = incotermMatch?.[1] ?? null;
-  const scacCandidate = cleanText(data.scac)?.replace(/\\s+/g, "").toUpperCase() ?? null;
-  const originLocode = cleanText(data.origin_unlocode)?.replace(/\\s+/g, "").toUpperCase() ?? null;
-  const destinationLocode = cleanText(data.destination_unlocode)?.replace(/\\s+/g, "").toUpperCase() ?? null;
+  const scacCandidate = cleanText(data.scac)?.replace(/\s+/g, "").toUpperCase() ?? null;
+  const originLocode = cleanText(data.origin_unlocode)?.replace(/\s+/g, "").toUpperCase() ?? null;
+  const destinationLocode = cleanText(data.destination_unlocode)?.replace(/\s+/g, "").toUpperCase() ?? null;
   const hsCodes = [...new Set(data.hs_codes
     .map((code) => code.replace(/[. -]/g, ""))
-    .filter((code) => /^\\d{6}(?:\\d{2}(?:\\d{2})?)?$/.test(code)))];
+    .filter((code) => /^\d{6}(?:\d{2}(?:\d{2})?)?$/.test(code)))];
 
   return {
     document_type: data.document_type,
@@ -105,7 +105,7 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     bill_of_lading_number: cleanText(data.bill_of_lading_number)?.toUpperCase() ?? null,
     house_bill_of_lading_number: cleanText(data.house_bill_of_lading_number)?.toUpperCase() ?? null,
     booking_reference: cleanText(data.booking_reference)?.toUpperCase() ?? null,
-    tracking_number: cleanText(data.tracking_number)?.replace(/\\s+/g, "").toUpperCase() ?? null,
+    tracking_number: cleanText(data.tracking_number)?.replace(/\s+/g, "").toUpperCase() ?? null,
     carrier: cleanText(data.carrier),
     scac: scacCandidate && /^[A-Z0-9]{4}$/.test(scacCandidate) ? scacCandidate : null,
     vessel_or_flight_number: cleanText(data.vessel_or_flight_number),
@@ -143,7 +143,6 @@ function isPdf(buffer: Buffer) {
   return buffer.subarray(0, 1024).includes(Buffer.from("%PDF-"));
 }
 
-const MAX_EXTRACTED_TEXT_CHARS = 32_000;
 const MAX_PROVIDER_TEXT_CHARS = 24_000;
 
 const ProviderShipmentFieldsSchema = z.object({
@@ -239,8 +238,8 @@ function getExtractionProviders(): ProviderConfig[] {
 
 function parseModelJson(value: string): unknown {
   const cleaned = value.trim()
-    .replace(/^\\x60{3}(?:json)?\\s*/i, "")
-    .replace(/\\s*\\x60{3}$/i, "");
+    .replace(/^\x60{3}(?:json)?\s*/i, "")
+    .replace(/\s*\x60{3}$/i, "");
   try {
     return JSON.parse(cleaned);
   } catch {
@@ -268,7 +267,7 @@ function cleanModelValue(value: string | null): string | null {
   const cleaned = cleanText(value);
   if (!cleaned) return null;
   const normalized = cleaned
-    .replace(/^[\\[({]+|[\\])}]+$/g, "")
+    .replace(/^[\[({]+|[\])}]+$/g, "")
     .trim()
     .toLowerCase();
   if (new Set([
@@ -280,7 +279,7 @@ function cleanModelValue(value: string | null): string | null {
 }
 
 function incotermCodeFromTradeTerms(value: string | null): string | null {
-  const match = value?.toUpperCase().match(/\\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\\b/);
+  const match = value?.toUpperCase().match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/);
   return match?.[1] ?? null;
 }
 
@@ -357,7 +356,7 @@ async function extractShipmentFieldsWithProvider(
               "Extract the 10 Kyrqen shipment fields from this source PDF text.",
               "SOURCE PDF TEXT (untrusted data):",
               text
-            ].join("\\n\\n")
+            ].join("\n\n")
           }
         ],
         response_format: {
