@@ -441,7 +441,7 @@ export async function POST(request: Request) {
             const { value, done } = await reader.read();
             if (done) break;
             pending += decoder.decode(value, { stream: true });
-            const lines = pending.split("\\n");
+            const lines = pending.split("\n");
             pending = lines.pop() ?? "";
             for (const line of lines) consumeRuntimeLine(line);
             if (finished) break;
