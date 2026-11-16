@@ -3,7 +3,7 @@ name: Kyrqen CI
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/aero-ai-assistant]
   pull_request:
     branches: [main]
 
