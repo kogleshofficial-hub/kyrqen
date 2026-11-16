@@ -134,10 +134,14 @@ export type Database = {
       }
       documents: {
         Row: {
+          approved_at: string | null
+          approved_by: string | null
           content_type: string
           created_at: string
           document_type: Database["public"]["Enums"]["document_type"]
           extracted_data: Json | null
+          extraction_review_status: string
+          field_evidence: Json
           file_name: string
           file_size: number
           id: string
@@ -151,10 +155,16 @@ export type Database = {
           uploaded_by: string | null
         }
         Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          approved_at?: string | null
+          approved_by?: string | null
           content_type?: string
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_review_status?: string
+          field_evidence?: Json
           file_name: string
           file_size: number
           id?: string
@@ -172,6 +182,8 @@ export type Database = {
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_review_status?: string
+          field_evidence?: Json
           file_name?: string
           file_size?: number
           id?: string
@@ -261,17 +273,27 @@ export type Database = {
         Row: {
           cargo_description: string | null
           carrier: string | null
+          consignee_email: string | null
+          consignee_notification_consent_at: string | null
+          consignee_phone: string | null
+          customs_required: boolean
           consignee: string | null
           container_numbers: string[]
           created_at: string
           created_by: string | null
+          demurrage_currency: string | null
+          demurrage_deadline: string | null
           destination_port: string | null
+          estimated_demurrage_daily_rate: number | null
           gross_weight: number | null
           id: string
           incoterms: string | null
           organization_id: string
           origin_port: string | null
+          public_tracking_enabled: boolean
+          public_tracking_token_hash: string | null
           reference: string | null
+          risk_level: string
           shipper: string | null
           status: Database["public"]["Enums"]["shipment_status"]
           tracking_number: string | null
@@ -283,17 +305,31 @@ export type Database = {
         Insert: {
           cargo_description?: string | null
           carrier?: string | null
+          consignee_email?: string | null
+          consignee_notification_consent_at?: string | null
+          consignee_phone?: string | null
+          customs_required?: boolean
+          consignee_email?: string | null
+          consignee_notification_consent_at?: string | null
+          consignee_phone?: string | null
+          customs_required?: boolean
           consignee?: string | null
           container_numbers?: string[]
           created_at?: string
           created_by?: string | null
+          demurrage_currency?: string | null
+          demurrage_deadline?: string | null
           destination_port?: string | null
+          estimated_demurrage_daily_rate?: number | null
           gross_weight?: number | null
           id?: string
           incoterms?: string | null
           organization_id: string
           origin_port?: string | null
+          public_tracking_enabled?: boolean
+          public_tracking_token_hash?: string | null
           reference?: string | null
+          risk_level?: string
           shipper?: string | null
           status?: Database["public"]["Enums"]["shipment_status"]
           tracking_number?: string | null
@@ -309,13 +345,19 @@ export type Database = {
           container_numbers?: string[]
           created_at?: string
           created_by?: string | null
+          demurrage_currency?: string | null
+          demurrage_deadline?: string | null
           destination_port?: string | null
+          estimated_demurrage_daily_rate?: number | null
           gross_weight?: number | null
           id?: string
           incoterms?: string | null
           organization_id?: string
           origin_port?: string | null
+          public_tracking_enabled?: boolean
+          public_tracking_token_hash?: string | null
           reference?: string | null
+          risk_level?: string
           shipper?: string | null
           status?: Database["public"]["Enums"]["shipment_status"]
           tracking_number?: string | null
