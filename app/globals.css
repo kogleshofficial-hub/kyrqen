@@ -325,3 +325,29 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .aero-history-delete { flex: 0 0 28px; align-self: stretch; border: 1px solid transparent; border-radius: 6px; color: #8290a1; background: transparent; font-size: 16px; cursor: pointer; opacity: .55; }
 .aero-history-delete:hover { color: #ffc1aa; border-color: rgba(230,109,76,.28); background: rgba(230,109,76,.08); opacity: 1; }
 .aero-history-delete:disabled { cursor: not-allowed; opacity: .2; }
+
+
+.aero-context-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 22px 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255,255,255,.018);
+  cursor: pointer;
+}
+.aero-context-consent input {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  accent-color: #d34c3f;
+  flex: 0 0 auto;
+}
+.aero-context-consent span { display: grid; gap: 3px; }
+.aero-context-consent strong { color: var(--text); font-size: 10px; font-weight: 650; }
+.aero-context-consent small { color: var(--muted); font-size: 9px; line-height: 1.55; }
+@media (max-width: 760px) {
+  .aero-context-consent { margin-inline: 12px; }
+}
