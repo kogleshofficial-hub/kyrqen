@@ -32,7 +32,7 @@ The long-term vision is an intelligence layer for global trade. That is a direct
 
 1. Install Node.js 24 or newer.
 2. Copy `.env.example` to `.env.local`.
-3. Fill in the Supabase publishable key and server-only OpenAI API key.
+3. Fill in the Supabase publishable key. For local AERO, install Ollama and pull the configured open-weight model. The OpenAI key is only used by the existing hosted PDF extraction feature, not AERO.
 4. Install packages and start the app.
 
 ```bash
@@ -96,7 +96,7 @@ A missing/uncertain value is not invented. If a required field is absent, the do
 
 ## AERO AI assistant
 
-AERO is a separate, authenticated assistant module inside the Kyrqen workspace. It uses the existing server-side OpenAI SDK and the `AERO_MODEL` setting; by default this targets `gpt-6.1-sol`. The model is configured at runtime and can be changed without changing the chat UI.
+AERO is a separate, authenticated assistant module inside the Kyrqen workspace. It runs an open-weight language model through a self-hosted Ollama runtime. The default model is `qwen3:8b`, served locally at `http://127.0.0.1:11434` during development. AERO does not call OpenAI, Anthropic, Google or another hosted inference API. The model weights and inference runtime execute on infrastructure controlled by Kyrqen.
 
 Implemented in this release:
 
@@ -113,9 +113,9 @@ Implemented in this release:
 
 Apply the additive migration `supabase/migrations/20261116000100_aero_ai.sql` to the same Supabase project used by Kyrqen before using AERO. The migration creates only the AERO conversation and message tables; it does not alter the existing freight workflow. The follow-up migration `20261116000200_aero_conversation_owner_index.sql` adds the supporting owner index.
 
-AERO sends conversation history to the configured model provider. When a user checks the per-message workspace-data option, it also sends the bounded snapshot described above. `store: false` requests that the Responses API not store the response for retrieval, but it is not a zero-retention guarantee. Do not use real customer-confidential or sensitive trade records until provider terms, retention settings, lawful basis, contracts and organizational approval have been reviewed. AERO reads selected shipment and operational metadata only when the user opts in; it does not read PDF bytes or full document contents.
+AERO sends conversation history to the self-hosted Ollama runtime configured by Kyrqen. When a user checks the per-message workspace-data option, it also sends the bounded snapshot described above. In the local setup, inference happens on the machine running Ollama and does not require per-token API billing to an AI provider. For remote use, the runtime must be hosted on infrastructure controlled by Kyrqen and protected by network access controls, HTTPS and authentication. AERO reads selected shipment and operational metadata only when the user opts in; it does not read PDF bytes or full document contents.
 
-Model inference is usage-billed by the configured provider. GPT-6.1 Sol is the default quality/cost balance, with maximum reasoning effort enabled; the more expensive GPT-6 Astra can be selected explicitly. Set budget/usage alerts and per-user limits with the provider before production use. Do not treat a successful deployment as evidence of model quality, trade compliance or customer readiness.
+Self-hosting removes per-token AI-provider charges, but it is not cost-free at production scale: Kyrqen must supply the compute, electricity, storage, network and operations. The Qwen3 open-weight family is published under Apache 2.0; review the exact model artifact and its license before redistribution or commercial deployment. AERO is not a model trained from scratch by Kyrqen yet; this release runs an existing open-weight model with Kyrqen-specific instructions and authorized business context. Do not treat a successful deployment as evidence of model quality, trade compliance or customer readiness.
 
 ## Verification commands
 
