@@ -1,4 +1,4 @@
-import { validateISO6346ContainerNumber } from "../compliance/iso6346";
+import { validateISO6346ContainerNumber } from "../compliance/iso6346.ts";
 
 export type FreightDocumentType =
   | "bill_of_lading"
