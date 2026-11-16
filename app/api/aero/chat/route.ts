@@ -110,12 +110,21 @@ export async function POST(request: Request) {
     }
   }
 
-  const contentLength = Number(request.headers.get("content-length") ?? "0");
-  if (contentLength > 48 * 1024) return json({ error: "Request is too large." }, 413);
+  if (process.env.NODE_ENV === "production" && !configuredOrigin) {
+    return json({ error: "The public application origin is not configured." }, 500);
+  }
+  if (process.env.NODE_ENV === "production" && !origin) {
+    return json({ error: "A same-origin browser request is required." }, 403);
+  }
+
+  const rawBody = await request.text();
+  if (new TextEncoder().encode(rawBody).byteLength > 48 * 1024) {
+    return json({ error: "Request is too large." }, 413);
+  }
 
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(rawBody);
   } catch {
     return json({ error: "Expected a valid JSON request." }, 400);
   }
@@ -296,7 +305,11 @@ export async function POST(request: Request) {
           message: "AERO could not complete this response. Check the server model configuration and try again."
         });
       } finally {
-        controller.close();
+        try {
+          controller.close();
+        } catch {
+          // The client may have disconnected after cancelling the stream.
+        }
       }
     }
   });
