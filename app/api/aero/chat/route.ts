@@ -330,3 +330,77 @@ export async function POST(request: Request) {
     }
   });
 }
+
+
+export async function DELETE(request: Request) {
+  if (request.headers.get("x-kyrqen-request") !== "1") {
+    return json({ error: "Request verification failed." }, 403);
+  }
+
+  const origin = request.headers.get("origin");
+  const configuredOrigin = process.env.NEXT_PUBLIC_APP_URL;
+  const deploymentOrigin = process.env.VERCEL_URL
+    ? "https://" + process.env.VERCEL_URL
+    : null;
+  const allowedOrigins = [configuredOrigin, deploymentOrigin].filter(
+    (value): value is string => Boolean(value)
+  );
+
+  if (process.env.NODE_ENV === "production" && allowedOrigins.length === 0) {
+    return json({ error: "The public application origin is not configured." }, 500);
+  }
+  if (process.env.NODE_ENV === "production" && !origin) {
+    return json({ error: "A same-origin browser request is required." }, 403);
+  }
+  if (origin) {
+    try {
+      const requestOrigin = new URL(origin).origin;
+      if (allowedOrigins.length > 0 && !allowedOrigins.some((value) => new URL(value).origin === requestOrigin)) {
+        return json({ error: "Cross-origin requests are not accepted." }, 403);
+      }
+    } catch {
+      return json({ error: "Invalid request origin." }, 403);
+    }
+  }
+
+  const url = new URL(request.url);
+  const organizationId = z.string().uuid().safeParse(url.searchParams.get("organizationId"));
+  const conversationId = z.string().uuid().safeParse(url.searchParams.get("conversationId"));
+  if (!organizationId.success || !conversationId.success) {
+    return json({ error: "Valid organizationId and conversationId are required." }, 400);
+  }
+
+  const { supabase, user } = await getAuthenticatedUser();
+  if (!user) return json({ error: "Authentication required." }, 401);
+
+  const { data: membership, error: membershipError } = await supabase
+    .from("organization_members")
+    .select("role")
+    .eq("organization_id", organizationId.data)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (membershipError) return json({ error: "Unable to verify workspace access." }, 500);
+  if (!membership) return json({ error: "Workspace access denied." }, 403);
+
+  const { data: conversation, error: lookupError } = await supabase
+    .from("aero_conversations")
+    .select("id")
+    .eq("id", conversationId.data)
+    .eq("organization_id", organizationId.data)
+    .eq("created_by", user.id)
+    .maybeSingle();
+
+  if (lookupError) return json({ error: "Unable to verify conversation ownership." }, 500);
+  if (!conversation) return json({ error: "Conversation not found." }, 404);
+
+  const { error: deleteError } = await supabase
+    .from("aero_conversations")
+    .delete()
+    .eq("id", conversation.id)
+    .eq("organization_id", organizationId.data)
+    .eq("created_by", user.id);
+
+  if (deleteError) return json({ error: "Unable to delete this conversation." }, 500);
+  return json({ success: true });
+}
