@@ -38,7 +38,7 @@ export default async function AeroPage() {
           <div>
             <div className="eyebrow"><span className="aero-status-dot" /> KYRQEN INTELLIGENCE / PRIVATE WORKSPACE</div>
             <h1>AERO <span>AI</span></h1>
-            <p>Your reasoning assistant for trade operations, engineering and business decisions.</p>
+            <p>Clarity for Every Shipment. Intelligence for better trade operations.</p>
           </div>
           <div className="aero-model-label">AERO · FIRST RELEASE</div>
         </div>
