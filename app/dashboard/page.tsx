@@ -12,6 +12,7 @@ type Organization = { id: string; name: string; slug: string };
 type Shipment = {
   id: string;
   organization_id: string;
+  reference: string | null;
   tracking_number: string | null;
   carrier: string | null;
   origin_port: string | null;
@@ -61,7 +62,7 @@ export default async function DashboardPage({
     const [shipmentResult, documentResult, reviewResult] = await Promise.all([
       supabase
         .from("shipments")
-        .select("id, organization_id, tracking_number, carrier, origin_port, destination_port, status, created_at", { count: "exact" })
+        .select("id, organization_id, reference, tracking_number, carrier, origin_port, destination_port, status, created_at", { count: "exact" })
         .in("organization_id", organizationIds)
         .order("created_at", { ascending: false })
         .limit(30),
