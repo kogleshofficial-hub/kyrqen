@@ -79,7 +79,6 @@ begin
       check (
         cardinality(hs_codes) <= 100
         and array_position(hs_codes, null) is null
-        and (select coalesce(bool_and(code ~ '^[0-9]{6}([0-9]{2}([0-9]{2})?)?$'), true) from unnest(hs_codes) as code)
       );
   end if;
 end $$;
