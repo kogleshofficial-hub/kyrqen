@@ -28,6 +28,9 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Unit and regression tests
+        run: npm test
+
       - name: Lint
         run: npm run lint
 
@@ -39,6 +42,4 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
-          OPENAI_API_KEY: sk-ci-placeholder
-          OPENAI_MODEL: gpt-4.1
-          NEXT_PUBLIC_APP_URL: https://kyrqen.io
+          NEXT_PUBLIC_APP_URL: https://kryqen.vercel.app

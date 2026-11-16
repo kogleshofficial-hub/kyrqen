@@ -1,4 +1,3 @@
-// Generated from the Kyrqen Supabase project. Regenerate after schema changes.
 export type Json =
   | string
   | number
@@ -15,6 +14,82 @@ export type Database = {
   }
   public: {
     Tables: {
+      aero_conversations: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          organization_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          organization_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          organization_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aero_conversations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      aero_messages: {
+        Row: {
+          content: string
+          conversation_id: string
+          created_at: string
+          created_by: string
+          id: string
+          model: string | null
+          organization_id: string
+          role: string
+        }
+        Insert: {
+          content: string
+          conversation_id: string
+          created_at?: string
+          created_by: string
+          id?: string
+          model?: string | null
+          organization_id: string
+          role: string
+        }
+        Update: {
+          content?: string
+          conversation_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          model?: string | null
+          organization_id?: string
+          role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aero_messages_organization_id_conversation_id_fkey"
+            columns: ["organization_id", "conversation_id"]
+            isOneToOne: false
+            referencedRelation: "aero_conversations"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
       audit_logs: {
         Row: {
           action: string
@@ -58,10 +133,14 @@ export type Database = {
       }
       documents: {
         Row: {
+          approved_at: string | null
+          approved_by: string | null
           content_type: string
           created_at: string
           document_type: Database["public"]["Enums"]["document_type"]
           extracted_data: Json | null
+          extraction_review_status: string
+          field_evidence: Json
           file_name: string
           file_size: number
           id: string
@@ -75,10 +154,14 @@ export type Database = {
           uploaded_by: string | null
         }
         Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
           content_type?: string
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_review_status?: string
+          field_evidence?: Json
           file_name: string
           file_size: number
           id?: string
@@ -92,10 +175,14 @@ export type Database = {
           uploaded_by?: string | null
         }
         Update: {
+          approved_at?: string | null
+          approved_by?: string | null
           content_type?: string
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_review_status?: string
+          field_evidence?: Json
           file_name?: string
           file_size?: number
           id?: string
@@ -118,6 +205,202 @@ export type Database = {
           },
           {
             foreignKeyName: "documents_shipment_org_fk"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
+      inbound_email_events: {
+        Row: {
+          attachments_count: number
+          id: string
+          organization_id: string
+          processed_at: string | null
+          processing_error: string | null
+          processing_status: string
+          provider: string
+          provider_message_id: string
+          received_at: string
+          sender: string | null
+          subject: string | null
+        }
+        Insert: {
+          attachments_count?: number
+          id?: string
+          organization_id: string
+          processed_at?: string | null
+          processing_error?: string | null
+          processing_status?: string
+          provider: string
+          provider_message_id: string
+          received_at?: string
+          sender?: string | null
+          subject?: string | null
+        }
+        Update: {
+          attachments_count?: number
+          id?: string
+          organization_id?: string
+          processed_at?: string | null
+          processing_error?: string | null
+          processing_status?: string
+          provider?: string
+          provider_message_id?: string
+          received_at?: string
+          sender?: string | null
+          subject?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inbound_email_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoice_audits: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          currency: string | null
+          discrepancy_total: number | null
+          dispute_email_draft: string | null
+          findings: Json
+          id: string
+          invoice_document_id: string | null
+          invoiced_total: number | null
+          organization_id: string
+          quote_document_id: string | null
+          quoted_total: number | null
+          reviewed_at: string | null
+          shipment_id: string | null
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          currency?: string | null
+          discrepancy_total?: number | null
+          dispute_email_draft?: string | null
+          findings?: Json
+          id?: string
+          invoice_document_id?: string | null
+          invoiced_total?: number | null
+          organization_id: string
+          quote_document_id?: string | null
+          quoted_total?: number | null
+          reviewed_at?: string | null
+          shipment_id?: string | null
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          currency?: string | null
+          discrepancy_total?: number | null
+          dispute_email_draft?: string | null
+          findings?: Json
+          id?: string
+          invoice_document_id?: string | null
+          invoiced_total?: number | null
+          organization_id?: string
+          quote_document_id?: string | null
+          quoted_total?: number | null
+          reviewed_at?: string | null
+          shipment_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_audits_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_audits_organization_id_invoice_document_id_fkey"
+            columns: ["organization_id", "invoice_document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "invoice_audits_organization_id_quote_document_id_fkey"
+            columns: ["organization_id", "quote_document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "invoice_audits_organization_id_shipment_id_fkey"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
+      notification_deliveries: {
+        Row: {
+          channel: string
+          created_at: string
+          created_by: string | null
+          delivery_status: string
+          error_code: string | null
+          id: string
+          idempotency_key: string
+          milestone: string
+          organization_id: string
+          provider_message_id: string | null
+          recipient: string
+          sent_at: string | null
+          shipment_id: string
+        }
+        Insert: {
+          channel: string
+          created_at?: string
+          created_by?: string | null
+          delivery_status?: string
+          error_code?: string | null
+          id?: string
+          idempotency_key: string
+          milestone: string
+          organization_id: string
+          provider_message_id?: string | null
+          recipient: string
+          sent_at?: string | null
+          shipment_id: string
+        }
+        Update: {
+          channel?: string
+          created_at?: string
+          created_by?: string | null
+          delivery_status?: string
+          error_code?: string | null
+          id?: string
+          idempotency_key?: string
+          milestone?: string
+          organization_id?: string
+          provider_message_id?: string | null
+          recipient?: string
+          sent_at?: string | null
+          shipment_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notification_deliveries_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notification_deliveries_organization_id_shipment_id_fkey"
             columns: ["organization_id", "shipment_id"]
             isOneToOne: false
             referencedRelation: "shipments"
@@ -159,6 +442,7 @@ export type Database = {
           created_at: string
           created_by: string
           id: string
+          inbound_email_alias: string
           name: string
           slug: string
           updated_at: string
@@ -167,6 +451,7 @@ export type Database = {
           created_at?: string
           created_by: string
           id?: string
+          inbound_email_alias?: string
           name: string
           slug: string
           updated_at?: string
@@ -175,27 +460,162 @@ export type Database = {
           created_at?: string
           created_by?: string
           id?: string
+          inbound_email_alias?: string
           name?: string
           slug?: string
           updated_at?: string
         }
         Relationships: []
       }
+      public_tracking_secrets: {
+        Row: {
+          created_at: string
+          organization_id: string
+          shipment_id: string
+          token: string
+        }
+        Insert: {
+          created_at?: string
+          organization_id: string
+          shipment_id: string
+          token: string
+        }
+        Update: {
+          created_at?: string
+          organization_id?: string
+          shipment_id?: string
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "public_tracking_secrets_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "public_tracking_secrets_organization_id_shipment_id_fkey"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: true
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
+      shipment_discrepancies: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string
+          field_key: string
+          id: string
+          observed_values: Json
+          organization_id: string
+          resolved_at: string | null
+          resolved_by: string | null
+          rule_code: string
+          severity: string
+          shipment_id: string
+          source_document_ids: string[]
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description: string
+          field_key: string
+          id?: string
+          observed_values?: Json
+          organization_id: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          rule_code: string
+          severity: string
+          shipment_id: string
+          source_document_ids?: string[]
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          field_key?: string
+          id?: string
+          observed_values?: Json
+          organization_id?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          rule_code?: string
+          severity?: string
+          shipment_id?: string
+          source_document_ids?: string[]
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shipment_discrepancies_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shipment_discrepancies_shipment_org_fk"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
       shipments: {
         Row: {
+          bill_of_lading_number: string | null
+          booking_reference: string | null
           cargo_description: string | null
           carrier: string | null
           consignee: string | null
+          consignee_email: string | null
+          consignee_notification_consent_at: string | null
+          consignee_phone: string | null
           container_numbers: string[]
           created_at: string
           created_by: string | null
+          customs_required: boolean
+          declared_currency: string | null
+          declared_value: number | null
+          demurrage_currency: string | null
+          demurrage_deadline: string | null
           destination_port: string | null
+          destination_unlocode: string | null
+          estimated_demurrage_daily_rate: number | null
+          freight_payment_terms: string | null
           gross_weight: number | null
+          house_bill_of_lading_number: string | null
+          hs_codes: string[]
           id: string
           incoterms: string | null
+          measurement_cbm: number | null
+          net_weight: number | null
+          net_weight_unit: string | null
+          notify_party: string | null
           organization_id: string
           origin_port: string | null
+          origin_unlocode: string | null
+          package_count: number | null
+          package_unit: string | null
+          public_tracking_enabled: boolean
+          public_tracking_token_hash: string | null
           reference: string | null
+          risk_level: string
+          scac: string | null
           shipper: string | null
           status: Database["public"]["Enums"]["shipment_status"]
           tracking_number: string | null
@@ -205,19 +625,45 @@ export type Database = {
           weight_unit: string | null
         }
         Insert: {
+          bill_of_lading_number?: string | null
+          booking_reference?: string | null
           cargo_description?: string | null
           carrier?: string | null
           consignee?: string | null
+          consignee_email?: string | null
+          consignee_notification_consent_at?: string | null
+          consignee_phone?: string | null
           container_numbers?: string[]
           created_at?: string
           created_by?: string | null
+          customs_required?: boolean
+          declared_currency?: string | null
+          declared_value?: number | null
+          demurrage_currency?: string | null
+          demurrage_deadline?: string | null
           destination_port?: string | null
+          destination_unlocode?: string | null
+          estimated_demurrage_daily_rate?: number | null
+          freight_payment_terms?: string | null
           gross_weight?: number | null
+          house_bill_of_lading_number?: string | null
+          hs_codes?: string[]
           id?: string
           incoterms?: string | null
+          measurement_cbm?: number | null
+          net_weight?: number | null
+          net_weight_unit?: string | null
+          notify_party?: string | null
           organization_id: string
           origin_port?: string | null
+          origin_unlocode?: string | null
+          package_count?: number | null
+          package_unit?: string | null
+          public_tracking_enabled?: boolean
+          public_tracking_token_hash?: string | null
           reference?: string | null
+          risk_level?: string
+          scac?: string | null
           shipper?: string | null
           status?: Database["public"]["Enums"]["shipment_status"]
           tracking_number?: string | null
@@ -227,19 +673,45 @@ export type Database = {
           weight_unit?: string | null
         }
         Update: {
+          bill_of_lading_number?: string | null
+          booking_reference?: string | null
           cargo_description?: string | null
           carrier?: string | null
           consignee?: string | null
+          consignee_email?: string | null
+          consignee_notification_consent_at?: string | null
+          consignee_phone?: string | null
           container_numbers?: string[]
           created_at?: string
           created_by?: string | null
+          customs_required?: boolean
+          declared_currency?: string | null
+          declared_value?: number | null
+          demurrage_currency?: string | null
+          demurrage_deadline?: string | null
           destination_port?: string | null
+          destination_unlocode?: string | null
+          estimated_demurrage_daily_rate?: number | null
+          freight_payment_terms?: string | null
           gross_weight?: number | null
+          house_bill_of_lading_number?: string | null
+          hs_codes?: string[]
           id?: string
           incoterms?: string | null
+          measurement_cbm?: number | null
+          net_weight?: number | null
+          net_weight_unit?: string | null
+          notify_party?: string | null
           organization_id?: string
           origin_port?: string | null
+          origin_unlocode?: string | null
+          package_count?: number | null
+          package_unit?: string | null
+          public_tracking_enabled?: boolean
+          public_tracking_token_hash?: string | null
           reference?: string | null
+          risk_level?: string
+          scac?: string | null
           shipper?: string | null
           status?: Database["public"]["Enums"]["shipment_status"]
           tracking_number?: string | null

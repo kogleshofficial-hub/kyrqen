@@ -7,6 +7,7 @@ type Organization = { id: string; name: string; slug: string };
 type Shipment = {
   id: string;
   organization_id: string;
+  reference: string | null;
   tracking_number: string | null;
   carrier: string | null;
   origin_port: string | null;
@@ -33,19 +34,37 @@ type Props = {
   shipmentError: string | null;
   documentError: string | null;
 };
-type ExtractionPreview = {
-  tracking_number: string | null;
-  carrier: string | null;
-  origin_port: string | null;
-  destination_port: string | null;
+
+type ExtractionData = {
   document_type: string;
+  classification_source: string;
+  [key: string]: unknown;
 };
+
+type FieldEvidence = {
+  source_line: string;
+  matched_label: string;
+  line_number: number;
+  method: string;
+};
+
+type Discrepancy = {
+  rule_code: string;
+  field_key: string;
+  severity: "critical_review" | "warning" | "advisory";
+  title: string;
+  description: string;
+  observed_values: Record<string, unknown>;
+  source_document_ids: string[];
+};
+
 type ExtractionResult = {
   success?: boolean;
   error?: string;
   document?: { id: string; status: string; file_name: string };
-  shipment?: { id: string; tracking_number: string | null } | null;
-  extraction?: ExtractionPreview;
+  shipment?: { id: string; tracking_number: string | null; reference: string | null } | null;
+  extraction?: ExtractionData;
+  field_evidence?: Record<string, FieldEvidence>;
   extraction_method?: "cloudflare_workers_ai" | "deterministic_pdf_text";
   extraction_warnings?: string[];
   invalid_container_numbers?: Array<{
@@ -53,11 +72,98 @@ type ExtractionResult = {
     calculatedCheckDigit: number;
     suggestedCorrection: string;
   }>;
+  discrepancies?: Discrepancy[];
+  discrepancy_audit_warning?: string | null;
   validation?: { is_complete: boolean; missing_fields: string[]; requires_human_review: boolean };
+  audit_logged?: boolean;
 };
+
+const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
+  {
+    title: "Document & references",
+    fields: [
+      ["document_type", "Document type"],
+      ["bill_of_lading_number", "Master Bill of Lading"],
+      ["house_bill_of_lading_number", "House Bill of Lading"],
+      ["booking_reference", "Booking reference"],
+      ["shipment_reference", "Shipment reference"],
+      ["tracking_number", "Carrier tracking / waybill"]
+    ]
+  },
+  {
+    title: "Parties, carrier & routing",
+    fields: [
+      ["shipper", "Shipper / exporter"],
+      ["consignee", "Consignee / importer"],
+      ["notify_party", "Notify party"],
+      ["carrier", "Carrier"],
+      ["scac", "SCAC"],
+      ["vessel_or_flight_number", "Vessel / voyage / flight"],
+      ["origin_port", "Port of loading / origin"],
+      ["origin_unlocode", "Origin UN/LOCODE"],
+      ["destination_port", "Port of discharge / destination"],
+      ["destination_unlocode", "Destination UN/LOCODE"]
+    ]
+  },
+  {
+    title: "Equipment & cargo",
+    fields: [
+      ["container_numbers", "Container numbers"],
+      ["gross_weight", "Gross weight"],
+      ["net_weight", "Net weight"],
+      ["package_count", "Packages / cartons"],
+      ["measurement_cbm", "Volume (CBM)"],
+      ["cargo_description", "Cargo description"],
+      ["hs_codes", "HS codes"]
+    ]
+  },
+  {
+    title: "Commercial terms",
+    fields: [
+      ["incoterms", "Incoterms"],
+      ["freight_payment_terms", "Freight payment"],
+      ["declared_value", "Declared / invoice value"],
+      ["declared_currency", "Currency"]
+    ]
+  }
+];
 
 function readableStatus(value: string) {
   return value.replaceAll("_", " ");
+}
+
+function documentTypeLabel(value: unknown) {
+  if (typeof value !== "string") return "Unclassified";
+  const labels: Record<string, string> = {
+    bill_of_lading: "Bill of Lading",
+    commercial_invoice: "Commercial Invoice",
+    packing_list: "Packing List",
+    customs_declaration: "Customs Declaration",
+    other: "Other",
+    unknown: "Unclassified"
+  };
+  return labels[value] ?? readableStatus(value);
+}
+
+function classificationLabel(value: unknown) {
+  if (value === "document_heading") return "Identified from document heading";
+  if (value === "file_name") return "Suggested from file name — verify heading";
+  if (value === "cloudflare_ai") return "Classified by Cloudflare AI";
+  return "Classification not confirmed";
+}
+
+function formatValue(value: unknown, key: string, extraction: ExtractionData): string {
+  if (value === null || value === undefined || value === "") return "Not found";
+  if (Array.isArray(value)) return value.length > 0 ? value.map(String).join(", ") : "None found";
+  if (typeof value === "number") {
+    if (key === "gross_weight") return value.toLocaleString("en-US") + " " + String(extraction.weight_unit ?? "");
+    if (key === "net_weight") return value.toLocaleString("en-US") + " " + String(extraction.net_weight_unit ?? extraction.weight_unit ?? "");
+    if (key === "measurement_cbm") return value.toLocaleString("en-US") + " CBM";
+    if (key === "declared_value") return value.toLocaleString("en-US") + " " + String(extraction.declared_currency ?? "");
+    if (key === "package_count") return value.toLocaleString("en-US") + (extraction.package_unit ? " " + String(extraction.package_unit) : "");
+    return value.toLocaleString("en-US");
+  }
+  return String(value);
 }
 
 function formatFileSize(bytes: number) {
@@ -68,6 +174,12 @@ function formatFileSize(bytes: number) {
 
 function formatDate(value: string) {
   return value.slice(0, 10);
+}
+
+function severityLabel(value: Discrepancy["severity"]) {
+  if (value === "critical_review") return "Critical review";
+  if (value === "warning") return "Warning";
+  return "Advisory";
 }
 
 export function DashboardClient({ organizations, shipments, documents, shipmentError, documentError }: Props) {
@@ -130,16 +242,17 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       <div className="dashboard-grid">
         <section className="panel">
           <div className="panel-header"><h2>Shipment register</h2><span>RECENT RECORDS · {shipments.length} SHOWN</span></div>
-          {shipmentError ? <p className="dashboard-error">Unable to load shipments: {shipmentError}</p> : null}
+          {shipmentError ? <p className="dashboard-error">{shipmentError}</p> : null}
           <div className="shipment-table-wrap">
             <table className="shipment-table">
-              <thead><tr><th>TRACKING REFERENCE</th><th>CARRIER</th><th>ROUTE</th><th>STATUS</th></tr></thead>
+              <thead><tr><th>SHIPMENT / B/L REFERENCE</th><th>TRACKING</th><th>CARRIER</th><th>ROUTE</th><th>STATUS</th></tr></thead>
               <tbody>
                 {shipments.length === 0 ? (
-                  <tr><td className="table-empty" colSpan={4}>No shipment records yet.<br />Upload a source document to create the first record.</td></tr>
+                  <tr><td className="table-empty" colSpan={5}>No shipment records yet.<br />Upload a source document to create or link a shipment record.</td></tr>
                 ) : shipments.map((shipment) => (
                   <tr key={shipment.id}>
-                    <td>{shipment.tracking_number ?? "Needs review"}</td>
+                    <td>{shipment.reference ?? "Needs reference"}</td>
+                    <td>{shipment.tracking_number ?? "—"}</td>
                     <td>{shipment.carrier ?? "—"}</td>
                     <td>{shipment.origin_port ?? "—"} → {shipment.destination_port ?? "—"}</td>
                     <td><span className="status-tag">{readableStatus(shipment.status)}</span></td>
@@ -182,7 +295,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               />
             </label>
             <div className="upload-actions">
-              <span className="upload-note">Files are stored privately. PDF text is processed on this server by default; if optional Cloudflare Workers AI is enabled, document content is sent to Cloudflare. Upload only documents you are authorized to process.</span>
+              <span className="upload-note">Files are stored privately. PDF text is processed locally by default. If optional Cloudflare Workers AI is enabled, document content is sent to Cloudflare. Upload only documents you are authorized to process.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
@@ -190,34 +303,98 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
             {error ? <p className="upload-result error" role="alert">{error}</p> : null}
             {result ? (
               <div className="upload-result success" role="status">
-                <strong>
-                  {result.extraction_method === "cloudflare_workers_ai"
-                    ? "AI extraction completed."
-                    : "PDF text extraction completed using deterministic rules."}
-                </strong><br />
-                File: {result.document?.file_name ?? "Uploaded PDF"}<br />
-                Status: {readableStatus(result.document?.status ?? "saved")}.
-                {result.validation?.requires_human_review ? " Human review is required before relying on these fields." : " Required fields were present; verify against the source document before operational use."}
-                {result.extraction_method === "deterministic_pdf_text"
-                  ? <div className="document-error">No AI model was used for this extraction. Kyrqen read the PDF text layer and applied deterministic field rules.</div>
-                  : null}
-                {result.validation?.missing_fields?.length ? <div>Missing: {result.validation.missing_fields.join(", ")}</div> : null}
+                <div className="extraction-result-heading">
+                  <div>
+                    <strong>{documentTypeLabel(result.extraction?.document_type)}</strong>
+                    <small>{classificationLabel(result.extraction?.classification_source)}</small>
+                  </div>
+                  <span className={"status-tag " + (result.validation?.requires_human_review ? "status-tag-needs_review" : "status-tag-processed")}>
+                    {readableStatus(result.document?.status ?? "saved")}
+                  </span>
+                </div>
+                <div className="extraction-meta">
+                  <span>{result.document?.file_name ?? "Uploaded PDF"}</span>
+                  <span>{result.extraction_method === "cloudflare_workers_ai" ? "Cloudflare Workers AI" : "Local deterministic text rules"}</span>
+                  {result.shipment?.reference ? <span>Shipment: {result.shipment.reference}</span> : null}
+                  {result.shipment?.tracking_number ? <span>Tracking: {result.shipment.tracking_number}</span> : null}
+                </div>
+                <p className="extraction-review-note">
+                  {result.validation?.requires_human_review
+                    ? "This record needs an operator review before operational use."
+                    : "Required fields were found. Verify every value against the source before relying on it."}
+                </p>
+
+                {result.validation?.missing_fields?.length ? (
+                  <div className="extraction-warning">
+                    <strong>Review required</strong>
+                    <span>{result.validation.missing_fields.map((field) => field.replaceAll("_", " ")).join(" · ")}</span>
+                  </div>
+                ) : null}
+
+                {result.extraction ? (
+                  <div className="extraction-groups">
+                    {fieldGroups.map((group) => (
+                      <section className="extraction-group" key={group.title}>
+                        <h3>{group.title}</h3>
+                        <div className="extraction-fields">
+                          {group.fields.map(([key, label]) => {
+                            const value = result.extraction?.[key];
+                            const evidence = result.field_evidence?.[key];
+                            return (
+                              <div className="extraction-field" key={key}>
+                                <span>{label}</span>
+                                <strong>{key === "document_type"
+                                  ? documentTypeLabel(value)
+                                  : formatValue(value, key, result.extraction as ExtractionData)}</strong>
+                                {evidence ? (
+                                  <small>Source line {evidence.line_number} · {evidence.matched_label}: {evidence.source_line}</small>
+                                ) : value !== null && value !== undefined && value !== "" ? (
+                                  <small>AI-extracted value · verify against the source</small>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                ) : null}
+
+                {result.invalid_container_numbers?.map((item) => (
+                  <div className="extraction-warning" key={item.containerNumber}>
+                    <strong>ISO 6346 check-digit review: {item.containerNumber}</strong>
+                    <span>The calculated check digit is {item.calculatedCheckDigit}. The suggested full number is {item.suggestedCorrection}; verify the original printed identifier. Kyrqen has not changed it.</span>
+                  </div>
+                ))}
+
+                {result.discrepancies?.length ? (
+                  <section className="discrepancy-panel">
+                    <div className="discrepancy-heading">
+                      <h3>Cross-document review findings</h3>
+                      <span>{result.discrepancies.length} finding{result.discrepancies.length === 1 ? "" : "s"}</span>
+                    </div>
+                    {result.discrepancies.map((finding, index) => (
+                      <div className={"discrepancy-item discrepancy-" + finding.severity} key={finding.rule_code + finding.field_key + index}>
+                        <div><strong>{finding.title}</strong><span>{severityLabel(finding.severity)}</span></div>
+                        <p>{finding.description}</p>
+                        <small>{Object.entries(finding.observed_values).map(([label, value]) => label + ": " + JSON.stringify(value)).join(" · ")}</small>
+                      </div>
+                    ))}
+                    <p className="document-register-footnote">These are data-quality review signals, not a legal customs decision or an automatic customs hold.</p>
+                  </section>
+                ) : null}
+
+                {result.discrepancy_audit_warning ? (
+                  <div className="extraction-warning">{result.discrepancy_audit_warning}</div>
+                ) : null}
+
                 {result.extraction_warnings?.map((warning, index) => (
                   <div className="document-error" key={index}>{warning}</div>
                 ))}
-                {result.invalid_container_numbers?.map((item) => (
-                  <div className="document-error" key={item.containerNumber}>
-                    Container {item.containerNumber} failed the ISO 6346 check-digit test.
-                    {item.suggestedCorrection ? " Calculated check digit suggests " + item.suggestedCorrection + "; verify it against the source." : ""}
-                  </div>
-                ))}
-                {result.extraction ? (
-                  <div className="extraction-preview">
-                    <div><span>Tracking reference</span><strong>{result.extraction.tracking_number ?? "Not found"}</strong></div>
-                    <div><span>Carrier</span><strong>{result.extraction.carrier ?? "Not found"}</strong></div>
-                    <div><span>Route</span><strong>{(result.extraction.origin_port ?? "Unknown") + " → " + (result.extraction.destination_port ?? "Unknown")}</strong></div>
-                  </div>
-                ) : null}
+                <div className="extraction-footer">
+                  <span>{result.audit_logged ? "Upload event recorded in workspace audit log" : "Upload event could not be written to the audit log"}</span>
+                  <span>{Object.keys(result.field_evidence ?? {}).length} source-linked field(s)</span>
+                </div>
               </div>
             ) : null}
           </form>
@@ -226,7 +403,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
 
       <section className="panel document-panel">
         <div className="panel-header"><h2>Document register</h2><span>LATEST {documents.length} OF ALL DOCUMENTS</span></div>
-        {documentError ? <p className="dashboard-error document-error-banner">Some document information could not be loaded. Refresh the page or contact your workspace administrator.</p> : null}
+        {documentError ? <p className="dashboard-error document-error-banner">{documentError}</p> : null}
         <div className="document-table-wrap">
           <table className="document-table">
             <thead>
@@ -239,7 +416,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 <tr key={document.id}>
                   <td className="document-file-cell">
                     <strong>{document.file_name}</strong>
-                    <small>{readableStatus(document.document_type)} · {formatFileSize(document.file_size)}</small>
+                    <small>{documentTypeLabel(document.document_type)} · {formatFileSize(document.file_size)}</small>
                     {document.missing_fields.length > 0 ? (
                       <small className="document-missing">Needs fields: {document.missing_fields.slice(0, 3).join(", ")}</small>
                     ) : null}
