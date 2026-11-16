@@ -103,6 +103,7 @@ export default async function DashboardPage({
         <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
         <div className="dashboard-user">
           <span>{authData.user.email}</span>
+          <Link className="button button-secondary" href="/dashboard/aero">AERO AI ↗</Link>
           <form action={signOutAction}><button className="button button-secondary" type="submit">Sign out</button></form>
         </div>
       </header>

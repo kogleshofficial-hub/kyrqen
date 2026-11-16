@@ -50,6 +50,8 @@ Required environment variables:
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key | Browser-safe; RLS remains mandatory |
 | `OPENAI_API_KEY` | Calls OpenAI Responses API | Server only |
 | `OPENAI_MODEL` | Vision-capable extraction model; default `gpt-4.1` | Server only |
+| `AERO_MODEL` | General assistant model; default `gpt-6.1-sol` | Server only |
+| `AERO_API_KEY` | Optional separate provider key for AERO; otherwise it reuses `OPENAI_API_KEY` | Server only |
 | `NEXT_PUBLIC_APP_URL` | Exact app origin for auth callback and origin checks | Browser-safe |
 
 Never add a Supabase secret/service-role key or OpenAI API key to a `NEXT_PUBLIC_` variable. Never commit `.env.local`.
@@ -90,6 +92,26 @@ Add your deployed Vercel origin and callback URL when you configure the deployme
 The route verifies the Supabase user, checks organization membership and role, validates the PDF signature, writes it to the private bucket, creates a document record, calls the OpenAI Responses API with `store: false`, validates the returned structure, creates or links a shipment, then records an audit event.
 
 A missing/uncertain value is not invented. If a required field is absent, the document is marked `needs_review`; a shipment is only created automatically when a tracking number is extracted. Existing shipments with the same tracking number within the same organization are linked rather than overwritten.
+
+## AERO AI assistant
+
+AERO is a separate, authenticated assistant module inside the Kyrqen workspace. It uses the existing server-side OpenAI SDK and the `AERO_MODEL` setting; by default this targets `gpt-6.1-sol`. The model is configured at runtime and can be changed without changing the chat UI.
+
+Implemented in this release:
+
+- Workspace membership is verified on every chat request.
+- Conversation ownership is per authenticated user, even inside a shared organization.
+- Conversations and messages are stored in dedicated tables with RLS and explicit Data API grants.
+- Assistant output is streamed to the browser and persisted only after a complete response.
+- User messages, saved history and model output are bounded; a best-effort per-user message throttle is applied.
+- The AI has no tools or direct ability to change shipments, documents, members, payments or external systems.
+- The system prompt reflects Kyrqen's verified capabilities and instructs the assistant not to invent shipment facts, claim live data access or present uncertain trade determinations as authoritative.
+
+Apply the additive migration `supabase/migrations/20261116000100_aero_ai.sql` to the same Supabase project used by Kyrqen before using AERO. The migration creates only the AERO conversation and message tables; it does not alter the existing freight workflow.
+
+AERO sends conversation history to the configured model provider. `store: false` requests that the Responses API not store the response for retrieval, but it is not a zero-retention guarantee. Do not use real customer-confidential or sensitive trade records until provider terms, retention settings, lawful basis, contracts and organizational approval have been reviewed. AERO v1 does not yet read Kyrqen shipment or PDF data; users must not assume that it has inspected a workspace record.
+
+Model inference is usage-billed by the configured provider. Set a budget/usage alert with the provider before production use. Do not treat a successful deployment as evidence of model quality, trade compliance or customer readiness.
 
 ## Verification commands
 

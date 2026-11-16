@@ -1,0 +1,312 @@
+import OpenAI from "openai";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { createClient } from "@/lib/supabase/server";
+import { AERO_SYSTEM_PROMPT } from "@/lib/aero/instructions";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const MAX_MESSAGE_CHARS = 12_000;
+const MAX_MESSAGES_PER_MINUTE = 12;
+const ConversationInput = z.object({
+  organizationId: z.string().uuid(),
+  conversationId: z.string().uuid().optional(),
+  message: z.string().trim().min(1).max(MAX_MESSAGE_CHARS)
+});
+
+function json(data: unknown, status = 200) {
+  return NextResponse.json(data, {
+    status,
+    headers: { "Cache-Control": "no-store, max-age=0" }
+  });
+}
+
+function sse(data: Record<string, unknown>) {
+  return "data: " + JSON.stringify(data) + "\n\n";
+}
+
+async function getAuthenticatedUser() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) return { supabase, user: null };
+  return { supabase, user: data.user };
+}
+
+export async function GET(request: Request) {
+  const { supabase, user } = await getAuthenticatedUser();
+  if (!user) return json({ error: "Authentication required." }, 401);
+
+  const url = new URL(request.url);
+  const organizationId = z.string().uuid().safeParse(url.searchParams.get("organizationId"));
+  if (!organizationId.success) return json({ error: "A valid organizationId is required." }, 400);
+
+  const { data: membership, error: membershipError } = await supabase
+    .from("organization_members")
+    .select("role")
+    .eq("organization_id", organizationId.data)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (membershipError) return json({ error: "Unable to verify workspace access." }, 500);
+  if (!membership) return json({ error: "Workspace access denied." }, 403);
+
+  const conversationParam = url.searchParams.get("conversationId");
+  if (conversationParam) {
+    const parsedId = z.string().uuid().safeParse(conversationParam);
+    if (!parsedId.success) return json({ error: "Invalid conversationId." }, 400);
+
+    const { data: conversation, error: conversationError } = await supabase
+      .from("aero_conversations")
+      .select("id, title, created_at, updated_at")
+      .eq("id", parsedId.data)
+      .eq("organization_id", organizationId.data)
+      .eq("created_by", user.id)
+      .maybeSingle();
+
+    if (conversationError) return json({ error: "Unable to load this conversation." }, 500);
+    if (!conversation) return json({ error: "Conversation not found." }, 404);
+
+    const { data: messages, error: messagesError } = await supabase
+      .from("aero_messages")
+      .select("id, role, content, model, created_at")
+      .eq("conversation_id", conversation.id)
+      .eq("organization_id", organizationId.data)
+      .eq("created_by", user.id)
+      .order("created_at", { ascending: true })
+      .limit(80);
+
+    if (messagesError) return json({ error: "Unable to load conversation messages." }, 500);
+    return json({ conversation, messages: messages ?? [] });
+  }
+
+  const { data: conversations, error: conversationsError } = await supabase
+    .from("aero_conversations")
+    .select("id, title, created_at, updated_at")
+    .eq("organization_id", organizationId.data)
+    .eq("created_by", user.id)
+    .order("updated_at", { ascending: false })
+    .limit(40);
+
+  if (conversationsError) return json({ error: "Unable to load conversations." }, 500);
+  return json({ conversations: conversations ?? [] });
+}
+
+export async function POST(request: Request) {
+  if (request.headers.get("x-kyrqen-request") !== "1") {
+    return json({ error: "Request verification failed." }, 403);
+  }
+
+  const origin = request.headers.get("origin");
+  const configuredOrigin = process.env.NEXT_PUBLIC_APP_URL;
+  if (origin && configuredOrigin) {
+    try {
+      if (new URL(origin).origin !== new URL(configuredOrigin).origin) {
+        return json({ error: "Cross-origin requests are not accepted." }, 403);
+      }
+    } catch {
+      return json({ error: "Invalid request origin." }, 403);
+    }
+  }
+
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (contentLength > 48 * 1024) return json({ error: "Request is too large." }, 413);
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "Expected a valid JSON request." }, 400);
+  }
+
+  const parsed = ConversationInput.safeParse(body);
+  if (!parsed.success) return json({ error: "Provide a workspace and a message under 12,000 characters." }, 400);
+
+  const { supabase, user } = await getAuthenticatedUser();
+  if (!user) return json({ error: "Authentication required." }, 401);
+
+  const { data: membership, error: membershipError } = await supabase
+    .from("organization_members")
+    .select("role")
+    .eq("organization_id", parsed.data.organizationId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (membershipError) return json({ error: "Unable to verify workspace access." }, 500);
+  if (!membership) return json({ error: "Workspace access denied." }, 403);
+
+  const model = process.env.AERO_MODEL || "gpt-6.1-sol";
+  const apiKey = process.env.AERO_API_KEY || process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    return json({
+      error: "AERO is configured in the application, but its server-side AI provider key is missing. Add AERO_API_KEY or reuse the existing OPENAI_API_KEY in the server environment."
+    }, 503);
+  }
+
+  // This is a best-effort abuse guard. It is not a distributed rate limiter.
+  const windowStart = new Date(Date.now() - 60_000).toISOString();
+  const { count, error: rateError } = await supabase
+    .from("aero_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("created_by", user.id)
+    .eq("role", "user")
+    .gte("created_at", windowStart);
+
+  if (rateError) return json({ error: "Unable to verify the message limit." }, 500);
+  if ((count ?? 0) >= MAX_MESSAGES_PER_MINUTE) {
+    return json({ error: "AERO message limit reached. Please try again in a minute." }, 429);
+  }
+
+  let conversationId = parsed.data.conversationId;
+  let conversationTitle = parsed.data.message.replace(/\s+/g, " ").slice(0, 90);
+  if (!conversationId) {
+    const { data: created, error: createError } = await supabase
+      .from("aero_conversations")
+      .insert({
+        organization_id: parsed.data.organizationId,
+        created_by: user.id,
+        title: conversationTitle || "New conversation"
+      })
+      .select("id, title")
+      .single();
+
+    if (createError || !created) return json({ error: "Unable to create a conversation." }, 500);
+    conversationId = created.id;
+    conversationTitle = created.title;
+  } else {
+    const { data: existing, error: existingError } = await supabase
+      .from("aero_conversations")
+      .select("id, title")
+      .eq("id", conversationId)
+      .eq("organization_id", parsed.data.organizationId)
+      .eq("created_by", user.id)
+      .maybeSingle();
+
+    if (existingError) return json({ error: "Unable to verify the conversation." }, 500);
+    if (!existing) return json({ error: "Conversation not found." }, 404);
+    conversationTitle = existing.title;
+  }
+
+  const { error: userInsertError } = await supabase.from("aero_messages").insert({
+    organization_id: parsed.data.organizationId,
+    conversation_id: conversationId,
+    created_by: user.id,
+    role: "user",
+    content: parsed.data.message
+  });
+
+  if (userInsertError) return json({ error: "Unable to save your message." }, 500);
+
+  const { error: touchError } = await supabase
+    .from("aero_conversations")
+    .update({ updated_at: new Date().toISOString() })
+    .eq("id", conversationId)
+    .eq("organization_id", parsed.data.organizationId)
+    .eq("created_by", user.id);
+
+  if (touchError) return json({ error: "Unable to update the conversation." }, 500);
+
+  const { data: history, error: historyError } = await supabase
+    .from("aero_messages")
+    .select("role, content")
+    .eq("conversation_id", conversationId)
+    .eq("organization_id", parsed.data.organizationId)
+    .eq("created_by", user.id)
+    .order("created_at", { ascending: false })
+    .limit(16);
+
+  if (historyError) return json({ error: "Unable to prepare conversation context." }, 500);
+
+  const client = new OpenAI({
+    apiKey,
+    timeout: 50_000,
+    maxRetries: 1
+  });
+
+  const input = (history ?? []).reverse().map((item) => ({
+    role: item.role as "user" | "assistant",
+    content: item.content
+  }));
+
+  const encoder = new TextEncoder();
+  const responseStream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (payload: Record<string, unknown>) => {
+        if (!request.signal.aborted) controller.enqueue(encoder.encode(sse(payload)));
+      };
+
+      let answer = "";
+      send({
+        type: "meta",
+        conversationId,
+        title: conversationTitle,
+        model
+      });
+
+      try {
+        const stream = await client.responses.create({
+          model,
+          instructions: AERO_SYSTEM_PROMPT,
+          input,
+          store: false,
+          max_output_tokens: 2200,
+          stream: true
+        });
+
+        for await (const event of stream) {
+          if (event.type === "response.output_text.delta") {
+            answer += event.delta;
+            send({ type: "delta", delta: event.delta });
+          }
+          if (event.type === "response.failed" || event.type === "error") {
+            throw new Error("The model provider returned an error.");
+          }
+        }
+
+        const safeAnswer = answer.trim();
+        if (!safeAnswer) throw new Error("The model returned an empty response.");
+
+        const { error: assistantInsertError } = await supabase.from("aero_messages").insert({
+          organization_id: parsed.data.organizationId,
+          conversation_id: conversationId,
+          created_by: user.id,
+          role: "assistant",
+          content: safeAnswer.slice(0, 16_000),
+          model
+        });
+
+        if (assistantInsertError) {
+          send({ type: "error", message: "AERO replied, but the response could not be saved to this conversation." });
+          return;
+        }
+
+        await supabase
+          .from("aero_conversations")
+          .update({ updated_at: new Date().toISOString() })
+          .eq("id", conversationId)
+          .eq("organization_id", parsed.data.organizationId)
+          .eq("created_by", user.id);
+
+        send({ type: "done" });
+      } catch (error) {
+        console.error("[AERO] Completion failed:", error instanceof Error ? error.message : "unknown error");
+        send({
+          type: "error",
+          message: "AERO could not complete this response. Check the server model configuration and try again."
+        });
+      } finally {
+        controller.close();
+      }
+    }
+  });
+
+  return new Response(responseStream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "Connection": "keep-alive",
+      "X-Accel-Buffering": "no"
+    }
+  });
+}
