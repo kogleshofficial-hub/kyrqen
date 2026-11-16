@@ -71,10 +71,6 @@ export function AeroChat({ organizations }: Props) {
   }, []);
 
   useEffect(() => {
-    setConversationId(null);
-    setMessages([]);
-    setConversations([]);
-    setError(null);
     loadConversations(organizationId).catch((cause: unknown) => {
       setError(cause instanceof Error ? cause.message : "Unable to load conversations.");
     });
@@ -87,6 +83,14 @@ export function AeroChat({ organizations }: Props) {
   function startNewConversation() {
     setConversationId(null);
     setMessages([]);
+    setError(null);
+  }
+
+  function changeOrganization(nextOrganizationId: string) {
+    setOrganizationId(nextOrganizationId);
+    setConversationId(null);
+    setMessages([]);
+    setConversations([]);
     setError(null);
   }
 
@@ -197,7 +201,7 @@ export function AeroChat({ organizations }: Props) {
           <select
             id="aero-org"
             value={organizationId}
-            onChange={(event) => setOrganizationId(event.target.value)}
+            onChange={(event) => changeOrganization(event.target.value)}
           >
             {organizations.map((item) => (
               <option key={item.id} value={item.id}>{item.name}</option>
