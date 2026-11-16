@@ -6,14 +6,17 @@ const MAX_TEXT_CHARACTERS = 32_000;
 const MAX_IMAGE_PIXELS = 16_777_216;
 
 export type DeterministicPdfParseResult = ReturnType<typeof parseFreightDocumentText> & {
+  /** Extracted text is passed to the selected AI provider only when configured. */
+  text: string;
   totalPages: number;
   textCharacters: number;
 };
 
 /**
  * Parses the embedded PDF text layer locally. It does not send PDF bytes to an
- * AI provider. Scanned image-only PDFs are retained for manual review unless
- * the optional Cloudflare conversion path successfully reads them.
+ * AI provider. The caller may choose to send this extracted text to an AI
+ * provider. Scanned image-only PDFs require OCR or manual review; this function
+ * does not perform OCR.
  */
 export async function parseFreightPdfDeterministically(
   pdfBytes: Uint8Array,
@@ -36,6 +39,7 @@ export async function parseFreightPdfDeterministically(
 
   return {
     ...parseFreightDocumentText(text, fileName),
+    text,
     totalPages: pdf.numPages,
     textCharacters: text.length
   };
