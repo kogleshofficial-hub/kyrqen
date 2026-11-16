@@ -65,7 +65,7 @@ type ExtractionResult = {
   shipment?: { id: string; tracking_number: string | null; reference: string | null } | null;
   extraction?: ExtractionData;
   field_evidence?: Record<string, FieldEvidence>;
-  extraction_method?: "cloudflare_workers_ai" | "deterministic_pdf_text";
+  extraction_method?: "groq_api" | "openrouter_api" | "deterministic_pdf_text";
   extraction_warnings?: string[];
   invalid_container_numbers?: Array<{
     containerNumber: string;
@@ -148,7 +148,7 @@ function documentTypeLabel(value: unknown) {
 function classificationLabel(value: unknown) {
   if (value === "document_heading") return "Identified from document heading";
   if (value === "file_name") return "Suggested from file name — verify heading";
-  if (value === "cloudflare_ai") return "Classified by Cloudflare AI";
+  if (value === "ai_model") return "AI-assisted classification — verify against source";
   return "Classification not confirmed";
 }
 
@@ -314,7 +314,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 </div>
                 <div className="extraction-meta">
                   <span>{result.document?.file_name ?? "Uploaded PDF"}</span>
-                  <span>{result.extraction_method === "cloudflare_workers_ai" ? "Cloudflare Workers AI" : "Local deterministic text rules"}</span>
+                  <span>{result.extraction_method === "groq_api" ? "Groq API · GPT-OSS 120B" : result.extraction_method === "openrouter_api" ? "OpenRouter · free model router" : "Local deterministic text rules"}</span>
                   {result.shipment?.reference ? <span>Shipment: {result.shipment.reference}</span> : null}
                   {result.shipment?.tracking_number ? <span>Tracking: {result.shipment.tracking_number}</span> : null}
                 </div>
