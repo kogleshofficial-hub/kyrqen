@@ -43,14 +43,14 @@ export function AeroChat({ organizations }: Props) {
     [organizations, organizationId]
   );
 
-  const loadConversations = useCallback(async (orgId: string) => {
-    if (!orgId) return;
+  const fetchConversations = useCallback(async (orgId: string) => {
+    if (!orgId) return [] as Conversation[];
     const response = await fetch("/api/aero/chat?organizationId=" + encodeURIComponent(orgId), {
       cache: "no-store"
     });
     if (!response.ok) throw new Error(await readError(response));
     const payload = await response.json() as { conversations: Conversation[] };
-    setConversations(payload.conversations ?? []);
+    return payload.conversations ?? [];
   }, []);
 
   const loadConversation = useCallback(async (orgId: string, id: string) => {
@@ -71,10 +71,18 @@ export function AeroChat({ organizations }: Props) {
   }, []);
 
   useEffect(() => {
-    loadConversations(organizationId).catch((cause: unknown) => {
-      setError(cause instanceof Error ? cause.message : "Unable to load conversations.");
-    });
-  }, [organizationId, loadConversations]);
+    let active = true;
+    fetchConversations(organizationId)
+      .then((items) => {
+        if (active) setConversations(items);
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : "Unable to load conversations.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [organizationId, fetchConversations]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -179,7 +187,8 @@ export function AeroChat({ organizations }: Props) {
       }
 
       if (streamError) throw new Error(streamError);
-      await loadConversations(organizationId);
+      const refreshedConversations = await fetchConversations(organizationId);
+      setConversations(refreshedConversations);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "AERO could not send this message.";
       setError(message);
