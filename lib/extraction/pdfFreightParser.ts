@@ -225,35 +225,35 @@ export async function parseFreightPdfDeterministically(
   }
 
   const extracted = await extractText(pdf, { mergePages: true });
-  // With mergePages: true, unpdf returns a single string (not a page array).
+  // unpdf returns a single string when mergePages is true.
   const text = extracted.text
-    .replace(/\u0000/g, "")
+    .replace(/\\u0000/g, "")
     .trim();
 
-    if (text.length > MAX_TEXT_CHARACTERS) {
-      throw new Error("PDF_TEXT_LIMIT: This document contains more than 32,000 characters of extractable text.");
-    }
+  if (text.length > MAX_TEXT_CHARACTERS) {
+    throw new Error("PDF_TEXT_LIMIT: This document contains more than 32,000 characters of extractable text.");
+  }
 
-    const extraction = extractFromText(text);
-    const invalidContainerNumbers = extraction.container_numbers
-      .map((containerNumber) => ({
-        containerNumber,
-        validation: validateISO6346ContainerNumber(containerNumber)
-      }))
-      .filter((item) => !item.validation.valid)
-      .map((item) => ({
-        containerNumber: item.containerNumber,
-        calculatedCheckDigit: item.validation.calculatedCheckDigit ?? -1,
-        suggestedCorrection: item.validation.suggestedCorrection ?? ""
-      }));
+  const extraction = extractFromText(text);
+  const invalidContainerNumbers = extraction.container_numbers
+    .map((containerNumber) => ({
+      containerNumber,
+      validation: validateISO6346ContainerNumber(containerNumber)
+    }))
+    .filter((item) => !item.validation.valid)
+    .map((item) => ({
+      containerNumber: item.containerNumber,
+      calculatedCheckDigit: item.validation.calculatedCheckDigit ?? -1,
+      suggestedCorrection: item.validation.suggestedCorrection ?? ""
+    }));
 
-    const warnings: string[] = [];
-    if (text.length < 80) {
-      warnings.push("No readable text layer was found. This may be a scanned PDF and requires OCR or manual review.");
-    }
-    if (invalidContainerNumbers.length > 0) {
-      warnings.push("One or more extracted container numbers failed the ISO 6346 check-digit test. Verify them against the source.");
-    }
+  const warnings: string[] = [];
+  if (text.length < 80) {
+    warnings.push("No readable text layer was found. This may be a scanned PDF and requires OCR or manual review.");
+  }
+  if (invalidContainerNumbers.length > 0) {
+    warnings.push("One or more extracted container numbers failed the ISO 6346 check-digit test. Verify them against the source.");
+  }
 
   return {
     totalPages: pdf.numPages,
