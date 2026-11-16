@@ -346,7 +346,7 @@ export function AeroChat({ organizations }: Props) {
             />
             <span>
               <strong>Use Kyrqen workspace data for this message</strong>
-              <small>Optional, off by default. Sends a bounded, read-only shipment, document-status and tracking snapshot to the configured AI provider. Consent resets after sending.</small>
+              <small>Optional, off by default. Sends a bounded, read-only shipment, document-status and tracking snapshot to Kyrqen’s self-hosted model runtime. Consent resets after sending.</small>
             </span>
           </label>
           <div className="aero-composer-footer">
@@ -358,7 +358,7 @@ export function AeroChat({ organizations }: Props) {
         </form>
 
         <div className="aero-provider-notice">
-          Conversations are saved in your private Kyrqen account and sent to the configured AI provider to generate replies. Do not enter confidential customer or personal data until your organization has reviewed provider terms, retention and privacy requirements.
+          Conversations are saved in your private Kyrqen account and processed by Kyrqen’s configured self-hosted model runtime. The model runs on infrastructure controlled by Kyrqen; workspace data is only included when you explicitly opt in for a message.
         </div>
       </section>
     </div>
