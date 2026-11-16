@@ -9,6 +9,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseFreightPdfDeterministically } from "@/lib/extraction/pdfFreightParser";
+import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -486,7 +487,19 @@ export async function POST(request: Request) {
     const requiredFields = [
       "tracking_number", "carrier", "shipper", "consignee", "origin_port", "destination_port"
     ] as const;
-    const missingFields = requiredFields.filter((field) => !extraction[field]);
+    invalidContainerNumbers = extraction.container_numbers
+      .map((containerNumber) => ({
+        containerNumber,
+        validation: validateISO6346ContainerNumber(containerNumber)
+      }))
+      .filter((item) => !item.validation.valid)
+      .map((item) => ({
+        containerNumber: item.containerNumber,
+        calculatedCheckDigit: item.validation.calculatedCheckDigit ?? -1,
+        suggestedCorrection: item.validation.suggestedCorrection ?? ""
+      }));
+
+    const missingFields: string[] = requiredFields.filter((field) => !extraction[field]);
     if (invalidContainerNumbers.length > 0) missingFields.push("container_numbers_invalid_check_digit");
     const processingStatus = missingFields.length === 0 ? "processed" : "needs_review";
 
