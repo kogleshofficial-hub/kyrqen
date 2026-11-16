@@ -157,8 +157,6 @@ export type Database = {
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
-          approved_at?: string | null
-          approved_by?: string | null
           content_type?: string
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
@@ -178,6 +176,8 @@ export type Database = {
           uploaded_by?: string | null
         }
         Update: {
+          approved_at?: string | null
+          approved_by?: string | null
           content_type?: string
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
@@ -309,10 +309,6 @@ export type Database = {
           consignee_notification_consent_at?: string | null
           consignee_phone?: string | null
           customs_required?: boolean
-          consignee_email?: string | null
-          consignee_notification_consent_at?: string | null
-          consignee_phone?: string | null
-          customs_required?: boolean
           consignee?: string | null
           container_numbers?: string[]
           created_at?: string
@@ -341,6 +337,10 @@ export type Database = {
         Update: {
           cargo_description?: string | null
           carrier?: string | null
+          consignee_email?: string | null
+          consignee_notification_consent_at?: string | null
+          consignee_phone?: string | null
+          customs_required?: boolean
           consignee?: string | null
           container_numbers?: string[]
           created_at?: string
