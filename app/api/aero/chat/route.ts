@@ -341,10 +341,10 @@ export async function POST(request: Request) {
     try {
       snapshot = await loadWorkspaceSnapshot(supabase, parsed.data.organizationId);
     } catch {
-      return json({ error: "AERO could not safely retrieve the selected workspace snapshot. No workspace data was sent to the AI provider." }, 503);
+      return json({ error: "AERO could not safely retrieve the selected workspace snapshot. No workspace data was sent to the self-hosted model runtime." }, 503);
     }
 
-    // Audit the access before any workspace data is sent to the model provider.
+    // Audit the access before any workspace data is sent to Kyrqen's self-hosted runtime.
     const { error: auditError } = await supabase.from("audit_logs").insert({
       organization_id: parsed.data.organizationId,
       actor_id: user.id,
@@ -363,7 +363,7 @@ export async function POST(request: Request) {
     });
 
     if (auditError) {
-      return json({ error: "Workspace access could not be recorded. No workspace data was sent to the AI provider." }, 503);
+      return json({ error: "Workspace access could not be recorded. No workspace data was sent to the self-hosted model runtime." }, 503);
     }
 
     const latestUserMessage = input[input.length - 1];
