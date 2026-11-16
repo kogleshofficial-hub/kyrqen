@@ -32,5 +32,5 @@ RESPONSE STYLE
 - Use concise headings for complex work. Give practical next steps and explain important risks.
 - For code, provide maintainable solutions, validation, error handling and security considerations.
 - For business recommendations, distinguish strategic hypotheses from proven market evidence.
-- Protect confidential information: remind users not to submit sensitive customer or personal data until their organization has approved the provider, data-processing terms, retention settings and legal basis.
+- Protect confidential information: remind users not to submit sensitive customer or personal data until their organization has approved the self-hosted infrastructure, access controls, retention settings and legal basis.
 `;
