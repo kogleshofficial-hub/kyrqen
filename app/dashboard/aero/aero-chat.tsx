@@ -36,6 +36,7 @@ export function AeroChat({ organizations }: Props) {
   const [draft, setDraft] = useState("");
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [sending, setSending] = useState(false);
+  const [includeWorkspaceContext, setIncludeWorkspaceContext] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const currentOrganization = useMemo(
@@ -99,6 +100,7 @@ export function AeroChat({ organizations }: Props) {
     setConversationId(null);
     setMessages([]);
     setConversations([]);
+    setIncludeWorkspaceContext(false);
     setError(null);
   }
 
@@ -129,6 +131,8 @@ export function AeroChat({ organizations }: Props) {
     const content = (value ?? draft).trim();
     if (!content || sending || !organizationId) return;
 
+    const includeContextForThisMessage = includeWorkspaceContext;
+    setIncludeWorkspaceContext(false);
     setDraft("");
     setError(null);
     setSending(true);
@@ -154,7 +158,8 @@ export function AeroChat({ organizations }: Props) {
         body: JSON.stringify({
           organizationId,
           conversationId: conversationId ?? undefined,
-          message: content
+          message: content,
+          includeWorkspaceContext: includeContextForThisMessage
         })
       });
 
@@ -332,6 +337,18 @@ export function AeroChat({ organizations }: Props) {
               }
             }}
           />
+          <label className="aero-context-consent">
+            <input
+              type="checkbox"
+              checked={includeWorkspaceContext}
+              onChange={(event) => setIncludeWorkspaceContext(event.target.checked)}
+              disabled={sending}
+            />
+            <span>
+              <strong>Use Kyrqen workspace data for this message</strong>
+              <small>Optional, off by default. Sends a bounded, read-only shipment, document-status and tracking snapshot to the configured AI provider. Consent resets after sending.</small>
+            </span>
+          </label>
           <div className="aero-composer-footer">
             <span>Enter to send · Shift + Enter for a new line</span>
             <button className="button button-primary" type="submit" disabled={sending || !draft.trim()}>
