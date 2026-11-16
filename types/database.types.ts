@@ -442,7 +442,7 @@ export type Database = {
           created_at: string
           created_by: string
           id: string
-          inbound_email_alias: string
+          inbound_email_alias?: string
           name: string
           slug: string
           updated_at: string
