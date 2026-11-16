@@ -497,6 +497,7 @@ export async function POST(request: Request) {
     let rawExtraction: ShipmentExtraction;
     let extractionMethod: "cloudflare_workers_ai" | "deterministic_pdf_text" = "deterministic_pdf_text";
     let extractionWarnings: string[] = [];
+    let fieldEvidence: Record<string, unknown> = {};
     let invalidContainerNumbers: Array<{
       containerNumber: string;
       calculatedCheckDigit: number;
@@ -508,26 +509,48 @@ export async function POST(request: Request) {
         try {
           rawExtraction = await extractShipmentFieldsWithWorkersAi(buffer, safeFileName, cloudflare);
           extractionMethod = "cloudflare_workers_ai";
+
+          // Local text parsing supplies auditable source-line evidence even when
+          // Cloudflare provides the structured interpretation.
+          try {
+            const evidenceParse = await parseFreightPdfDeterministically(new Uint8Array(buffer), safeFileName);
+            fieldEvidence = evidenceParse.fieldEvidence;
+            invalidContainerNumbers = evidenceParse.invalidContainerNumbers;
+            if (evidenceParse.extraction.classification_source === "document_heading") {
+              rawExtraction = ShipmentExtractionSchema.parse({
+                ...rawExtraction,
+                document_type: evidenceParse.extraction.document_type,
+                classification_source: "document_heading"
+              });
+            }
+          } catch (evidenceError) {
+            console.warn(
+              "[Kyrqen] Local evidence parsing was unavailable:",
+              evidenceError instanceof Error ? evidenceError.message : "unknown error"
+            );
+          }
         } catch (cloudflareError) {
           console.warn(
             "[Kyrqen] Workers AI unavailable; using deterministic PDF text extraction:",
             cloudflareError instanceof Error ? cloudflareError.message : "unknown error"
           );
-          const fallback = await parseFreightPdfDeterministically(new Uint8Array(buffer));
+          const fallback = await parseFreightPdfDeterministically(new Uint8Array(buffer), safeFileName);
           rawExtraction = ShipmentExtractionSchema.parse(fallback.extraction);
+          fieldEvidence = fallback.fieldEvidence;
           extractionMethod = "deterministic_pdf_text";
           extractionWarnings = [
-            "Cloudflare Workers AI was unavailable, so Kyrqen used deterministic text rules. This is not generative AI; verify every extracted field.",
+            "Cloudflare Workers AI was unavailable, so Kyrqen used deterministic text rules. Verify every field against the source.",
             ...fallback.warnings
           ];
           invalidContainerNumbers = fallback.invalidContainerNumbers;
         }
       } else {
-        const fallback = await parseFreightPdfDeterministically(new Uint8Array(buffer));
+        const fallback = await parseFreightPdfDeterministically(new Uint8Array(buffer), safeFileName);
         rawExtraction = ShipmentExtractionSchema.parse(fallback.extraction);
+        fieldEvidence = fallback.fieldEvidence;
         extractionMethod = "deterministic_pdf_text";
         extractionWarnings = [
-          "No AI model is configured. Kyrqen used deterministic PDF text rules only; verify every extracted field.",
+          "No hosted AI model was used. Kyrqen used deterministic PDF text rules only; verify every extracted field.",
           ...fallback.warnings
         ];
         invalidContainerNumbers = fallback.invalidContainerNumbers;
@@ -550,9 +573,6 @@ export async function POST(request: Request) {
     }
 
     const extraction = normalizeExtraction(rawExtraction);
-    const requiredFields = [
-      "tracking_number", "carrier", "shipper", "consignee", "origin_port", "destination_port"
-    ] as const;
     invalidContainerNumbers = extraction.container_numbers
       .map((containerNumber) => ({
         containerNumber,
@@ -565,19 +585,56 @@ export async function POST(request: Request) {
         suggestedCorrection: item.validation.suggestedCorrection ?? ""
       }));
 
-    const missingFields: string[] = requiredFields.filter((field) => !extraction[field]);
-    if (invalidContainerNumbers.length > 0) missingFields.push("container_numbers_invalid_check_digit");
-    const processingStatus = missingFields.length === 0 ? "processed" : "needs_review";
+    const shipmentReference = extraction.bill_of_lading_number
+      ?? extraction.house_bill_of_lading_number
+      ?? extraction.booking_reference
+      ?? extraction.shipment_reference
+      ?? extraction.tracking_number;
+    const requiredByDocument: Record<string, string[]> = {
+      bill_of_lading: ["shipment_reference", "shipper", "consignee", "origin_port", "destination_port"],
+      commercial_invoice: ["shipper", "consignee", "declared_value", "declared_currency"],
+      packing_list: ["package_count", "gross_weight", "weight_unit"],
+      customs_declaration: ["shipment_reference", "shipper", "consignee", "hs_codes"]
+    };
+    const requiredFields = requiredByDocument[extraction.document_type] ?? ["shipment_reference"];
+    const missingFields: string[] = [];
 
+    for (const field of requiredFields) {
+      if (field === "shipment_reference") {
+        if (!shipmentReference) missingFields.push("shipment_reference_or_tracking_number");
+      } else {
+        const value = extraction[field as keyof ShipmentExtraction];
+        if (value === null || value === undefined || value === "") missingFields.push(field);
+      }
+    }
+    if (invalidContainerNumbers.length > 0) missingFields.push("container_numbers_invalid_check_digit");
+    if (extraction.gross_weight !== null && extraction.net_weight !== null
+      && extraction.net_weight > extraction.gross_weight) {
+      missingFields.push("net_weight_exceeds_gross_weight");
+    }
+
+    const processingStatus = missingFields.length === 0 ? "processed" : "needs_review";
     let shipmentId: string | null = null;
-    if (extraction.tracking_number) {
-      const { data: existing, error: lookupError } = await supabase
+
+    const validContainerNumber = extraction.container_numbers.find((number) =>
+      validateISO6346ContainerNumber(number).valid
+    );
+
+    if (extraction.tracking_number || shipmentReference || validContainerNumber) {
+      let lookup = supabase
         .from("shipments")
         .select("id")
-        .eq("organization_id", organizationId)
-        .eq("tracking_number", extraction.tracking_number)
-        .maybeSingle();
+        .eq("organization_id", organizationId);
 
+      if (extraction.tracking_number) {
+        lookup = lookup.eq("tracking_number", extraction.tracking_number);
+      } else if (shipmentReference) {
+        lookup = lookup.eq("reference", shipmentReference);
+      } else if (validContainerNumber) {
+        lookup = lookup.contains("container_numbers", [validContainerNumber]);
+      }
+
+      const { data: existing, error: lookupError } = await lookup.limit(1).maybeSingle();
       if (lookupError) {
         console.error("[Kyrqen] Shipment lookup failed:", lookupError.code);
         await supabase.from("documents").update({
@@ -586,6 +643,7 @@ export async function POST(request: Request) {
         }).eq("id", documentId).eq("organization_id", organizationId);
         return json({ error: "Extraction completed, but the shipment could not be checked safely.", documentId }, 500);
       }
+
       if (existing) {
         shipmentId = existing.id;
       } else {
@@ -593,18 +651,34 @@ export async function POST(request: Request) {
           .from("shipments")
           .insert({
             organization_id: organizationId,
-            reference: extraction.shipment_reference,
+            reference: shipmentReference,
             tracking_number: extraction.tracking_number,
+            bill_of_lading_number: extraction.bill_of_lading_number,
+            house_bill_of_lading_number: extraction.house_bill_of_lading_number,
+            booking_reference: extraction.booking_reference,
             carrier: extraction.carrier,
+            scac: extraction.scac,
             vessel_or_flight_number: extraction.vessel_or_flight_number,
             shipper: extraction.shipper,
             consignee: extraction.consignee,
+            notify_party: extraction.notify_party,
             origin_port: extraction.origin_port,
             destination_port: extraction.destination_port,
+            origin_unlocode: extraction.origin_unlocode,
+            destination_unlocode: extraction.destination_unlocode,
             container_numbers: extraction.container_numbers,
             gross_weight: extraction.gross_weight,
             weight_unit: extraction.weight_unit,
+            net_weight: extraction.net_weight,
+            net_weight_unit: extraction.net_weight_unit,
+            package_count: extraction.package_count,
+            package_unit: extraction.package_unit,
+            measurement_cbm: extraction.measurement_cbm,
             incoterms: extraction.incoterms,
+            freight_payment_terms: extraction.freight_payment_terms,
+            declared_value: extraction.declared_value,
+            declared_currency: extraction.declared_currency,
+            hs_codes: extraction.hs_codes,
             cargo_description: extraction.cargo_description,
             status: "document_received",
             created_by: user.id,
@@ -614,18 +688,22 @@ export async function POST(request: Request) {
           .single();
 
         if (createError?.code === "23505") {
-          const retry = await supabase.from("shipments").select("id")
-            .eq("organization_id", organizationId)
-            .eq("tracking_number", extraction.tracking_number)
-            .maybeSingle();
-          if (retry.error || !retry.data) {
+          let retry = supabase
+            .from("shipments")
+            .select("id")
+            .eq("organization_id", organizationId);
+          if (extraction.tracking_number) retry = retry.eq("tracking_number", extraction.tracking_number);
+          else if (shipmentReference) retry = retry.eq("reference", shipmentReference);
+          else if (validContainerNumber) retry = retry.contains("container_numbers", [validContainerNumber]);
+          const retryResult = await retry.limit(1).maybeSingle();
+          if (retryResult.error || !retryResult.data) {
             await supabase.from("documents").update({
               processing_status: "failed",
               processing_error: "A concurrent shipment record could not be resolved."
             }).eq("id", documentId).eq("organization_id", organizationId);
             return json({ error: "A duplicate shipment was detected but could not be reconciled.", documentId }, 500);
           }
-          shipmentId = retry.data.id;
+          shipmentId = retryResult.data.id;
         } else if (createError) {
           console.error("[Kyrqen] Shipment creation failed:", createError.code);
           await supabase.from("documents").update({
@@ -650,6 +728,8 @@ export async function POST(request: Request) {
       document_type: extraction.document_type,
       processing_status: processingStatus,
       extracted_data: extraction,
+      field_evidence: fieldEvidence,
+      extraction_review_status: "pending",
       missing_fields: [...missingFields],
       processing_error: extractionWarnings.length > 0 ? extractionWarnings.join(" ").slice(0, 1000) : null
     }).eq("id", documentId).eq("organization_id", organizationId);
@@ -675,7 +755,10 @@ export async function POST(request: Request) {
         processing_status: processingStatus,
         extraction_method: extractionMethod,
         invalid_container_count: invalidContainerNumbers.length,
-        missing_fields: [...missingFields]
+        missing_fields: [...missingFields],
+        shipment_reference: shipmentReference,
+        classification_source: extraction.classification_source,
+        field_evidence_count: Object.keys(fieldEvidence).length
       }
     });
 
@@ -684,7 +767,7 @@ export async function POST(request: Request) {
     return json({
       success: true,
       document: { id: documentId, status: processingStatus, file_name: safeFileName },
-      shipment: shipmentId ? { id: shipmentId, tracking_number: extraction.tracking_number } : null,
+      shipment: shipmentId ? { id: shipmentId, tracking_number: extraction.tracking_number, reference: shipmentReference } : null,
       extraction,
       extraction_method: extractionMethod,
       extraction_warnings: extractionWarnings,
