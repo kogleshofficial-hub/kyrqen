@@ -217,19 +217,18 @@ export async function parseFreightPdfDeterministically(
   pdfBytes: Uint8Array
 ): Promise<DeterministicPdfParseResult> {
   const pdf = await getDocumentProxy(pdfBytes, {
-    maxImageSize: MAX_IMAGE_PIXELS,
-    isEvalSupported: false
+    maxImageSize: MAX_IMAGE_PIXELS
   });
 
-  try {
-    if (pdf.numPages < 1 || pdf.numPages > MAX_PDF_PAGES) {
-      throw new Error("PDF_PAGE_LIMIT: Kyrqen accepts PDFs with 1–40 pages in this release.");
-    }
+  if (pdf.numPages < 1 || pdf.numPages > MAX_PDF_PAGES) {
+    throw new Error("PDF_PAGE_LIMIT: Kyrqen accepts PDFs with 1–40 pages in this release.");
+  }
 
-    const extracted = await extractText(pdf, { mergePages: true });
-    const text = (typeof extracted.text === "string" ? extracted.text : extracted.text.join("\n"))
-      .replace(/\u0000/g, "")
-      .trim();
+  const extracted = await extractText(pdf, { mergePages: true });
+  // With mergePages: true, unpdf returns a single string (not a page array).
+  const text = extracted.text
+    .replace(/\u0000/g, "")
+    .trim();
 
     if (text.length > MAX_TEXT_CHARACTERS) {
       throw new Error("PDF_TEXT_LIMIT: This document contains more than 32,000 characters of extractable text.");
@@ -256,14 +255,11 @@ export async function parseFreightPdfDeterministically(
       warnings.push("One or more extracted container numbers failed the ISO 6346 check-digit test. Verify them against the source.");
     }
 
-    return {
-      totalPages: pdf.numPages,
-      textCharacters: text.length,
-      extraction,
-      invalidContainerNumbers,
-      warnings
-    };
-  } finally {
-    await pdf.destroy();
-  }
+  return {
+    totalPages: pdf.numPages,
+    textCharacters: text.length,
+    extraction,
+    invalidContainerNumbers,
+    warnings
+  };
 }
