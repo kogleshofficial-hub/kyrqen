@@ -120,7 +120,9 @@ export function validateISO6346ContainerNumber(value: string): ISO6346Validation
     calculatedCheckDigit,
     suppliedCheckDigit,
     valid,
-    suggestedCorrection: valid ? null : prefix + String(calculatedCheckDigit),
+    suggestedCorrection: valid
+      ? null
+      : suggestSingleCharacterCorrection(normalized) ?? prefix + String(calculatedCheckDigit),
     error: valid ? null : "ISO 6346 check digit mismatch."
   };
 }
