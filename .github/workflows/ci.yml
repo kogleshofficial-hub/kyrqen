@@ -1,6 +1,7 @@
 name: Kyrqen CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -38,6 +39,8 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
-          OPENAI_API_KEY: sk-ci-placeholder
-          OPENAI_MODEL: gpt-4.1
+          CLOUDFLARE_ACCOUNT_ID: 0123456789abcdef0123456789abcdef
+          CLOUDFLARE_API_TOKEN: ci-placeholder-not-a-real-token
+          AERO_MODEL: @cf/meta/llama-3.3-70b-instruct-fp8-fast
+          KYRQEN_EXTRACTION_MODEL: @cf/meta/llama-3.3-70b-instruct-fp8-fast
           NEXT_PUBLIC_APP_URL: https://kyrqen.io
