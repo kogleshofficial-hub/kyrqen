@@ -107,7 +107,7 @@ Implemented in this release:
 - The AI has no tools or direct ability to change shipments, documents, members, payments or external systems.
 - The system prompt reflects Kyrqen's verified capabilities and instructs the assistant not to invent shipment facts, claim live data access or present uncertain trade determinations as authoritative.
 
-Apply the additive migration `supabase/migrations/20261116000100_aero_ai.sql` to the same Supabase project used by Kyrqen before using AERO. The migration creates only the AERO conversation and message tables; it does not alter the existing freight workflow.
+Apply the additive migration `supabase/migrations/20261116000100_aero_ai.sql` to the same Supabase project used by Kyrqen before using AERO. The migration creates only the AERO conversation and message tables; it does not alter the existing freight workflow. The follow-up migration `20261116000200_aero_conversation_owner_index.sql` adds the supporting owner index.
 
 AERO sends conversation history to the configured model provider. `store: false` requests that the Responses API not store the response for retrieval, but it is not a zero-retention guarantee. Do not use real customer-confidential or sensitive trade records until provider terms, retention settings, lawful basis, contracts and organizational approval have been reviewed. AERO v1 does not yet read Kyrqen shipment or PDF data; users must not assume that it has inspected a workspace record.
 
