@@ -100,21 +100,28 @@ export async function POST(request: Request) {
 
   const origin = request.headers.get("origin");
   const configuredOrigin = process.env.NEXT_PUBLIC_APP_URL;
-  if (origin && configuredOrigin) {
+  const deploymentOrigin = process.env.VERCEL_URL
+    ? "https://" + process.env.VERCEL_URL
+    : null;
+  const allowedOrigins = [configuredOrigin, deploymentOrigin].filter(
+    (value): value is string => Boolean(value)
+  );
+
+  if (process.env.NODE_ENV === "production" && allowedOrigins.length === 0) {
+    return json({ error: "The public application origin is not configured." }, 500);
+  }
+  if (process.env.NODE_ENV === "production" && !origin) {
+    return json({ error: "A same-origin browser request is required." }, 403);
+  }
+  if (origin) {
     try {
-      if (new URL(origin).origin !== new URL(configuredOrigin).origin) {
+      const requestOrigin = new URL(origin).origin;
+      if (allowedOrigins.length > 0 && !allowedOrigins.some((value) => new URL(value).origin === requestOrigin)) {
         return json({ error: "Cross-origin requests are not accepted." }, 403);
       }
     } catch {
       return json({ error: "Invalid request origin." }, 403);
     }
-  }
-
-  if (process.env.NODE_ENV === "production" && !configuredOrigin) {
-    return json({ error: "The public application origin is not configured." }, 500);
-  }
-  if (process.env.NODE_ENV === "production" && !origin) {
-    return json({ error: "A same-origin browser request is required." }, 403);
   }
 
   const rawBody = await request.text();
@@ -261,7 +268,7 @@ export async function POST(request: Request) {
           store: false,
           max_output_tokens: 2200,
           stream: true
-        });
+        }, { signal: request.signal });
 
         for await (const event of stream) {
           if (event.type === "response.output_text.delta") {
