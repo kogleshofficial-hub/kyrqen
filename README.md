@@ -58,6 +58,16 @@ Required environment variables:
 
 Never add a Supabase secret/service-role key or the Cloudflare API token to a `NEXT_PUBLIC_` variable. Never commit `.env.local`.
 
+### Enable the free-quota AI runtime
+
+1. A parent or guardian must own and manage the Cloudflare account and approve its terms and settings. Cloudflare's services are not intended for people under 18.
+2. In the Cloudflare dashboard, open **Workers & Pages → Workers AI** and note the account ID shown there.
+3. Create an account API token restricted to the **Workers AI Read** and **Workers AI Write** permissions. Keep the token private.
+4. In the Vercel project's **Settings → Environment Variables**, add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` to the environments used by the deployment. Mark the token as a secret/encrypted value. Set `AERO_MODEL` and `KYRQEN_EXTRACTION_MODEL` to the model IDs shown above.
+5. Redeploy the same branch/commit after adding the variables. Without these settings, AERO and PDF extraction intentionally return a clear configuration error.
+
+Do not paste the Cloudflare token into GitHub source files, an issue, an email, or a chat message. Add it only in the hosting provider's encrypted environment-variable settings.
+
 **Free-plan boundary:** Cloudflare currently includes 10,000 Workers AI neurons per day on its Free Workers plan. When the allowance is reached, further AI operations fail until the daily reset; Kyrqen does not automatically upgrade the account or switch to a billable third-party provider. This is a limited pilot allowance, not unlimited free production capacity. Keep the Cloudflare account on the Free plan and do not enable paid upgrades or prepaid credits unless an adult account owner has reviewed and approved that decision.
 
 ## Supabase project setup
@@ -103,7 +113,7 @@ The initial PDF pipeline supports PDFs with a readable text layer. Scanned image
 
 ## AERO AI assistant
 
-AERO is Kyrqen's branded, logistics-focused assistant. This release runs an open-weight model hosted by Cloudflare Workers AI. The model is selected by `AERO_MODEL`; by default it is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. AERO does not call OpenAI, Anthropic, Google or any other commercial inference provider. The Cloudflare account token is an infrastructure credential, not a paid per-token provider API key.
+AERO is Kyrqen's branded, logistics-focused assistant. This release runs an open-weight model hosted by Cloudflare Workers AI. The model is selected by `AERO_MODEL`; by default it is `@cf/meta/llama-3.3-70b-instruct-fp8-fast`. AERO calls only Cloudflare Workers AI in this release; it does not send requests to OpenAI, Anthropic, Google AI or other third-party model APIs. The Cloudflare account token is an infrastructure credential, not a paid per-token provider API key.
 
 Implemented in this release:
 
