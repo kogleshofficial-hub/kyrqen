@@ -101,7 +101,7 @@ Implemented in this release:
 
 - Workspace membership is verified on every chat request.
 - Conversation ownership is per authenticated user, even inside a shared organization.
-- Conversations and messages are stored in dedicated tables with RLS and explicit Data API grants.
+- Conversations and messages are stored in dedicated tables with RLS and explicit Data API grants; users can delete their own conversations and cascade-delete the associated messages.
 - Assistant output is streamed to the browser and persisted only after a complete response.
 - User messages, saved history and model output are bounded; a best-effort per-user message throttle is applied.
 - The AI has no tools or direct ability to change shipments, documents, members, payments or external systems.
