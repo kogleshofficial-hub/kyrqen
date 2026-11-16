@@ -1,4 +1,3 @@
-import OpenAI from "openai";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -234,17 +233,28 @@ export async function POST(request: Request) {
   if (membershipError) return json({ error: "Unable to verify workspace access." }, 500);
   if (!membership) return json({ error: "Workspace access denied." }, 403);
 
-  const model = process.env.AERO_MODEL || "gpt-6.1-sol";
+  // AERO runs an open-weight model on infrastructure controlled by Kyrqen.
+  // No commercial model-provider API key is required.
+  const model = process.env.AERO_MODEL || "qwen3:8b";
+  const runtimeUrl = process.env.AERO_BASE_URL || "http://127.0.0.1:11434";
+  const runtimeToken = process.env.AERO_RUNTIME_TOKEN;
   const effortOptions = ["low", "medium", "high", "xhigh", "max"] as const;
   const configuredEffort = process.env.AERO_REASONING_EFFORT;
   const reasoningEffort = effortOptions.includes(configuredEffort as (typeof effortOptions)[number])
     ? configuredEffort as (typeof effortOptions)[number]
-    : "max";
-  const apiKey = process.env.AERO_API_KEY || process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    return json({
-      error: "AERO is configured in the application, but its server-side AI provider key is missing. Add AERO_API_KEY or reuse the existing OPENAI_API_KEY in the server environment."
-    }, 503);
+    : "high";
+
+  let runtimeEndpoint: URL;
+  try {
+    runtimeEndpoint = new URL("/api/chat", runtimeUrl);
+    if (!["http:", "https:"].includes(runtimeEndpoint.protocol)) throw new Error("Unsupported runtime protocol");
+    if (runtimeEndpoint.username || runtimeEndpoint.password) throw new Error("Credentials must not be embedded in the runtime URL");
+    if (process.env.NODE_ENV === "production" && runtimeEndpoint.protocol !== "https:" &&
+        !["localhost", "127.0.0.1", "::1"].includes(runtimeEndpoint.hostname)) {
+      return json({ error: "AERO's remote self-hosted model endpoint must use HTTPS." }, 503);
+    }
+  } catch {
+    return json({ error: "AERO_BASE_URL is invalid. Configure the URL of your self-hosted Ollama runtime." }, 503);
   }
 
   // This is a best-effort abuse guard. It is not a distributed rate limiter.
@@ -321,12 +331,6 @@ export async function POST(request: Request) {
 
   if (historyError) return json({ error: "Unable to prepare conversation context." }, 500);
 
-  const client = new OpenAI({
-    apiKey,
-    timeout: 50_000,
-    maxRetries: 1
-  });
-
   const input = (history ?? []).reverse().map((item) => ({
     role: item.role as "user" | "assistant",
     content: item.content
@@ -388,24 +392,73 @@ export async function POST(request: Request) {
       });
 
       try {
-        const stream = await client.responses.create({
-          model,
-          instructions: AERO_SYSTEM_PROMPT,
-          input,
-          store: false,
-          reasoning: { effort: reasoningEffort },
-          max_output_tokens: 6000,
-          stream: true
-        }, { signal: request.signal });
+        const runtimeResponse = await fetch(runtimeEndpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(runtimeToken ? { Authorization: "Bearer " + runtimeToken } : {})
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: "system", content: AERO_SYSTEM_PROMPT },
+              ...input
+            ],
+            stream: true,
+            think: reasoningEffort !== "low",
+            options: {
+              num_ctx: 8192,
+              num_predict: 4096
+            }
+          }),
+          signal: request.signal,
+          cache: "no-store"
+        });
 
-        for await (const event of stream) {
-          if (event.type === "response.output_text.delta") {
-            answer += event.delta;
-            send({ type: "delta", delta: event.delta });
+        if (!runtimeResponse.ok) {
+          const runtimeError = await runtimeResponse.text().catch(() => "");
+          console.error("[AERO] Self-hosted runtime returned", runtimeResponse.status, runtimeError.slice(0, 500));
+          throw new Error("The self-hosted model runtime rejected the request.");
+        }
+        if (!runtimeResponse.body) throw new Error("The self-hosted model runtime returned no response stream.");
+
+        const reader = runtimeResponse.body.getReader();
+        const decoder = new TextDecoder();
+        let pending = "";
+        let finished = false;
+
+        const consumeRuntimeLine = (line: string) => {
+          const trimmed = line.trim();
+          if (!trimmed) return;
+          const event = JSON.parse(trimmed) as {
+            message?: { content?: string };
+            error?: string;
+            done?: boolean;
+          };
+          if (event.error) throw new Error("The self-hosted model runtime reported an error.");
+          const delta = event.message?.content;
+          if (typeof delta === "string" && delta.length > 0) {
+            answer += delta;
+            send({ type: "delta", delta });
           }
-          if (event.type === "response.failed" || event.type === "error") {
-            throw new Error("The model provider returned an error.");
+          if (event.done) finished = true;
+        };
+
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            pending += decoder.decode(value, { stream: true });
+            const lines = pending.split("\\n");
+            pending = lines.pop() ?? "";
+            for (const line of lines) consumeRuntimeLine(line);
+            if (finished) break;
           }
+          pending += decoder.decode();
+          if (pending.trim()) consumeRuntimeLine(pending);
+        } finally {
+          if (!finished) await reader.cancel().catch(() => undefined);
+          reader.releaseLock();
         }
 
         const safeAnswer = answer.trim();
