@@ -67,7 +67,21 @@ async function loadWorkspaceSnapshot(
   const referenceByShipmentId = new Map(
     shipmentRows.map((shipment) => [shipment.id, shipment.reference ?? null] as const)
   );
-  const shipments = shipmentRows.map(({ id: _internalId, ...shipment }) => shipment);
+  const shipments = shipmentRows.map((shipment) => ({
+    reference: shipment.reference,
+    tracking_number: shipment.tracking_number,
+    carrier: shipment.carrier,
+    origin_port: shipment.origin_port,
+    destination_port: shipment.destination_port,
+    container_numbers: shipment.container_numbers,
+    gross_weight: shipment.gross_weight,
+    weight_unit: shipment.weight_unit,
+    incoterms: shipment.incoterms,
+    status: shipment.status,
+    risk_level: shipment.risk_level,
+    demurrage_deadline: shipment.demurrage_deadline,
+    updated_at: shipment.updated_at
+  }));
   const documents = (documentResult.data ?? []).map(({ shipment_id, ...document }) => ({
     ...document,
     shipment_reference: shipment_id ? referenceByShipmentId.get(shipment_id) ?? null : null
