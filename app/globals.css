@@ -318,3 +318,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .aero-chat-topline { padding-inline: 14px; }
   .aero-user { display: none; }
 }
+
+
+.aero-history-row { display: flex; align-items: stretch; gap: 3px; min-width: 0; }
+.aero-history-row .aero-history-item { flex: 1; min-width: 0; }
+.aero-history-delete { flex: 0 0 28px; align-self: stretch; border: 1px solid transparent; border-radius: 6px; color: #8290a1; background: transparent; font-size: 16px; cursor: pointer; opacity: .55; }
+.aero-history-delete:hover { color: #ffc1aa; border-color: rgba(230,109,76,.28); background: rgba(230,109,76,.08); opacity: 1; }
+.aero-history-delete:disabled { cursor: not-allowed; opacity: .2; }
