@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { AERO_SYSTEM_PROMPT } from "@/lib/aero/instructions";
+import {
+  cloudflareAuthHeaders,
+  cloudflareChatCompletionsUrl,
+  cloudflareErrorMessage,
+  getCloudflareAiConfig
+} from "@/lib/ai/cloudflare";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -233,29 +239,15 @@ export async function POST(request: Request) {
   if (membershipError) return json({ error: "Unable to verify workspace access." }, 500);
   if (!membership) return json({ error: "Workspace access denied." }, 403);
 
-  // AERO runs an open-weight model on infrastructure controlled by Kyrqen.
-  // No commercial model-provider API key is required.
-  const model = process.env.AERO_MODEL || "qwen3:8b";
-  const runtimeUrl = process.env.AERO_BASE_URL || "http://127.0.0.1:11434";
-  const runtimeToken = process.env.AERO_RUNTIME_TOKEN;
-  const effortOptions = ["low", "medium", "high", "xhigh", "max"] as const;
-  const configuredEffort = process.env.AERO_REASONING_EFFORT;
-  const reasoningEffort = effortOptions.includes(configuredEffort as (typeof effortOptions)[number])
-    ? configuredEffort as (typeof effortOptions)[number]
-    : "high";
-
-  let runtimeEndpoint: URL;
-  try {
-    runtimeEndpoint = new URL("/api/chat", runtimeUrl);
-    if (!["http:", "https:"].includes(runtimeEndpoint.protocol)) throw new Error("Unsupported runtime protocol");
-    if (runtimeEndpoint.username || runtimeEndpoint.password) throw new Error("Credentials must not be embedded in the runtime URL");
-    if (process.env.NODE_ENV === "production" && runtimeEndpoint.protocol !== "https:" &&
-        !["localhost", "127.0.0.1", "::1"].includes(runtimeEndpoint.hostname)) {
-      return json({ error: "AERO's remote self-hosted model endpoint must use HTTPS." }, 503);
-    }
-  } catch {
-    return json({ error: "AERO_BASE_URL is invalid. Configure the URL of your self-hosted Ollama runtime." }, 503);
+  // AERO uses a Cloudflare-hosted open-weight model within the configured account quota.
+  const cloudflare = getCloudflareAiConfig();
+  if (!cloudflare) {
+    return json({
+      error: "AERO is not configured yet. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to the server environment, then redeploy."
+    }, 503);
   }
+  const { model } = cloudflare;
+  const runtimeEndpoint = cloudflareChatCompletionsUrl(cloudflare.apiBaseUrl);
 
   // This is a best-effort abuse guard. It is not a distributed rate limiter.
   const windowStart = new Date(Date.now() - 60_000).toISOString();
@@ -341,10 +333,10 @@ export async function POST(request: Request) {
     try {
       snapshot = await loadWorkspaceSnapshot(supabase, parsed.data.organizationId);
     } catch {
-      return json({ error: "AERO could not safely retrieve the selected workspace snapshot. No workspace data was sent to the self-hosted model runtime." }, 503);
+      return json({ error: "AERO could not safely retrieve the selected workspace snapshot. No workspace data was sent to the Cloudflare Workers AI." }, 503);
     }
 
-    // Audit the access before any workspace data is sent to Kyrqen's self-hosted runtime.
+    // Audit the access before any workspace data is sent to Kyrqen's Cloudflare Workers AI.
     const { error: auditError } = await supabase.from("audit_logs").insert({
       organization_id: parsed.data.organizationId,
       actor_id: user.id,
@@ -354,7 +346,6 @@ export async function POST(request: Request) {
       metadata: {
         source: "AERO",
         model,
-        reasoning_effort: reasoningEffort,
         shipments_returned: snapshot.coverage.shipments_returned,
         documents_returned: snapshot.coverage.documents_returned,
         tracking_events_returned: snapshot.coverage.tracking_events_returned,
@@ -363,7 +354,7 @@ export async function POST(request: Request) {
     });
 
     if (auditError) {
-      return json({ error: "Workspace access could not be recorded. No workspace data was sent to the self-hosted model runtime." }, 503);
+      return json({ error: "Workspace access could not be recorded. No workspace data was sent to the Cloudflare Workers AI." }, 503);
     }
 
     const latestUserMessage = input[input.length - 1];
@@ -395,8 +386,8 @@ export async function POST(request: Request) {
         const runtimeResponse = await fetch(runtimeEndpoint, {
           method: "POST",
           headers: {
-            "Content-Type": "application/json",
-            ...(runtimeToken ? { Authorization: "Bearer " + runtimeToken } : {})
+            ...cloudflareAuthHeaders(cloudflare.apiToken),
+            "Content-Type": "application/json"
           },
           body: JSON.stringify({
             model,
@@ -404,23 +395,20 @@ export async function POST(request: Request) {
               { role: "system", content: AERO_SYSTEM_PROMPT },
               ...input
             ],
-            stream: true,
-            think: reasoningEffort !== "low",
-            options: {
-              num_ctx: 8192,
-              num_predict: 4096
-            }
+            max_tokens: 2048,
+            temperature: 0.4,
+            stream: true
           }),
           signal: request.signal,
           cache: "no-store"
         });
 
         if (!runtimeResponse.ok) {
-          const runtimeError = await runtimeResponse.text().catch(() => "");
-          console.error("[AERO] Self-hosted runtime returned", runtimeResponse.status, runtimeError.slice(0, 500));
-          throw new Error("The self-hosted model runtime rejected the request.");
+          const safeMessage = await cloudflareErrorMessage(runtimeResponse);
+          console.error("[AERO] Cloudflare Workers AI returned", runtimeResponse.status, safeMessage);
+          throw new Error(safeMessage);
         }
-        if (!runtimeResponse.body) throw new Error("The self-hosted model runtime returned no response stream.");
+        if (!runtimeResponse.body) throw new Error("Cloudflare Workers AI returned no response stream.");
 
         const reader = runtimeResponse.body.getReader();
         const decoder = new TextDecoder();
@@ -429,19 +417,23 @@ export async function POST(request: Request) {
 
         const consumeRuntimeLine = (line: string) => {
           const trimmed = line.trim();
-          if (!trimmed) return;
-          const event = JSON.parse(trimmed) as {
-            message?: { content?: string };
-            error?: string;
-            done?: boolean;
+          if (!trimmed.startsWith("data:")) return;
+          const data = trimmed.slice(5).trim();
+          if (!data) return;
+          if (data === "[DONE]") {
+            finished = true;
+            return;
+          }
+          const event = JSON.parse(data) as {
+            choices?: Array<{ delta?: { content?: string | null } }>;
+            error?: string | { message?: string };
           };
-          if (event.error) throw new Error("The self-hosted model runtime reported an error.");
-          const delta = event.message?.content;
+          if (event.error) throw new Error("Cloudflare Workers AI reported a model error.");
+          const delta = event.choices?.[0]?.delta?.content;
           if (typeof delta === "string" && delta.length > 0) {
             answer += delta;
             send({ type: "delta", delta });
           }
-          if (event.done) finished = true;
         };
 
         try {
@@ -490,7 +482,9 @@ export async function POST(request: Request) {
         console.error("[AERO] Completion failed:", error instanceof Error ? error.message : "unknown error");
         send({
           type: "error",
-          message: "AERO could not complete this response. Check the server model configuration and try again."
+          message: error instanceof Error
+            ? error.message
+            : "AERO could not complete this response. Check the Cloudflare Workers AI configuration and try again."
         });
       } finally {
         try {
