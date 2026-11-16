@@ -305,15 +305,6 @@ function parseWeight(value: string | null): { amount: number | null; unit: strin
   return { amount, unit };
 }
 
-function parseNumericUnit(value: string | null, allowedUnits: readonly string[]): { amount: number | null; unit: string | null } {
-  if (!value) return { amount: null, unit: null };
-  const unitPattern = allowedUnits.map(escapeRegex).join("|");
-  const match = value.match(new RegExp("([0-9][0-9,]*(?:\\.\\d+)?)\\s*(" + unitPattern + ")\\b", "i"));
-  if (!match) return { amount: null, unit: null };
-  const amount = Number(match[1].replace(/,/g, ""));
-  return Number.isFinite(amount) && amount >= 0 ? { amount, unit: match[2].toLowerCase() } : { amount: null, unit: null };
-}
-
 function extractContainerNumbers(lines: string[]): string[] {
   const values = new Set<string>();
   let contextUntil = -1;
