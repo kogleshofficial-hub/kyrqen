@@ -46,6 +46,13 @@ type ExtractionResult = {
   document?: { id: string; status: string; file_name: string };
   shipment?: { id: string; tracking_number: string | null } | null;
   extraction?: ExtractionPreview;
+  extraction_method?: "cloudflare_workers_ai" | "deterministic_pdf_text";
+  extraction_warnings?: string[];
+  invalid_container_numbers?: Array<{
+    containerNumber: string;
+    calculatedCheckDigit: number;
+    suggestedCorrection: string;
+  }>;
   validation?: { is_complete: boolean; missing_fields: string[]; requires_human_review: boolean };
 };
 
@@ -175,7 +182,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               />
             </label>
             <div className="upload-actions">
-              <span className="upload-note">Files are stored in a private organization folder.</span>
+              <span className="upload-note">Files are stored privately. PDF text is processed on this server by default; if optional Cloudflare Workers AI is enabled, document content is sent to Cloudflare. Upload only documents you are authorized to process.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
@@ -183,11 +190,27 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
             {error ? <p className="upload-result error" role="alert">{error}</p> : null}
             {result ? (
               <div className="upload-result success" role="status">
-                <strong>Document saved and processed.</strong><br />
+                <strong>
+                  {result.extraction_method === "cloudflare_workers_ai"
+                    ? "AI extraction completed."
+                    : "PDF text extraction completed using deterministic rules."}
+                </strong><br />
                 File: {result.document?.file_name ?? "Uploaded PDF"}<br />
                 Status: {readableStatus(result.document?.status ?? "saved")}.
-                {result.validation?.requires_human_review ? " Human review is required." : " Required fields were present."}
+                {result.validation?.requires_human_review ? " Human review is required before relying on these fields." : " Required fields were present; verify against the source document before operational use."}
+                {result.extraction_method === "deterministic_pdf_text"
+                  ? <div className="document-error">No AI model was used for this extraction. Kyrqen read the PDF text layer and applied deterministic field rules.</div>
+                  : null}
                 {result.validation?.missing_fields?.length ? <div>Missing: {result.validation.missing_fields.join(", ")}</div> : null}
+                {result.extraction_warnings?.map((warning, index) => (
+                  <div className="document-error" key={index}>{warning}</div>
+                ))}
+                {result.invalid_container_numbers?.map((item) => (
+                  <div className="document-error" key={item.containerNumber}>
+                    Container {item.containerNumber} failed the ISO 6346 check-digit test.
+                    {item.suggestedCorrection ? " Calculated check digit suggests " + item.suggestedCorrection + "; verify it against the source." : ""}
+                  </div>
+                ))}
                 {result.extraction ? (
                   <div className="extraction-preview">
                     <div><span>Tracking reference</span><strong>{result.extraction.tracking_number ?? "Not found"}</strong></div>
