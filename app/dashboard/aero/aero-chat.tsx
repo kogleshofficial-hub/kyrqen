@@ -358,7 +358,7 @@ export function AeroChat({ organizations }: Props) {
         </form>
 
         <div className="aero-provider-notice">
-          Conversations are saved in your private Kyrqen account and processed by Kyrqen’s configured self-hosted model runtime. The model runs on infrastructure controlled by Kyrqen; workspace data is only included when you explicitly opt in for a message.
+          Conversations are saved in your private Kyrqen account and processed by an open-weight model hosted by Cloudflare Workers AI under Kyrqen’s configured account. The Free plan has a limited daily allowance. Workspace data is included only when you explicitly opt in for a message. Do not submit confidential client information without your organisation’s approval.
         </div>
       </section>
     </div>
