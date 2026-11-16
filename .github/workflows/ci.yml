@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   verify:
-    name: Lint, typecheck and production build
+    name: Lint, unit tests, typecheck and production build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -31,6 +31,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Unit tests
+        run: npm test
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -39,6 +42,4 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
-          OPENAI_API_KEY: sk-ci-placeholder
-          OPENAI_MODEL: gpt-4.1
           NEXT_PUBLIC_APP_URL: https://kyrqen.io
