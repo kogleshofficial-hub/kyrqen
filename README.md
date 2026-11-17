@@ -2,127 +2,132 @@
 
 **Freight paperwork, made operational.**
 
-Kyrqen is a document-first trade operations workspace. Its initial product foundation converts uploaded freight PDFs into structured shipment records that authorized logistics teams can review.
+Kyrqen is an early-stage document-first workspace for freight operations. It combines auditable local PDF text parsing, optional hosted AI extraction, freight-specific validation and shipment discrepancy checks.
 
-The long-term vision is an intelligence layer for global trade. That is a direction, not a claim that autonomous trade operations are already delivered. The application in this repository is an early, working foundation—not a claim that autonomous customs processing, carrier integrations, customer pilots, security certification or payment rails already exist.
+The long-term direction is an intelligence layer for global trade. The current application is a prototype; it is not autonomous customs processing or a certified enterprise freight platform.
 
-## Implemented in this foundation
+## Current capabilities
 
-- Next.js App Router with TypeScript and Tailwind CSS 4.
-- Supabase email/password authentication using cookie-based SSR sessions.
-- Workspace creation; the creator is assigned the owner role by a database trigger.
-- Multi-tenant organizations, memberships, shipments, documents, tracking events and audit logs.
-- PostgreSQL RLS policies and a private Storage bucket scoped by organization UUID.
-- Authenticated PDF upload, SHA-256 file fingerprinting, local PDF text extraction, deterministic freight-field parsing, optional Cloudflare Workers AI extraction and Zod validation.
-- Human-review state when required shipment fields are missing.
-- Shipment dashboard with exact total counts, recent records and a document register.
-- Authenticated PDF downloads through short-lived signed URLs; private Storage objects are never made public.
+- Next.js App Router, TypeScript and Tailwind CSS.
+- Supabase email/password authentication with cookie-based server-side sessions.
+- Organization workspaces, role-based membership and PostgreSQL row-level security.
+- Private Supabase Storage for uploaded PDF source documents.
+- Authenticated PDF upload with a 4 MiB size limit and PDF signature validation.
+- SHA-256 document fingerprints.
+- Local PDF text extraction using `unpdf`, followed by deterministic freight-field parsing and page/line evidence.
+- Optional structured AI extraction through Groq or OpenRouter.
+- ISO 6346 container-number check-digit validation.
+- Cross-document discrepancy checks for mismatched parties and numeric fields.
+- Human-review status when required fields are missing or validation rules identify a concern.
+- Authenticated PDF downloads using short-lived signed URLs.
 
-## Stack
+## Technology
 
 - Node.js 24+
 - Next.js 16.4.6 / React 19.3.1
 - TypeScript 5.9
 - Tailwind CSS 4
 - Supabase PostgreSQL, Auth and private Storage
-- Cloudflare Workers AI (optional hosted inference with a bounded free daily allowance)
-- unpdf 1.8.0 for local PDF text extraction
+- `unpdf` 1.8.0 for local PDF text extraction
+- Groq API (optional; current model: `openai/gpt-oss-120b`)
+- OpenRouter API (optional fallback; current router: `openrouter/free`)
 - Zod 4
 
 ## Local setup
 
 1. Install Node.js 24 or newer.
 2. Copy `.env.example` to `.env.local`.
-3. Fill in the Supabase publishable key. Cloudflare Workers AI is optional; without it, text-based PDFs use local deterministic extraction.
-4. Install packages and start the app.
+3. Set the Supabase URL and publishable key for the Kyrqen Supabase project.
+4. Optionally configure a server-side Groq or OpenRouter API key.
+5. Install dependencies and start the app.
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
 Open `http://localhost:3000`.
 
-Required environment variables:
+### Environment variables
 
 | Variable | Purpose | Exposure |
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | Browser-safe |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key | Browser-safe; RLS remains mandatory |
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID used for optional Workers AI | Server only |
-| `CLOUDFLARE_API_TOKEN` | Optional Workers AI token with Workers AI Write permission | Server only |
-| `KYRQEN_EXTRACTION_MODEL` | Optional hosted model; default `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | Server only |
-| `NEXT_PUBLIC_APP_URL` | Exact app origin for auth callback and origin checks | Browser-safe |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key; RLS remains mandatory | Browser-safe |
+| `GROQ_API_KEY` | Optional Groq inference provider; tried first | Server-only secret |
+| `OPENROUTER_API_KEY` | Optional OpenRouter fallback provider | Server-only secret |
+| `NEXT_PUBLIC_APP_URL` | Exact public origin for same-origin checks and auth redirects | Browser-safe |
 
-Never add a Supabase secret/service-role key or Cloudflare API token to a `NEXT_PUBLIC_` variable. Never commit `.env.local`.
+The current upload route does **not** call Cloudflare Workers AI or OpenAI. It checks `GROQ_API_KEY` and `OPENROUTER_API_KEY`. The old Cloudflare variables in earlier setup notes were stale and are not used by this route.
 
-## Supabase project setup
+Never put provider keys or a Supabase secret/service-role key in a `NEXT_PUBLIC_` variable. Never commit `.env.local`, paste secrets into issues or send keys in chat.
 
-The `.env.example` contains the project URL supplied for Kyrqen. Confirm that the Supabase Dashboard you use actually owns project reference `mtbbpzxcznywlwfnznhf` before applying the migration. The database migration is additive, but it creates application types, tables, policies and a Storage bucket; do not point it at another product's database.
+## How the AI extraction pipeline works
 
-Install/use the Supabase CLI, authenticate, link the project and apply the tracked migration:
+1. **The PDF is parsed locally first.** Kyrqen uses `unpdf` to read the embedded text layer. The current parser supports 1–40 pages and up to 32,000 extracted text characters.
+2. **Local rules create a traceable baseline.** Freight-specific labels and patterns extract fields such as bill-of-lading references, parties, ports, container numbers, weights and trade terms. Source-line evidence is retained for fields matched locally.
+3. **A hosted model is optional.** When configured, Kyrqen sends the extracted PDF text (not the raw PDF bytes) to the selected provider and asks for a strict structured response.
+4. **Groq is attempted first.** The current model ID is `openai/gpt-oss-120b`.
+5. **OpenRouter is the fallback.** The current model route is `openrouter/free`, which selects an available free model compatible with the request.
+6. **Local rules remain the fallback.** If no provider key is configured, or provider extraction fails, Kyrqen keeps the deterministic local result instead of blocking document intake.
 
-```bash
-npx supabase login
-npx supabase link --project-ref mtbbpzxcznywlwfnznhf
-npx supabase db push
-```
+When both keys are configured, Groq is tried first. Groq's API is usage-priced; it can incur charges. OpenRouter's free router has changing model availability, rate limits and capacity constraints. “Free” does not mean unlimited or guaranteed availability. Review each provider's current terms, privacy controls, pricing and usage limits before enabling it.
 
-The migration is at `supabase/migrations/20261114000100_kyrqen_core.sql`.
+Kyrqen does not train or own the underlying foundation model. It uses external model inference when a provider is configured, with Kyrqen-specific prompts, schema validation and freight rules. Provider results are suggestions that must be checked against the original source document.
 
-The Data API must expose `public` for the app's table queries. The `private` schema is intentionally not exposed. The migration grants only the required table/column privileges to `authenticated` and relies on RLS for row isolation.
+**Privacy:** without provider keys, PDF text stays in Kyrqen's server-side parsing path. When a provider key is configured, the extracted text is sent to that provider. Freight documents may contain personal and commercially sensitive information. Do not upload real customer documents unless the organization has authorised the processing and the applicable data-handling terms are in place.
 
-In Supabase Auth settings, configure the Site URL and redirect URLs:
+## Supabase setup
 
-- `http://localhost:3000`
-- `http://localhost:3000/auth/callback`
-- `https://kyrqen.io`
-- `https://kyrqen.io/auth/callback`
+The `.env.example` contains the Supabase project URL assigned to Kyrqen. Confirm that the dashboard project reference is `mtbbpzxcznywlwfnznhf` before applying migrations.
 
-Add your deployed Vercel origin and callback URL when you configure the deployment. Email confirmation behavior depends on your Supabase Auth settings.
+The core schema migration is:
 
-## Optional Cloudflare Workers AI
+`supabase/migrations/20261114000100_kyrqen_core.sql`
 
-Cloudflare Workers AI is optional for PDF uploads. Without its token, the application reads the PDF's embedded text layer on the Kyrqen server and applies deterministic field rules; PDF content is not sent to an AI provider. When configured, the route sends the PDF to Cloudflare's Markdown Conversion endpoint and uses the selected hosted model for structured extraction.
+Apply migrations only to the intended Kyrqen Supabase project. They create application tables, row-level security policies and the private Storage bucket.
 
-The Cloudflare account ID from the dashboard URL supplied for this project is set as the code default. Create a Cloudflare API token restricted to **Workers AI Write** and add it to the Vercel project's encrypted server-side environment as `CLOUDFLARE_API_TOKEN`. The token must never be placed in a `NEXT_PUBLIC_` variable or committed to source control. Redeploy after adding it. The account ID is configurable through `CLOUDFLARE_ACCOUNT_ID` if the account changes.
+In Supabase Auth settings, configure the Site URL and redirect URLs for local development and the actual production domain. The production origin must match the deployed Vercel domain.
 
-Cloudflare currently provides 10,000 Workers AI neurons per day on the Free Workers plan. The daily allowance resets at 00:00 UTC; once reached, additional AI operations fail until reset. The app does not automatically upgrade the Cloudflare account or use paid provider fallback. Some models require a paid billing method, so check the current model catalog and keep the selected model eligible for the Free plan.
+## PDF intake
 
-If Cloudflare credentials are missing, invalid, temporarily unavailable, or out of quota, Kyrqen falls back to local deterministic extraction. The fallback requires an embedded readable PDF text layer; scanned image-only PDFs need OCR/manual review and are not guessed. Verify all extracted fields against the original document.
+`POST /api/extract` accepts multipart form data containing:
 
-## Extraction flow
+- `file`: a PDF, maximum 4 MiB.
+- `organizationId`: the destination workspace UUID.
+- Header `x-kyrqen-request: 1`, sent by the same-origin dashboard UI.
 
-`POST /api/extract` accepts `multipart/form-data` with:
+The route verifies the Supabase user, checks organization membership and role, validates the PDF signature, stores the original in private Storage, records a SHA-256 fingerprint, and extracts the fields.
 
-- `file`: a PDF file, maximum 4 MiB.
-- `organizationId`: the target organization UUID.
-- Header `x-kyrqen-request: 1` (sent by the included same-origin UI).
+Scanned/image-only PDFs without an embedded text layer are not automatically OCR-processed. They need manual review. Larger PDFs must be split into smaller, authorised documents within the published limits.
 
-The route verifies the Supabase user, checks organization membership and role, validates the PDF signature, writes it to the private bucket, creates a document record and SHA-256 fingerprint, then extracts freight fields. If Cloudflare Workers AI is configured, Kyrqen converts the PDF to Markdown and requests structured fields. Otherwise—or when the provider is unavailable or its free quota is exhausted—it extracts embedded text locally with `unpdf` and applies deterministic label-based rules. Zod validates the result before any shipment is created or linked.
+The current route may create or link a shipment when a recognised shipment, tracking or valid container reference is found. Missing fields and validation concerns are marked for review, but this is not a full approval workflow. Do not treat the extraction as an authoritative customs, carrier or financial record. An operator must verify the values against the source documents.
 
-A missing/uncertain value is not invented. If a required field is absent, the document is marked `needs_review`; a shipment is only created automatically when a tracking number is extracted. Existing shipments with the same tracking number within the same organization are linked rather than overwritten.
+## Verification
 
-## Verification commands
+Run:
 
 ```bash
+npm ci --no-audit --no-fund
+npm test
 npm run lint
 npm run typecheck
 npm run build
 ```
 
-Before accepting real customer records, also test at least two separate test organizations and two users. Confirm that a member of organization A cannot read organization B's rows or Storage objects, and test viewer/finance/ops permissions with real authenticated JWT sessions. Run Supabase Security and Performance Advisors after applying the migration.
+Before any real customer pilot, test separate workspaces and users, verify that cross-workspace reads and downloads are blocked, test role permissions, and run the Supabase Security and Performance Advisors.
 
-## Operational limits and known follow-up work
+## Operational and privacy limits
 
-This first version deliberately caps a PDF at 4 MiB. The extraction route runs synchronously and has a 60-second function ceiling. For customer-scale ingestion, use direct signed uploads or resumable uploads into private Storage, then queue extraction with idempotent jobs, retry/dead-letter handling and durable rate limiting. Vercel's request-body limit makes increasing this route's file size alone unsafe.
+- The upload throttle is a best-effort database count, not a distributed rate limiter.
+- Extraction is synchronous and intended for small prototype documents, not high-volume ingestion.
+- Malware scanning, OCR, durable job queues, retry/dead-letter handling, a complete human approval workflow and formal incident procedures are not yet implemented.
+- Provider uptime, rate limits, model availability and inference quality can change.
+- AI output can be wrong. ISO 6346 check digits and discrepancy rules are validation signals, not proof of shipment identity, legal compliance or customs status.
+- Row-level security and private Storage are important controls; they do not constitute SOC 2 certification or a guarantee of security.
 
-The current upload throttle is best-effort and database-count based; it is not a distributed rate limiter. The first extraction workflow does not perform malware scanning, PDF page-count limits, duplicate-document suppression, cross-document reconciliation, field confidence scoring or human approval workflows. Do not process sensitive customer documents until contractual permissions, data-processing terms, retention expectations and incident procedures are understood.
-
-`store: false` requests that the Responses API response not be stored for later retrieval. It does not by itself establish zero data retention or eliminate abuse-monitoring retention. Confirm the provider's applicable data controls before promising a retention policy to customers.
-
-RLS and private Storage policies are controls, not a SOC 2 certification. Certification requires a scoped security program, evidence, operating controls and an independent audit.
+Do not use confidential customer freight documents in development. A pilot involving company data requires the company's written permission, appropriate data-handling terms and an adult/guardian to participate in any formal agreements.
 
 ## Product truth
 
-No customer count, shipment volume, extraction accuracy, processing-time benchmark, savings metric, carrier connection, ERP integration, payment feature or security certification is claimed by this repository. Those claims require measured evidence and completed integrations.
+No customer count, extraction accuracy, time savings, shipment volume, carrier integration, ERP integration, security certification or revenue is claimed. Those claims require measured evidence and completed integrations.
