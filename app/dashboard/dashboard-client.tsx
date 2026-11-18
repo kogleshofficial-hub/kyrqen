@@ -24,6 +24,10 @@ type DocumentRecord = {
   processing_status: string;
   extraction_review_status: string;
   approved_at: string | null;
+  approved_by: string | null;
+  sha256: string;
+  extracted_data: Record<string, unknown> | null;
+  field_evidence: Record<string, FieldEvidence>;
   file_name: string;
   file_size: number;
   missing_fields: string[];
@@ -68,7 +72,8 @@ type ExtractionResult = {
   shipment?: { id: string; tracking_number: string | null; reference: string | null } | null;
   extraction?: ExtractionData;
   field_evidence?: Record<string, FieldEvidence>;
-  extraction_method?: "groq_api" | "openrouter_api" | "deterministic_pdf_text";
+  duplicate?: { id: string; file_name: string; processing_status: string };
+  extraction_method?: "groq_api" | "openrouter_api" | "cloudflare_workers_ai" | "deterministic_pdf_text";
   extraction_warnings?: string[];
   invalid_container_numbers?: Array<{
     containerNumber: string;
@@ -228,7 +233,16 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         body
       });
       const payload = (await response.json()) as ExtractionResult;
-      if (!response.ok) throw new Error(payload.error ?? "Document processing failed.");
+      if (!response.ok) {
+        if (response.status === 409 && payload.duplicate) {
+          setError(
+            `This exact PDF already exists in this workspace as "${payload.duplicate.file_name}" (record ${payload.duplicate.id}). The existing record was kept; no second upload was stored.`
+          );
+          router.refresh();
+          return;
+        }
+        throw new Error(payload.error ?? "Document processing failed.");
+      }
       setResult(payload);
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -298,7 +312,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               />
             </label>
             <div className="upload-actions">
-              <span className="upload-note">Files are stored privately. PDF text is parsed locally first. When configured, extracted text may be sent to Groq or OpenRouter for structured extraction. Do not upload customer documents without authorization.</span>
+              <span className="upload-note">Files stay in a private workspace bucket. PDF text is parsed locally first. When enabled, text may be sent in order to Groq, OpenRouter, or Cloudflare Workers AI; each provider has its own limits and billing terms. Deterministic local parsing remains the final fallback. Upload customer documents only with authorization.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
@@ -317,7 +331,13 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 </div>
                 <div className="extraction-meta">
                   <span>{result.document?.file_name ?? "Uploaded PDF"}</span>
-                  <span>{result.extraction_method === "groq_api" ? "Groq API · GPT-OSS 120B" : result.extraction_method === "openrouter_api" ? "OpenRouter · free model router" : "Local deterministic text rules"}</span>
+                  <span>{result.extraction_method === "groq_api"
+                    ? "Groq · GPT-OSS 120B"
+                    : result.extraction_method === "openrouter_api"
+                      ? "OpenRouter · free model router"
+                      : result.extraction_method === "cloudflare_workers_ai"
+                        ? "Cloudflare Workers AI · Llama 3.1 8B Fast"
+                        : "Local deterministic text rules"}</span>
                   {result.shipment?.reference ? <span>Shipment: {result.shipment.reference}</span> : null}
                   {result.shipment?.tracking_number ? <span>Tracking: {result.shipment.tracking_number}</span> : null}
                 </div>
@@ -431,6 +451,40 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                         <small className="document-missing">Needs fields: {document.missing_fields.slice(0, 3).join(", ")}</small>
                       ) : null}
                       {document.processing_error ? <small className="document-error">{document.processing_error}</small> : null}
+                      <details className="document-review-details">
+                        <summary>Inspect extracted draft &amp; evidence</summary>
+                        {document.extracted_data ? (
+                          <div className="document-review-fields">
+                            {Object.entries(document.extracted_data)
+                              .filter(([, value]) => value !== null && value !== undefined && value !== "")
+                              .map(([key, value]) => {
+                                const evidence = document.field_evidence?.[key];
+                                const shownValue = Array.isArray(value)
+                                  ? value.map(String).join(", ")
+                                  : typeof value === "object"
+                                    ? JSON.stringify(value)
+                                    : String(value);
+                                return (
+                                  <div className="document-review-field" key={key}>
+                                    <strong>{key.replaceAll("_", " ")}</strong>
+                                    <span>{shownValue}</span>
+                                    {evidence?.source_line ? (
+                                      <small>Source line {evidence.line_number}: “{evidence.source_line}”</small>
+                                    ) : (
+                                      <small className="document-review-unverified">No deterministic source-line match. Verify this value in the original PDF.</small>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                          </div>
+                        ) : (
+                          <p className="document-review-note">No structured extraction is available for this record.</p>
+                        )}
+                        <div className="document-fingerprint">
+                          <span>SHA-256 fingerprint</span>
+                          <code>{document.sha256}</code>
+                        </div>
+                      </details>
                     </td>
                     <td>{formatDate(document.created_at)}</td>
                     <td>{document.shipment_id ? "Linked to shipment" : "Not linked"}</td>
@@ -443,6 +497,12 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                           : "status-tag-needs_review")}>
                         {readableStatus(document.extraction_review_status)}
                       </span>
+                      {document.approved_at ? (
+                        <small className="document-review-note">
+                          Approved {formatDate(document.approved_at)}
+                          {document.approved_by ? " · by " + document.approved_by.slice(0, 8) : ""}
+                        </small>
+                      ) : null}
                       {canApprove ? (
                         <form action={reviewDocumentAction} className="document-review-form">
                           <input type="hidden" name="documentId" value={document.id} />
