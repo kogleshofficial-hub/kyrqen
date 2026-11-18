@@ -34,8 +34,7 @@ The long-term direction is an intelligence layer for global trade. The current a
 - `unpdf` 1.8.0 for local PDF text extraction
 - Groq API (optional; current model: `openai/gpt-oss-120b`)
 - OpenRouter API (optional second provider; current router: `openrouter/free`)
-- Cloudflare Workers AI (optional third provider; current model: `@cf/meta/llama-3.1-8b-instruct-fast`)
-- Cloudflare Workers AI (optional final hosted fallback; current model: `@cf/meta/llama-3.1-8b-instruct-fast`)
+- Cloudflare Workers AI (optional third provider; current model: `@cf/meta/llama-3.1-8b-instruct`)
 - Zod 4
 
 ## Local setup
@@ -63,8 +62,6 @@ Open `http://localhost:3000`.
 | `OPENROUTER_API_KEY` | Optional OpenRouter second provider | Server-only secret |
 | `CLOUDFLARE_API_TOKEN` | Optional Cloudflare Workers AI third provider | Server-only secret |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account identifier used in the Workers AI endpoint | Server-only configuration |
-| `CLOUDFLARE_API_TOKEN` | Optional Cloudflare Workers AI fallback | Server-only secret |
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account identifier used by the Workers AI endpoint | Server-only configuration |
 | `NEXT_PUBLIC_APP_URL` | Exact public origin for same-origin checks and auth redirects | Browser-safe |
 
 The upload route tries configured providers in this order: Groq, OpenRouter, then Cloudflare Workers AI. If none is configured or each provider fails validation, deterministic local parsing remains the fallback. Cloudflare is selected only when both `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are present.
@@ -78,10 +75,10 @@ Never put provider keys or a Supabase secret/service-role key in a `NEXT_PUBLIC_
 3. **A hosted model is optional.** When configured, Kyrqen sends the extracted PDF text (not the raw PDF bytes) to the selected provider and asks for a strict structured response.
 4. **Groq is attempted first.** The current model ID is `openai/gpt-oss-120b`.
 5. **OpenRouter is the second provider.** The current model route is `openrouter/free`, which selects an available free model compatible with the request.
-6. **Cloudflare Workers AI is the third provider.** The current fast model is `@cf/meta/llama-3.1-8b-instruct-fast`; responses are parsed and schema-validated before use.
+6. **Cloudflare Workers AI is the third provider.** The current model is `@cf/meta/llama-3.1-8b-instruct`; Cloudflare documents this model as supporting JSON mode. Responses are still parsed and schema-validated locally because JSON mode does not guarantee compliance with every schema. [Cloudflare JSON mode documentation](https://developers.cloudflare.com/workers-ai/features/json-mode/).
 7. **Local rules remain the final fallback.** If no provider key is configured, or provider extraction fails, Kyrqen keeps the deterministic local result instead of blocking document intake.
 
-Groq's developer-tier `llama-3.3-70b-versatile` model was retired on 2026-08-16, so Kyrqen uses the provider's documented `openai/gpt-oss-120b` replacement. Cloudflare's requested non-fast Llama 3.1 8B variant is not the model used here; the implementation uses its documented fast variant. Groq can incur usage charges. OpenRouter's free router and Cloudflare's Workers AI free allocation have changing rate, capacity and usage limits; Cloudflare's free allocation is limited to 10,000 Neurons per day and excess usage can require a paid plan. “Free” does not mean unlimited or guaranteed availability. Review each provider's current terms, privacy controls, pricing and usage limits before enabling it.
+Groq's developer-tier `llama-3.3-70b-versatile` model was retired on 2026-08-16, so Kyrqen uses the provider's documented `openai/gpt-oss-120b` replacement. Groq can incur usage charges. OpenRouter's free router and Cloudflare's Workers AI free allocation have changing rate, capacity and usage limits; Cloudflare Workers AI has account- and plan-dependent usage allowances; do not assume that a configured provider will always be free or unlimited. “Free” does not mean unlimited or guaranteed availability. Review each provider's current terms, privacy controls, pricing and usage limits before enabling it.
 
 Kyrqen does not train or own the underlying foundation model. It uses external model inference when a provider is configured, with Kyrqen-specific prompts, schema validation and freight rules. Provider results are suggestions that must be checked against the original source document.
 
