@@ -792,7 +792,13 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      review_kyrqen_document: {
+        Args: {
+          p_decision: string
+          p_document_id: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       document_status:

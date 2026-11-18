@@ -233,6 +233,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .status-tag-uploaded { color: #aab8ca; border-color: rgba(170,184,202,.25); }
 .document-download { display: inline-flex; align-items: center; color: #f09a78; font-size: 9px; font-weight: 700; }
 .document-download:hover { color: #ffc0a7; text-decoration: underline; }
+.document-review-cell { min-width: 185px; white-space: normal !important; }
+.document-review-cell > .status-tag { margin-bottom: 7px; }
+.document-review-form { margin-top: 6px; }
+.review-action-button { min-height: 28px; padding: 6px 8px; font-size: 8px; line-height: 1.35; white-space: normal; }
+.document-review-note { display: block; max-width: 180px; margin-top: 6px; color: #e6ad85; font-size: 8px; line-height: 1.5; white-space: normal; }
 .document-register-footnote { padding: 12px 16px; border-top: 1px solid var(--line); color: #718195; font-size: 9px; line-height: 1.6; }
 .document-error-banner { padding: 0 16px; }
 .extraction-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(120,198,163,.18); }

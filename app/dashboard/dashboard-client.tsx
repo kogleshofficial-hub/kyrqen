@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { reviewDocumentAction } from "@/app/actions";
 
 type Organization = { id: string; name: string; slug: string };
 type Shipment = {
@@ -21,6 +22,8 @@ type DocumentRecord = {
   shipment_id: string | null;
   document_type: string;
   processing_status: string;
+  extraction_review_status: string;
+  approved_at: string | null;
   file_name: string;
   file_size: number;
   missing_fields: string[];
@@ -295,7 +298,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               />
             </label>
             <div className="upload-actions">
-              <span className="upload-note">Files are stored privately. PDF text is processed locally by default. If optional Cloudflare Workers AI is enabled, document content is sent to Cloudflare. Upload only documents you are authorized to process.</span>
+              <span className="upload-note">Files are stored privately. PDF text is parsed locally first. When configured, extracted text may be sent to Groq or OpenRouter for structured extraction. Do not upload customer documents without authorization.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
@@ -320,8 +323,8 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 </div>
                 <p className="extraction-review-note">
                   {result.validation?.requires_human_review
-                    ? "This record needs an operator review before operational use."
-                    : "Required fields were found. Verify every value against the source before relying on it."}
+                    ? "Review required: resolve the missing fields or validation issues. No shipment record has been created."
+                    : "Extraction is awaiting an authorized operator's approval. No shipment record has been created yet."}
                 </p>
 
                 {result.validation?.missing_fields?.length ? (
@@ -407,27 +410,66 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         <div className="document-table-wrap">
           <table className="document-table">
             <thead>
-              <tr><th>SOURCE FILE</th><th>UPLOADED</th><th>SHIPMENT LINK</th><th>PROCESSING</th><th>ACTION</th></tr>
+              <tr><th>SOURCE FILE</th><th>UPLOADED</th><th>SHIPMENT LINK</th><th>PROCESSING</th><th>HUMAN REVIEW</th><th>ACTION</th></tr>
             </thead>
             <tbody>
               {documents.length === 0 ? (
-                <tr><td className="table-empty" colSpan={5}>No documents in this workspace yet.<br />Upload a Bill of Lading, invoice or packing list to begin.</td></tr>
-              ) : documents.map((document) => (
-                <tr key={document.id}>
-                  <td className="document-file-cell">
-                    <strong>{document.file_name}</strong>
-                    <small>{documentTypeLabel(document.document_type)} · {formatFileSize(document.file_size)}</small>
-                    {document.missing_fields.length > 0 ? (
-                      <small className="document-missing">Needs fields: {document.missing_fields.slice(0, 3).join(", ")}</small>
-                    ) : null}
-                    {document.processing_error ? <small className="document-error">{document.processing_error}</small> : null}
-                  </td>
-                  <td>{formatDate(document.created_at)}</td>
-                  <td>{document.shipment_id ? "Linked to shipment" : "Not linked"}</td>
-                  <td><span className={"status-tag status-tag-" + document.processing_status}>{readableStatus(document.processing_status)}</span></td>
-                  <td><a className="document-download" href={"/api/documents/" + document.id + "/download"}>Download PDF ↗</a></td>
-                </tr>
-              ))}
+                <tr><td className="table-empty" colSpan={6}>No documents in this workspace yet.<br />Upload a Bill of Lading, invoice or packing list to begin.</td></tr>
+              ) : documents.map((document) => {
+                const pendingReview = document.extraction_review_status === "pending";
+                const canApprove = pendingReview
+                  && document.processing_status === "processed"
+                  && document.missing_fields.length === 0;
+                const canReject = pendingReview && !document.shipment_id;
+
+                return (
+                  <tr key={document.id}>
+                    <td className="document-file-cell">
+                      <strong>{document.file_name}</strong>
+                      <small>{documentTypeLabel(document.document_type)} · {formatFileSize(document.file_size)}</small>
+                      {document.missing_fields.length > 0 ? (
+                        <small className="document-missing">Needs fields: {document.missing_fields.slice(0, 3).join(", ")}</small>
+                      ) : null}
+                      {document.processing_error ? <small className="document-error">{document.processing_error}</small> : null}
+                    </td>
+                    <td>{formatDate(document.created_at)}</td>
+                    <td>{document.shipment_id ? "Linked to shipment" : "Not linked"}</td>
+                    <td><span className={"status-tag status-tag-" + document.processing_status}>{readableStatus(document.processing_status)}</span></td>
+                    <td className="document-review-cell">
+                      <span className={"status-tag " + (document.extraction_review_status === "approved"
+                        ? "status-tag-processed"
+                        : document.extraction_review_status === "rejected"
+                          ? "status-tag-failed"
+                          : "status-tag-needs_review")}>
+                        {readableStatus(document.extraction_review_status)}
+                      </span>
+                      {canApprove ? (
+                        <form action={reviewDocumentAction} className="document-review-form">
+                          <input type="hidden" name="documentId" value={document.id} />
+                          <input type="hidden" name="decision" value="approve" />
+                          <button className="button button-primary review-action-button" type="submit">
+                            {document.shipment_id ? "Confirm existing link" : "Approve & create shipment"}
+                          </button>
+                        </form>
+                      ) : pendingReview && !document.shipment_id ? (
+                        <small className="document-review-note">
+                          {document.missing_fields.length > 0
+                            ? "Resolve missing fields before approval."
+                            : "Awaiting validation before approval."}
+                        </small>
+                      ) : null}
+                      {canReject ? (
+                        <form action={reviewDocumentAction} className="document-review-form">
+                          <input type="hidden" name="documentId" value={document.id} />
+                          <input type="hidden" name="decision" value="reject" />
+                          <button className="button button-secondary review-action-button" type="submit">Reject document</button>
+                        </form>
+                      ) : null}
+                    </td>
+                    <td><a className="document-download" href={"/api/documents/" + document.id + "/download"}>Download PDF ↗</a></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -26,6 +26,8 @@ type DocumentRecord = {
   shipment_id: string | null;
   document_type: string;
   processing_status: string;
+  extraction_review_status: string;
+  approved_at: string | null;
   file_name: string;
   file_size: number;
   missing_fields: string[];
@@ -36,7 +38,7 @@ type DocumentRecord = {
 export default async function DashboardPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; review?: string; review_error?: string }>;
 }) {
   const supabase = await createClient();
   const { data: authData, error: authError } = await supabase.auth.getUser();
@@ -68,7 +70,7 @@ export default async function DashboardPage({
         .limit(30),
       supabase
         .from("documents")
-        .select("id, organization_id, shipment_id, document_type, processing_status, file_name, file_size, missing_fields, processing_error, created_at", { count: "exact" })
+        .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, approved_at, file_name, file_size, missing_fields, processing_error, created_at", { count: "exact" })
         .in("organization_id", organizationIds)
         .order("created_at", { ascending: false })
         .limit(20),
@@ -76,7 +78,7 @@ export default async function DashboardPage({
         .from("documents")
         .select("id", { count: "exact", head: true })
         .in("organization_id", organizationIds)
-        .eq("processing_status", "needs_review")
+        .eq("extraction_review_status", "pending")
     ]);
 
     if (shipmentResult.error) shipmentError = shipmentResult.error.message;
@@ -97,6 +99,22 @@ export default async function DashboardPage({
     : params.error === "organization-create"
       ? "The workspace could not be created. Check the database migration and try again."
       : null;
+  const reviewMessage = params.review === "approved"
+    ? "Document approved. Its shipment record is now created or linked."
+    : params.review === "approved_audit_warning"
+      ? "Document approved and linked, but the cross-document review queue could not be refreshed."
+      : params.review === "rejected"
+        ? "Document rejected. No new shipment was created from this document."
+        : null;
+  const reviewError = params.review_error === "not_ready"
+    ? "This extraction is incomplete or still has validation issues. Correct the source data before approval."
+    : params.review_error === "forbidden"
+      ? "Your workspace role does not permit document approval."
+      : params.review_error === "invalid"
+        ? "The review request was invalid."
+        : params.review_error
+          ? "The document could not be reviewed. Refresh and try again."
+          : null;
 
   return (
     <main className="dashboard-shell">
@@ -126,6 +144,8 @@ export default async function DashboardPage({
           </div>
         ) : null}
         {createError ? <div className="dashboard-alert">{createError}</div> : null}
+        {reviewMessage ? <div className="dashboard-alert" role="status">{reviewMessage}</div> : null}
+        {reviewError ? <div className="dashboard-alert" role="alert">{reviewError}</div> : null}
 
         {organizations.length === 0 ? (
           <section className="panel org-card">
@@ -142,7 +162,7 @@ export default async function DashboardPage({
             <div className="dashboard-metrics">
               <div className="metric-card"><span>Total shipments</span><strong>{shipmentCount.toLocaleString("en-US")}</strong><small>All records visible to your workspaces</small></div>
               <div className="metric-card"><span>Documents stored</span><strong>{documentCount.toLocaleString("en-US")}</strong><small>Latest 20 documents shown below</small></div>
-              <div className="metric-card"><span>Require review</span><strong>{reviewCount.toLocaleString("en-US")}</strong><small>Documents with required fields missing</small></div>
+              <div className="metric-card"><span>Awaiting approval</span><strong>{reviewCount.toLocaleString("en-US")}</strong><small>Documents awaiting an operator decision</small></div>
             </div>
             <DashboardClient
               organizations={organizations}

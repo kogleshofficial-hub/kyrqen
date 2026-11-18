@@ -6,7 +6,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseFreightPdfDeterministically } from "@/lib/extraction/pdfFreightParser";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
-import { runShipmentDiscrepancyAudit } from "@/lib/compliance/discrepancyEngine";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -697,138 +696,13 @@ export async function POST(request: Request) {
     }
 
     const processingStatus = missingFields.length === 0 ? "processed" : "needs_review";
-    let shipmentId: string | null = null;
 
-    const validContainerNumber = extraction.container_numbers.find((number) =>
-      validateISO6346ContainerNumber(number).valid
-    );
-
-    if (extraction.tracking_number || shipmentReference || validContainerNumber) {
-      const lookupResult = extraction.tracking_number
-        ? await supabase.from("shipments")
-            .select("id")
-            .eq("organization_id", organizationId)
-            .eq("tracking_number", extraction.tracking_number)
-            .limit(1)
-            .maybeSingle()
-        : shipmentReference
-          ? await supabase.from("shipments")
-              .select("id")
-              .eq("organization_id", organizationId)
-              .eq("reference", shipmentReference)
-              .limit(1)
-              .maybeSingle()
-          : await supabase.from("shipments")
-              .select("id")
-              .eq("organization_id", organizationId)
-              .contains("container_numbers", [validContainerNumber!])
-              .limit(1)
-              .maybeSingle();
-
-      const existing = lookupResult.data;
-      const lookupError = lookupResult.error;
-      if (lookupError) {
-        console.error("[Kyrqen] Shipment lookup failed:", lookupError.code);
-        await supabase.from("documents").update({
-          processing_status: "failed",
-          processing_error: "The extracted data could not be linked to a shipment."
-        }).eq("id", documentId).eq("organization_id", organizationId);
-        return json({ error: "Extraction completed, but the shipment could not be checked safely.", documentId }, 500);
-      }
-
-      if (existing) {
-        shipmentId = existing.id;
-      } else {
-        const { data: created, error: createError } = await supabase
-          .from("shipments")
-          .insert({
-            organization_id: organizationId,
-            reference: shipmentReference,
-            tracking_number: extraction.tracking_number,
-            bill_of_lading_number: extraction.bill_of_lading_number,
-            house_bill_of_lading_number: extraction.house_bill_of_lading_number,
-            booking_reference: extraction.booking_reference,
-            carrier: extraction.carrier,
-            scac: extraction.scac,
-            vessel_or_flight_number: extraction.vessel_or_flight_number,
-            shipper: extraction.shipper,
-            consignee: extraction.consignee,
-            notify_party: extraction.notify_party,
-            origin_port: extraction.origin_port,
-            destination_port: extraction.destination_port,
-            origin_unlocode: extraction.origin_unlocode,
-            destination_unlocode: extraction.destination_unlocode,
-            container_numbers: extraction.container_numbers,
-            gross_weight: extraction.gross_weight,
-            weight_unit: extraction.weight_unit,
-            net_weight: extraction.net_weight,
-            net_weight_unit: extraction.net_weight_unit,
-            package_count: extraction.package_count,
-            package_unit: extraction.package_unit,
-            measurement_cbm: extraction.measurement_cbm,
-            incoterms: extraction.incoterms,
-            freight_payment_terms: extraction.freight_payment_terms,
-            declared_value: extraction.declared_value,
-            declared_currency: extraction.declared_currency,
-            hs_codes: extraction.hs_codes,
-            cargo_description: extraction.cargo_description,
-            status: "document_received",
-            created_by: user.id,
-            updated_by: user.id
-          })
-          .select("id")
-          .single();
-
-        if (createError?.code === "23505") {
-          const retryResult = extraction.tracking_number
-            ? await supabase.from("shipments")
-                .select("id")
-                .eq("organization_id", organizationId)
-                .eq("tracking_number", extraction.tracking_number)
-                .limit(1)
-                .maybeSingle()
-            : shipmentReference
-              ? await supabase.from("shipments")
-                  .select("id")
-                  .eq("organization_id", organizationId)
-                  .eq("reference", shipmentReference)
-                  .limit(1)
-                  .maybeSingle()
-              : await supabase.from("shipments")
-                  .select("id")
-                  .eq("organization_id", organizationId)
-                  .contains("container_numbers", [validContainerNumber!])
-                  .limit(1)
-                  .maybeSingle();
-          if (retryResult.error || !retryResult.data) {
-            await supabase.from("documents").update({
-              processing_status: "failed",
-              processing_error: "A concurrent shipment record could not be resolved."
-            }).eq("id", documentId).eq("organization_id", organizationId);
-            return json({ error: "A duplicate shipment was detected but could not be reconciled.", documentId }, 500);
-          }
-          shipmentId = retryResult.data.id;
-        } else if (createError) {
-          console.error("[Kyrqen] Shipment creation failed:", createError.code);
-          await supabase.from("documents").update({
-            processing_status: "failed",
-            processing_error: "Shipment creation failed after extraction."
-          }).eq("id", documentId).eq("organization_id", organizationId);
-          return json({ error: "Extraction completed, but the shipment could not be saved.", documentId }, 500);
-        } else if (created) {
-          shipmentId = created.id;
-        } else {
-          await supabase.from("documents").update({
-            processing_status: "failed",
-            processing_error: "Shipment creation returned no record."
-          }).eq("id", documentId).eq("organization_id", organizationId);
-          return json({ error: "The shipment could not be created.", documentId }, 500);
-        }
-      }
-    }
+    // Extraction is deliberately non-operational: it stores evidence and a pending review.
+    // Shipment creation/linking happens only in the authenticated, transactional review RPC.
+    const shipmentId: string | null = null;
 
     const { error: documentUpdateError } = await supabase.from("documents").update({
-      shipment_id: shipmentId,
+      shipment_id: null,
       document_type: extraction.document_type,
       processing_status: processingStatus,
       extracted_data: extraction,
@@ -845,100 +719,6 @@ export async function POST(request: Request) {
         processing_error: "Document finalization failed after extraction."
       }).eq("id", documentId).eq("organization_id", organizationId);
       return json({ error: "Extraction completed, but the document record could not be finalized.", documentId }, 500);
-    }
-
-    let discrepancyFindings: ReturnType<typeof runShipmentDiscrepancyAudit> = [];
-    let discrepancyAuditWarning: string | null = null;
-
-    if (shipmentId) {
-      const { data: linkedDocuments, error: linkedDocumentsError } = await supabase
-        .from("documents")
-        .select("id, document_type, extracted_data")
-        .eq("organization_id", organizationId)
-        .eq("shipment_id", shipmentId);
-
-      if (linkedDocumentsError) {
-        discrepancyAuditWarning = "Cross-document audit could not load the shipment's linked documents.";
-        console.error("[Kyrqen] Discrepancy source query failed:", linkedDocumentsError.code);
-      } else {
-        discrepancyFindings = runShipmentDiscrepancyAudit(
-          (linkedDocuments ?? []).map((doc: { id: string; document_type: string; extracted_data: unknown }) => ({
-            id: doc.id,
-            document_type: doc.document_type,
-            extracted_data: doc.extracted_data && typeof doc.extracted_data === "object"
-              ? doc.extracted_data as Record<string, unknown>
-              : null
-          }))
-        );
-
-        const desiredKeys = new Set(
-          discrepancyFindings.map((finding: ReturnType<typeof runShipmentDiscrepancyAudit>[number]) => finding.rule_code + ":" + finding.field_key)
-        );
-        const { data: openFindings, error: existingFindingError } = await supabase
-          .from("shipment_discrepancies")
-          .select("id, rule_code, field_key")
-          .eq("organization_id", organizationId)
-          .eq("shipment_id", shipmentId)
-          .eq("status", "open");
-
-        if (existingFindingError) {
-          discrepancyAuditWarning = "Cross-document findings were calculated but their current review state could not be refreshed.";
-          console.error("[Kyrqen] Existing discrepancy query failed:", existingFindingError.code);
-        } else {
-          const staleIds = (openFindings ?? [])
-            .filter((finding: { id: string; rule_code: string; field_key: string }) => !desiredKeys.has(finding.rule_code + ":" + finding.field_key))
-            .map((finding: { id: string; rule_code: string; field_key: string }) => finding.id);
-
-          if (staleIds.length > 0) {
-            const { error: resolveError } = await supabase
-              .from("shipment_discrepancies")
-              .update({
-                status: "resolved",
-                resolved_by: user.id,
-                resolved_at: new Date().toISOString(),
-                updated_at: new Date().toISOString()
-              })
-              .eq("organization_id", organizationId)
-              .eq("shipment_id", shipmentId)
-              .in("id", staleIds);
-
-            if (resolveError) {
-              discrepancyAuditWarning = "Previously open discrepancy findings could not be automatically resolved.";
-              console.error("[Kyrqen] Stale discrepancy update failed:", resolveError.code);
-            }
-          }
-
-          if (discrepancyFindings.length > 0) {
-            const rows = discrepancyFindings.map((finding) => ({
-              organization_id: organizationId!,
-              shipment_id: shipmentId!,
-              rule_code: finding.rule_code,
-              field_key: finding.field_key,
-              severity: finding.severity,
-              status: "open",
-              title: finding.title,
-              description: finding.description,
-              observed_values: finding.observed_values,
-              source_document_ids: finding.source_document_ids,
-              created_by: user.id,
-              resolved_by: null,
-              resolved_at: null,
-              updated_at: new Date().toISOString()
-            }));
-
-            const { error: upsertError } = await supabase
-              .from("shipment_discrepancies")
-              .upsert(rows, {
-                onConflict: "organization_id,shipment_id,rule_code,field_key"
-              });
-
-            if (upsertError) {
-              discrepancyAuditWarning = "Cross-document findings were calculated but could not be saved to the review queue.";
-              console.error("[Kyrqen] Discrepancy upsert failed:", upsertError.code);
-            }
-          }
-        }
-      }
     }
 
     const { error: auditError } = await supabase.from("audit_logs").insert({
@@ -965,11 +745,11 @@ export async function POST(request: Request) {
     return json({
       success: true,
       document: { id: documentId, status: processingStatus, file_name: safeFileName },
-      shipment: shipmentId ? { id: shipmentId, tracking_number: extraction.tracking_number, reference: shipmentReference } : null,
+      shipment: null,
       extraction,
       field_evidence: fieldEvidence,
-      discrepancies: discrepancyFindings,
-      discrepancy_audit_warning: discrepancyAuditWarning,
+      discrepancies: [],
+      discrepancy_audit_warning: null,
       extraction_method: extractionMethod,
       extraction_warnings: extractionWarnings,
       invalid_container_numbers: invalidContainerNumbers,
