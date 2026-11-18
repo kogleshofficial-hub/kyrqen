@@ -173,12 +173,18 @@ export async function reviewDocumentAction(formData: FormData) {
     redirect("/dashboard?review_error=" + reason);
   }
 
-  const result = data as { decision?: string; shipment_id?: string | null };
+  const result = data as unknown as {
+    decision?: string;
+    organization_id?: string;
+    shipment_id?: string | null;
+  };
   if (decision === "approve") {
-    if (!result.shipment_id) redirect("/dashboard?review_error=failed");
+    if (!result.shipment_id || !result.organization_id) {
+      redirect("/dashboard?review_error=failed");
+    }
     const auditUpdated = await refreshShipmentDiscrepancies(
       supabase,
-      authData.user.id ? (await supabase.from("documents").select("organization_id").eq("id", documentId).single()).data?.organization_id ?? "" : "",
+      result.organization_id,
       result.shipment_id,
       authData.user.id
     );
