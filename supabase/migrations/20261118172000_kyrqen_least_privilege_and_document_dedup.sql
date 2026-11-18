@@ -7,15 +7,9 @@ begin;
 -- that were present on the project. Future migrations must grant access explicitly.
 alter default privileges for role postgres in schema public
   revoke all on tables from anon, authenticated;
-alter default privileges for role supabase_admin in schema public
-  revoke all on tables from anon, authenticated;
 alter default privileges for role postgres in schema public
   revoke all on sequences from anon, authenticated;
-alter default privileges for role supabase_admin in schema public
-  revoke all on sequences from anon, authenticated;
 alter default privileges for role postgres in schema public
-  revoke execute on functions from public, anon, authenticated;
-alter default privileges for role supabase_admin in schema public
   revoke execute on functions from public, anon, authenticated;
 
 -- RLS does not protect TRUNCATE, REFERENCES or TRIGGER privileges.
