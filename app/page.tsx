@@ -9,7 +9,7 @@ const capabilities = [
   {
     number: "02",
     title: "Structure the shipment",
-    description: "Extract shipment identifiers, parties, ports, containers, weights and trade terms into a consistent record."
+    description: "Extract shipment identifiers, parties, ports, containers, weights and trade terms into an evidence-backed draft for operator review."
   },
   {
     number: "03",
@@ -42,7 +42,7 @@ export default function HomePage() {
           <div className="eyebrow"><span className="status-dot" /> FREIGHT DOCUMENT INTELLIGENCE</div>
           <h1>Freight paperwork.<br /><span>Made operational.</span></h1>
           <p className="hero-lede">
-            Turn freight documents into structured shipment intelligence. Give your operations team a clearer view of every record, handoff and exception.
+            Turn freight documents into structured shipment drafts. Every extraction stays reviewable; no shipment record is created until an authorized operator approves it.
           </p>
           <div className="hero-actions">
             <Link className="button button-primary button-large" href="/signup">Create your workspace <span aria-hidden="true">↗</span></Link>
@@ -71,7 +71,7 @@ export default function HomePage() {
       </section>
 
       <section className="trust-strip container" id="platform">
-        <span>DOCUMENT-FIRST OPERATIONS</span><span>ORGANIZATION DATA ISOLATION</span><span>HUMAN-REVIEWABLE EXTRACTION</span><span>PRIVATE FILE STORAGE</span>
+        <span>DOCUMENT-FIRST OPERATIONS</span><span>ORGANIZATION DATA ISOLATION</span><span>HUMAN APPROVAL BEFORE SHIPMENT WRITES</span><span>PRIVATE FILE STORAGE</span>
       </section>
 
       <section className="section container" id="workflow">
@@ -96,7 +96,7 @@ export default function HomePage() {
           <div><div className="eyebrow">BUILT WITH BOUNDARIES</div><h2>Your data belongs<br />to your organization.</h2></div>
           <div className="security-copy">
             <p>Kyrqen uses authenticated access, organization membership checks, PostgreSQL row-level security and a private document bucket as the foundation for tenant separation.</p>
-            <p>Security controls are implemented in the product architecture; certifications and independent audits are separate milestones, not marketing claims.</p>
+            <p>A transactional review gate separates extraction from operational writes. Only authorized owner, admin or operations members can approve or reject a document, and approval repeats key completeness and container check-digit validations. These controls do not constitute a security certification or independent audit.</p>
             <Link href="/signup" className="text-link">Set up a workspace <span aria-hidden="true">↗</span></Link>
           </div>
         </div>
