@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { runShipmentDiscrepancyAudit } from "@/lib/compliance/discrepancyEngine";
+import type { Json } from "@/types/database.types";
 
 function makeSlug(name: string) {
   const base = name
@@ -42,6 +44,150 @@ export async function createOrganizationAction(formData: FormData) {
   // The database trigger assigns the creator the owner role atomically.
   revalidatePath("/dashboard");
   redirect("/dashboard");
+}
+
+
+
+const DOCUMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function refreshShipmentDiscrepancies(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  organizationId: string,
+  shipmentId: string,
+  userId: string
+): Promise<boolean> {
+  const { data: linkedDocuments, error: documentsError } = await supabase
+    .from("documents")
+    .select("id, document_type, extracted_data")
+    .eq("organization_id", organizationId)
+    .eq("shipment_id", shipmentId);
+
+  if (documentsError) {
+    console.error("[Kyrqen] Discrepancy source query failed:", documentsError.code);
+    return false;
+  }
+
+  const findings = runShipmentDiscrepancyAudit(
+    (linkedDocuments ?? []).map((document) => ({
+      id: document.id,
+      document_type: document.document_type,
+      extracted_data: document.extracted_data && typeof document.extracted_data === "object"
+        ? document.extracted_data as Record<string, unknown>
+        : null
+    }))
+  );
+
+  const desiredKeys = new Set(findings.map((finding) => finding.rule_code + ":" + finding.field_key));
+  const { data: openFindings, error: openError } = await supabase
+    .from("shipment_discrepancies")
+    .select("id, rule_code, field_key")
+    .eq("organization_id", organizationId)
+    .eq("shipment_id", shipmentId)
+    .eq("status", "open");
+
+  if (openError) {
+    console.error("[Kyrqen] Existing discrepancy query failed:", openError.code);
+    return false;
+  }
+
+  const staleIds = (openFindings ?? [])
+    .filter((finding) => !desiredKeys.has(finding.rule_code + ":" + finding.field_key))
+    .map((finding) => finding.id);
+
+  if (staleIds.length > 0) {
+    const now = new Date().toISOString();
+    const { error: resolveError } = await supabase
+      .from("shipment_discrepancies")
+      .update({
+        status: "resolved",
+        resolved_by: userId,
+        resolved_at: now,
+        updated_at: now
+      })
+      .eq("organization_id", organizationId)
+      .eq("shipment_id", shipmentId)
+      .in("id", staleIds);
+
+    if (resolveError) {
+      console.error("[Kyrqen] Stale discrepancy update failed:", resolveError.code);
+      return false;
+    }
+  }
+
+  if (findings.length > 0) {
+    const now = new Date().toISOString();
+    const rows = findings.map((finding) => ({
+      organization_id: organizationId,
+      shipment_id: shipmentId,
+      rule_code: finding.rule_code,
+      field_key: finding.field_key,
+      severity: finding.severity,
+      status: "open",
+      title: finding.title,
+      description: finding.description,
+      observed_values: finding.observed_values as Json,
+      source_document_ids: finding.source_document_ids,
+      created_by: userId,
+      resolved_by: null,
+      resolved_at: null,
+      updated_at: now
+    }));
+
+    const { error: upsertError } = await supabase
+      .from("shipment_discrepancies")
+      .upsert(rows, {
+        onConflict: "organization_id,shipment_id,rule_code,field_key"
+      });
+
+    if (upsertError) {
+      console.error("[Kyrqen] Discrepancy upsert failed:", upsertError.code);
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export async function reviewDocumentAction(formData: FormData) {
+  const documentId = String(formData.get("documentId") ?? "");
+  const decision = String(formData.get("decision") ?? "");
+
+  if (!DOCUMENT_ID_PATTERN.test(documentId) || !["approve", "reject"].includes(decision)) {
+    redirect("/dashboard?review_error=invalid");
+  }
+
+  const supabase = await createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) redirect("/login");
+
+  const { data, error } = await supabase.rpc("review_kyrqen_document", {
+    p_document_id: documentId,
+    p_decision: decision
+  });
+
+  if (error) {
+    console.error("[Kyrqen] Document review failed:", error.code);
+    const reason = error.code === "42501" ? "forbidden"
+      : error.code === "55000" ? "not_ready"
+        : "failed";
+    redirect("/dashboard?review_error=" + reason);
+  }
+
+  const result = data as { decision?: string; shipment_id?: string | null };
+  if (decision === "approve") {
+    if (!result.shipment_id) redirect("/dashboard?review_error=failed");
+    const auditUpdated = await refreshShipmentDiscrepancies(
+      supabase,
+      authData.user.id ? (await supabase.from("documents").select("organization_id").eq("id", documentId).single()).data?.organization_id ?? "" : "",
+      result.shipment_id,
+      authData.user.id
+    );
+    revalidatePath("/dashboard");
+    redirect("/dashboard?review=" + (auditUpdated ? "approved" : "approved_audit_warning"));
+  }
+
+  revalidatePath("/dashboard");
+  redirect("/dashboard?review=rejected");
 }
 
 export async function signOutAction() {
