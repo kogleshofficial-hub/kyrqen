@@ -234,14 +234,14 @@ function getExtractionProviders(): ProviderConfig[] {
     });
   }
 
-  // The non-fast model variant requested in the original spec is deprecated.
-  // Cloudflare currently documents the fast variant and supports JSON mode.
+  // Cloudflare documents this model as supporting Workers AI JSON mode.
+  // The returned JSON is still parsed and validated against our local Zod schema.
   if (cloudflareToken && cloudflareAccountId) {
     providers.push({
       name: "cloudflare_workers_ai",
-      endpoint: `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cloudflareAccountId)}/ai/run/@cf/meta/llama-3.1-8b-instruct-fast`,
+      endpoint: `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cloudflareAccountId)}/ai/run/@cf/meta/llama-3.1-8b-instruct`,
       apiKey: cloudflareToken,
-      model: "@cf/meta/llama-3.1-8b-instruct-fast"
+      model: "@cf/meta/llama-3.1-8b-instruct"
     });
   }
 
