@@ -1,6 +1,6 @@
 # Kyrqen
 
-**Freight paperwork, made operational.**
+**Deterministic Intelligence for Global Trade.**
 
 Kyrqen is an early-stage document-first workspace for freight operations. It combines auditable local PDF text parsing, optional hosted AI extraction, freight-specific validation and shipment discrepancy checks.
 
@@ -15,7 +15,8 @@ The long-term direction is an intelligence layer for global trade. The current a
 - Authenticated PDF upload with a 4 MiB size limit and PDF signature validation.
 - SHA-256 document fingerprints.
 - Local PDF text extraction using `unpdf`, followed by deterministic freight-field parsing and page/line evidence.
-- Optional structured AI extraction through Groq or OpenRouter.
+- Optional structured AI extraction through Groq, OpenRouter and Cloudflare Workers AI, with local deterministic fallback.
+- Tenant-scoped SHA-256 duplicate detection before repeat PDF storage.
 - ISO 6346 container-number check-digit validation.
 - Cross-document discrepancy checks for mismatched parties and numeric fields.
 - Explicit human approval/rejection status for each extracted document.
@@ -33,6 +34,7 @@ The long-term direction is an intelligence layer for global trade. The current a
 - `unpdf` 1.8.0 for local PDF text extraction
 - Groq API (optional; current model: `openai/gpt-oss-120b`)
 - OpenRouter API (optional fallback; current router: `openrouter/free`)
+- Cloudflare Workers AI (optional final hosted fallback; current model: `@cf/meta/llama-3.1-8b-instruct-fast`)
 - Zod 4
 
 ## Local setup
@@ -40,7 +42,7 @@ The long-term direction is an intelligence layer for global trade. The current a
 1. Install Node.js 24 or newer.
 2. Copy `.env.example` to `.env.local`.
 3. Set the Supabase URL and publishable key for the Kyrqen Supabase project.
-4. Optionally configure a server-side Groq or OpenRouter API key.
+4. Optionally configure server-side Groq, OpenRouter and/or Cloudflare Workers AI credentials.
 5. Install dependencies and start the app.
 
 ```bash
@@ -58,9 +60,11 @@ Open `http://localhost:3000`.
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key; RLS remains mandatory | Browser-safe |
 | `GROQ_API_KEY` | Optional Groq inference provider; tried first | Server-only secret |
 | `OPENROUTER_API_KEY` | Optional OpenRouter fallback provider | Server-only secret |
+| `CLOUDFLARE_API_TOKEN` | Optional Cloudflare Workers AI fallback | Server-only secret |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account identifier used by the Workers AI endpoint | Server-only configuration |
 | `NEXT_PUBLIC_APP_URL` | Exact public origin for same-origin checks and auth redirects | Browser-safe |
 
-The current upload route does **not** call Cloudflare Workers AI or OpenAI. It checks `GROQ_API_KEY` and `OPENROUTER_API_KEY`. The old Cloudflare variables in earlier setup notes were stale and are not used by this route.
+The upload route tries configured providers in this order: Groq, OpenRouter, then Cloudflare Workers AI. If none is configured or each provider fails validation, deterministic local parsing remains the fallback. Cloudflare is selected only when both `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are present.
 
 Never put provider keys or a Supabase secret/service-role key in a `NEXT_PUBLIC_` variable. Never commit `.env.local`, paste secrets into issues or send keys in chat.
 
@@ -70,10 +74,11 @@ Never put provider keys or a Supabase secret/service-role key in a `NEXT_PUBLIC_
 2. **Local rules create a traceable baseline.** Freight-specific labels and patterns extract fields such as bill-of-lading references, parties, ports, container numbers, weights and trade terms. Source-line evidence is retained for fields matched locally.
 3. **A hosted model is optional.** When configured, Kyrqen sends the extracted PDF text (not the raw PDF bytes) to the selected provider and asks for a strict structured response.
 4. **Groq is attempted first.** The current model ID is `openai/gpt-oss-120b`.
-5. **OpenRouter is the fallback.** The current model route is `openrouter/free`, which selects an available free model compatible with the request.
-6. **Local rules remain the fallback.** If no provider key is configured, or provider extraction fails, Kyrqen keeps the deterministic local result instead of blocking document intake.
+5. **OpenRouter is the second provider.** The current model route is `openrouter/free`, which selects an available free model compatible with the request.
+6. **Cloudflare Workers AI is the third provider.** The current fast model is `@cf/meta/llama-3.1-8b-instruct-fast`; responses are parsed and schema-validated before use.
+7. **Local rules remain the final fallback.** If no provider key is configured, or provider extraction fails, Kyrqen keeps the deterministic local result instead of blocking document intake.
 
-When both keys are configured, Groq is tried first. Groq's API is usage-priced; it can incur charges. OpenRouter's free router has changing model availability, rate limits and capacity constraints. “Free” does not mean unlimited or guaranteed availability. Review each provider's current terms, privacy controls, pricing and usage limits before enabling it.
+Groq's developer-tier `llama-3.3-70b-versatile` model was retired on 2026-08-16, so Kyrqen uses the provider's documented `openai/gpt-oss-120b` replacement. Cloudflare's requested non-fast Llama 3.1 8B variant is not the model used here; the implementation uses its documented fast variant. Groq can incur usage charges. OpenRouter's free router and Cloudflare's Workers AI free allocation have changing rate, capacity and usage limits; Cloudflare's free allocation is limited to 10,000 Neurons per day and excess usage can require a paid plan. “Free” does not mean unlimited or guaranteed availability. Review each provider's current terms, privacy controls, pricing and usage limits before enabling it.
 
 Kyrqen does not train or own the underlying foundation model. It uses external model inference when a provider is configured, with Kyrqen-specific prompts, schema validation and freight rules. Provider results are suggestions that must be checked against the original source document.
 
@@ -103,7 +108,7 @@ The route verifies the Supabase user, checks organization membership and role, v
 
 Scanned/image-only PDFs without an embedded text layer are not automatically OCR-processed. They need manual review. Larger PDFs must be split into smaller, authorised documents within the published limits.
 
-The extraction route never creates or links a shipment. It stores the source PDF, structured extraction and field evidence with review status pending. An authorized owner, admin or operations user must approve the document before the database transaction creates or links a shipment. Approval is blocked when the extraction is incomplete, required fields are missing, a package count is not a whole number, net weight exceeds gross weight, or a container number fails the ISO 6346 check digit. A rejection does not create a shipment. Existing linked records created before this gate are not automatically removed or rewritten. Do not treat extraction or validation as an authoritative customs, carrier or financial record; an operator must verify the values against the source documents.
+The extraction route computes a SHA-256 fingerprint, checks for the same content within the workspace before storing a repeat copy, and stores the source PDF, structured extraction, provider metadata and field evidence with review status pending. Historical duplicate records are retained; this check does not merge or delete previous records. The database grants draft insert/update access only to the fields used by intake. Direct client writes to shipment records and approval columns are revoked; the approval transaction runs through a hardened, membership-checking database function. An authorized owner, admin or operations user must approve the document before the database transaction creates or links a shipment. Approval is blocked when the extraction is incomplete, required fields are missing, a package count is not a whole number, net weight exceeds gross weight, or a container number fails the ISO 6346 check digit. A rejection does not create a shipment. Existing linked records created before this gate are not automatically removed or rewritten. Do not treat extraction or validation as an authoritative customs, carrier or financial record; an operator must verify the values against the source documents.
 
 ## Verification
 
