@@ -138,7 +138,6 @@ export type Database = {
           content_type: string
           created_at: string
           document_type: Database["public"]["Enums"]["document_type"]
-          extraction_provider: string
           extracted_data: Json | null
           extraction_provider: string
           extraction_review_status: string
@@ -161,7 +160,6 @@ export type Database = {
           content_type?: string
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
-          extraction_provider?: string
           extracted_data?: Json | null
           extraction_provider?: string
           extraction_review_status?: string
@@ -184,7 +182,6 @@ export type Database = {
           content_type?: string
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
-          extraction_provider?: string
           extracted_data?: Json | null
           extraction_provider?: string
           extraction_review_status?: string
@@ -457,7 +454,7 @@ export type Database = {
           created_at?: string
           created_by: string
           id?: string
-          inbound_email_alias?: string
+          inbound_email_alias: string
           name: string
           slug: string
           updated_at?: string
@@ -799,10 +796,7 @@ export type Database = {
     }
     Functions: {
       review_kyrqen_document: {
-        Args: {
-          p_decision: string
-          p_document_id: string
-        }
+        Args: { p_decision: string; p_document_id: string }
         Returns: Json
       }
     }
