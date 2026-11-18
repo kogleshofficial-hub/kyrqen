@@ -197,6 +197,10 @@ begin
   end if;
 
   -- Re-check the document-specific minimum fields at the database boundary.
+  if v_reference is null and pg_catalog.cardinality(v_container_numbers) = 0 then
+    raise exception using errcode = '55000', message = 'A shipment reference or valid container identifier is required before approval.';
+  end if;
+
   if v_document.document_type = 'bill_of_lading' and (
     v_reference is null
     or nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
@@ -216,6 +220,7 @@ begin
   elsif v_document.document_type = 'packing_list' and (
     pg_catalog.jsonb_typeof(v_data -> 'package_count') <> 'number'
     or (v_data ->> 'package_count')::numeric < 0
+    or pg_catalog.trunc((v_data ->> 'package_count')::numeric) <> (v_data ->> 'package_count')::numeric
     or pg_catalog.jsonb_typeof(v_data -> 'gross_weight') <> 'number'
     or (v_data ->> 'gross_weight')::numeric <= 0
     or coalesce(v_data ->> 'weight_unit', '') not in ('kg', 'lb', 'mt', 'ton')
