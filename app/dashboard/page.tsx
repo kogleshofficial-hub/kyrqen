@@ -30,6 +30,7 @@ type DocumentRecord = {
   approved_at: string | null;
   approved_by: string | null;
   sha256: string;
+  extraction_provider: string;
   extracted_data: Record<string, unknown> | null;
   field_evidence: Record<string, { source_line: string; matched_label: string; line_number: number; method: string }>;
   file_name: string;
@@ -85,7 +86,7 @@ export default async function DashboardPage({
         .limit(30),
       supabase
         .from("documents")
-        .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, approved_at, approved_by, sha256, extracted_data, field_evidence, file_name, file_size, missing_fields, processing_error, created_at", { count: "exact" })
+        .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, approved_at, approved_by, sha256, extraction_provider, extracted_data, field_evidence, file_name, file_size, missing_fields, processing_error, created_at", { count: "exact" })
         .in("organization_id", organizationIds)
         .order("created_at", { ascending: false })
         .limit(20),
