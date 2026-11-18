@@ -39,10 +39,10 @@ export default function HomePage() {
 
       <section className="hero container">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="status-dot" /> FREIGHT DOCUMENT INTELLIGENCE</div>
+          <div className="eyebrow"><span className="status-dot" /> DETERMINISTIC INTELLIGENCE FOR GLOBAL TRADE</div>
           <h1>Freight paperwork.<br /><span>Made operational.</span></h1>
           <p className="hero-lede">
-            Turn freight documents into structured shipment drafts. Every extraction stays reviewable; no shipment record is created until an authorized operator approves it.
+            Turn freight documents into structured, evidence-backed shipment drafts. Every extraction remains reviewable; no shipment record is created or linked until an authorized operator approves it.
           </p>
           <div className="hero-actions">
             <Link className="button button-primary button-large" href="/signup">Create your workspace <span aria-hidden="true">↗</span></Link>
@@ -108,7 +108,7 @@ export default function HomePage() {
         <Link className="button button-primary button-large" href="/signup">Create your Kyrqen workspace <span aria-hidden="true">↗</span></Link>
       </section>
 
-      <footer className="site-footer container"><Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link><span>Freight paperwork, made operational.</span><span>© {new Date().getFullYear()} Kyrqen</span></footer>
+      <footer className="site-footer container"><Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link><span>Deterministic Intelligence for Global Trade.</span><span>© {new Date().getFullYear()} Kyrqen</span></footer>
     </main>
   );
 }
