@@ -33,7 +33,8 @@ The long-term direction is an intelligence layer for global trade. The current a
 - Supabase PostgreSQL, Auth and private Storage
 - `unpdf` 1.8.0 for local PDF text extraction
 - Groq API (optional; current model: `openai/gpt-oss-120b`)
-- OpenRouter API (optional fallback; current router: `openrouter/free`)
+- OpenRouter API (optional second provider; current router: `openrouter/free`)
+- Cloudflare Workers AI (optional third provider; current model: `@cf/meta/llama-3.1-8b-instruct-fast`)
 - Cloudflare Workers AI (optional final hosted fallback; current model: `@cf/meta/llama-3.1-8b-instruct-fast`)
 - Zod 4
 
@@ -59,7 +60,9 @@ Open `http://localhost:3000`.
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | Browser-safe |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key; RLS remains mandatory | Browser-safe |
 | `GROQ_API_KEY` | Optional Groq inference provider; tried first | Server-only secret |
-| `OPENROUTER_API_KEY` | Optional OpenRouter fallback provider | Server-only secret |
+| `OPENROUTER_API_KEY` | Optional OpenRouter second provider | Server-only secret |
+| `CLOUDFLARE_API_TOKEN` | Optional Cloudflare Workers AI third provider | Server-only secret |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account identifier used in the Workers AI endpoint | Server-only configuration |
 | `CLOUDFLARE_API_TOKEN` | Optional Cloudflare Workers AI fallback | Server-only secret |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account identifier used by the Workers AI endpoint | Server-only configuration |
 | `NEXT_PUBLIC_APP_URL` | Exact public origin for same-origin checks and auth redirects | Browser-safe |
