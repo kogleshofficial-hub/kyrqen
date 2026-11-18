@@ -1,6 +1,7 @@
 name: Kyrqen CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -16,6 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Print toolchain versions
+        run: |
+          node --version
+          npm --version
+
       - name: Check out source
         uses: actions/checkout@v4
 
