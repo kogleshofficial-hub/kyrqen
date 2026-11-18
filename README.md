@@ -18,7 +18,9 @@ The long-term direction is an intelligence layer for global trade. The current a
 - Optional structured AI extraction through Groq or OpenRouter.
 - ISO 6346 container-number check-digit validation.
 - Cross-document discrepancy checks for mismatched parties and numeric fields.
-- Human-review status when required fields are missing or validation rules identify a concern.
+- Explicit human approval/rejection status for each extracted document.
+- Transactional approval gate: no shipment is created or linked during extraction; an authorized owner/admin/ops operator must approve a complete document first.
+- Database-side completeness checks and a second ISO 6346 check-digit validation before approval writes a shipment.
 - Authenticated PDF downloads using short-lived signed URLs.
 
 ## Technology
@@ -101,7 +103,7 @@ The route verifies the Supabase user, checks organization membership and role, v
 
 Scanned/image-only PDFs without an embedded text layer are not automatically OCR-processed. They need manual review. Larger PDFs must be split into smaller, authorised documents within the published limits.
 
-The current route may create or link a shipment when a recognised shipment, tracking or valid container reference is found. Missing fields and validation concerns are marked for review, but this is not a full approval workflow. Do not treat the extraction as an authoritative customs, carrier or financial record. An operator must verify the values against the source documents.
+The extraction route never creates or links a shipment. It stores the source PDF, structured extraction and field evidence with review status pending. An authorized owner, admin or operations user must approve the document before the database transaction creates or links a shipment. Approval is blocked when the extraction is incomplete, required fields are missing, a package count is not a whole number, net weight exceeds gross weight, or a container number fails the ISO 6346 check digit. A rejection does not create a shipment. Existing linked records created before this gate are not automatically removed or rewritten. Do not treat extraction or validation as an authoritative customs, carrier or financial record; an operator must verify the values against the source documents.
 
 ## Verification
 
@@ -121,7 +123,7 @@ Before any real customer pilot, test separate workspaces and users, verify that 
 
 - The upload throttle is a best-effort database count, not a distributed rate limiter.
 - Extraction is synchronous and intended for small prototype documents, not high-volume ingestion.
-- Malware scanning, OCR, durable job queues, retry/dead-letter handling, a complete human approval workflow and formal incident procedures are not yet implemented.
+- Malware scanning, OCR, durable job queues, retry/dead-letter handling, an operator field-correction interface, comprehensive end-to-end tenant isolation tests and formal incident procedures are not yet implemented.
 - Provider uptime, rate limits, model availability and inference quality can change.
 - AI output can be wrong. ISO 6346 check digits and discrepancy rules are validation signals, not proof of shipment identity, legal compliance or customs status.
 - Row-level security and private Storage are important controls; they do not constitute SOC 2 certification or a guarantee of security.
