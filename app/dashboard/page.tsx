@@ -28,6 +28,10 @@ type DocumentRecord = {
   processing_status: string;
   extraction_review_status: string;
   approved_at: string | null;
+  approved_by: string | null;
+  sha256: string;
+  extracted_data: Record<string, unknown> | null;
+  field_evidence: Record<string, { source_line: string; matched_label: string; line_number: number; method: string }>;
   file_name: string;
   file_size: number;
   missing_fields: string[];
@@ -57,11 +61,22 @@ export default async function DashboardPage({
   let shipmentCount = 0;
   let documentCount = 0;
   let reviewCount = 0;
+  let overdueReviewCount = 0;
+  let missingIncotermsCount = 0;
+  let openDiscrepancyCount = 0;
   let shipmentError: string | null = null;
   let documentError: string | null = null;
 
   if (organizationIds.length > 0) {
-    const [shipmentResult, documentResult, reviewResult] = await Promise.all([
+    const overdueBefore = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const [
+      shipmentResult,
+      documentResult,
+      reviewResult,
+      overdueReviewResult,
+      missingIncotermsResult,
+      openDiscrepancyResult
+    ] = await Promise.all([
       supabase
         .from("shipments")
         .select("id, organization_id, reference, tracking_number, carrier, origin_port, destination_port, status, created_at", { count: "exact" })
@@ -70,7 +85,7 @@ export default async function DashboardPage({
         .limit(30),
       supabase
         .from("documents")
-        .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, approved_at, file_name, file_size, missing_fields, processing_error, created_at", { count: "exact" })
+        .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, approved_at, approved_by, sha256, extracted_data, field_evidence, file_name, file_size, missing_fields, processing_error, created_at", { count: "exact" })
         .in("organization_id", organizationIds)
         .order("created_at", { ascending: false })
         .limit(20),
@@ -78,7 +93,24 @@ export default async function DashboardPage({
         .from("documents")
         .select("id", { count: "exact", head: true })
         .in("organization_id", organizationIds)
+        .eq("extraction_review_status", "pending"),
+      supabase
+        .from("documents")
+        .select("id", { count: "exact", head: true })
+        .in("organization_id", organizationIds)
         .eq("extraction_review_status", "pending")
+        .lt("created_at", overdueBefore),
+      supabase
+        .from("shipments")
+        .select("id", { count: "exact", head: true })
+        .in("organization_id", organizationIds)
+        .is("incoterms", null),
+      supabase
+        .from("shipment_discrepancies")
+        .select("id", { count: "exact", head: true })
+        .in("organization_id", organizationIds)
+        .eq("status", "open")
+        .in("severity", ["critical_review", "warning"])
     ]);
 
     if (shipmentResult.error) shipmentError = shipmentResult.error.message;
@@ -88,8 +120,11 @@ export default async function DashboardPage({
     shipmentCount = shipmentResult.count ?? shipments.length;
     documentCount = documentResult.count ?? documents.length;
     reviewCount = reviewResult.count ?? 0;
-    if (reviewResult.error) {
-      documentError = documentError ?? "The review queue count could not be loaded.";
+    overdueReviewCount = overdueReviewResult.count ?? 0;
+    missingIncotermsCount = missingIncotermsResult.count ?? 0;
+    openDiscrepancyCount = openDiscrepancyResult.count ?? 0;
+    if (reviewResult.error || overdueReviewResult.error || missingIncotermsResult.error || openDiscrepancyResult.error) {
+      documentError = documentError ?? "One or more operations-risk counts could not be loaded.";
     }
   }
 
@@ -164,6 +199,23 @@ export default async function DashboardPage({
               <div className="metric-card"><span>Documents stored</span><strong>{documentCount.toLocaleString("en-US")}</strong><small>Latest 20 documents shown below</small></div>
               <div className="metric-card"><span>Awaiting approval</span><strong>{reviewCount.toLocaleString("en-US")}</strong><small>Documents awaiting an operator decision</small></div>
             </div>
+            <section className="operations-risk-strip" aria-label="Operations risk radar">
+              <article className={overdueReviewCount > 0 ? "risk-signal risk-signal-warning" : "risk-signal"}>
+                <span>REVIEW AGE</span>
+                <strong>{overdueReviewCount.toLocaleString("en-US")}</strong>
+                <small>Pending drafts older than 24 hours</small>
+              </article>
+              <article className={openDiscrepancyCount > 0 ? "risk-signal risk-signal-critical" : "risk-signal"}>
+                <span>OPEN FINDINGS</span>
+                <strong>{openDiscrepancyCount.toLocaleString("en-US")}</strong>
+                <small>Cross-document warnings and critical reviews</small>
+              </article>
+              <article className={missingIncotermsCount > 0 ? "risk-signal risk-signal-warning" : "risk-signal"}>
+                <span>TERMS COVERAGE</span>
+                <strong>{missingIncotermsCount.toLocaleString("en-US")}</strong>
+                <small>Shipment records without captured Incoterms</small>
+              </article>
+            </section>
             <DashboardClient
               organizations={organizations}
               shipments={shipments}
