@@ -109,7 +109,7 @@ begin
     raise exception using errcode = '42501', message = 'Authentication required.';
   end if;
 
-  if p_decision not in ('approve', 'reject') then
+  if p_decision is null or p_decision not in ('approve', 'reject') then
     raise exception using errcode = '22023', message = 'Unsupported review decision.';
   end if;
 
@@ -166,7 +166,7 @@ begin
     raise exception using errcode = '55000', message = 'This extraction is incomplete and cannot yet create a shipment.';
   end if;
 
-  if pg_catalog.cardinality(pg_catalog.coalesce(v_document.missing_fields, array[]::text[])) > 0 then
+  if pg_catalog.cardinality(coalesce(v_document.missing_fields, array[]::text[])) > 0 then
     raise exception using errcode = '55000', message = 'Required fields or validation checks remain unresolved.';
   end if;
 
@@ -175,23 +175,23 @@ begin
   end if;
 
   v_data := v_document.extracted_data;
-  v_tracking := pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'tracking_number'), '');
-  v_reference := pg_catalog.coalesce(
-    pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'bill_of_lading_number'), ''),
-    pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'house_bill_of_lading_number'), ''),
-    pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'booking_reference'), ''),
-    pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'shipment_reference'), ''),
+  v_tracking := nullif(pg_catalog.btrim(v_data ->> 'tracking_number'), '');
+  v_reference := coalesce(
+    nullif(pg_catalog.btrim(v_data ->> 'bill_of_lading_number'), ''),
+    nullif(pg_catalog.btrim(v_data ->> 'house_bill_of_lading_number'), ''),
+    nullif(pg_catalog.btrim(v_data ->> 'booking_reference'), ''),
+    nullif(pg_catalog.btrim(v_data ->> 'shipment_reference'), ''),
     v_tracking
   );
 
   if pg_catalog.jsonb_typeof(v_data -> 'container_numbers') = 'array' then
-    select pg_catalog.coalesce(pg_catalog.array_agg(item), array[]::text[])
+    select coalesce(pg_catalog.array_agg(item), array[]::text[])
       into v_container_numbers
       from pg_catalog.jsonb_array_elements_text(v_data -> 'container_numbers') as entry(item);
   end if;
 
   if pg_catalog.jsonb_typeof(v_data -> 'hs_codes') = 'array' then
-    select pg_catalog.coalesce(pg_catalog.array_agg(item), array[]::text[])
+    select coalesce(pg_catalog.array_agg(item), array[]::text[])
       into v_hs_codes
       from pg_catalog.jsonb_array_elements_text(v_data -> 'hs_codes') as entry(item);
   end if;
@@ -199,15 +199,15 @@ begin
   -- Re-check the document-specific minimum fields at the database boundary.
   if v_document.document_type = 'bill_of_lading' and (
     v_reference is null
-    or pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
-    or pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
-    or pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'origin_port'), '') is null
-    or pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'destination_port'), '') is null
+    or nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
+    or nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
+    or nullif(pg_catalog.btrim(v_data ->> 'origin_port'), '') is null
+    or nullif(pg_catalog.btrim(v_data ->> 'destination_port'), '') is null
   ) then
     raise exception using errcode = '55000', message = 'Bill of Lading required fields are incomplete.';
   elsif v_document.document_type = 'commercial_invoice' and (
-    pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
-    or pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
+    nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
+    or nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
     or pg_catalog.jsonb_typeof(v_data -> 'declared_value') <> 'number'
     or (v_data ->> 'declared_value')::numeric < 0
     or coalesce(v_data ->> 'declared_currency', '') !~ '^[A-Z]{3}$'
@@ -223,8 +223,8 @@ begin
     raise exception using errcode = '55000', message = 'Packing List required fields are incomplete.';
   elsif v_document.document_type = 'customs_declaration' and (
     v_reference is null
-    or pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
-    or pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
+    or nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
+    or nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
     or pg_catalog.cardinality(v_hs_codes) = 0
   ) then
     raise exception using errcode = '55000', message = 'Customs Declaration required fields are incomplete.';
@@ -292,35 +292,35 @@ begin
       v_document.organization_id,
       v_reference,
       v_tracking,
-      pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'carrier'), ''),
-      pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'vessel_or_flight_number'), ''),
-      pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'shipper'), ''),
-      pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'consignee'), ''),
-      pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'origin_port'), ''),
-      pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'destination_port'), ''),
+      nullif(pg_catalog.btrim(v_data ->> 'carrier'), ''),
+      nullif(pg_catalog.btrim(v_data ->> 'vessel_or_flight_number'), ''),
+      nullif(pg_catalog.btrim(v_data ->> 'shipper'), ''),
+      nullif(pg_catalog.btrim(v_data ->> 'consignee'), ''),
+      nullif(pg_catalog.btrim(v_data ->> 'origin_port'), ''),
+      nullif(pg_catalog.btrim(v_data ->> 'destination_port'), ''),
       v_container_numbers,
       case when pg_catalog.jsonb_typeof(v_data -> 'gross_weight') = 'number' then (v_data ->> 'gross_weight')::numeric else null end,
-      pg_catalog.nullif(v_data ->> 'weight_unit', ''),
-      pg_catalog.nullif(v_data ->> 'incoterms', ''),
-      pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'cargo_description'), ''),
+      nullif(v_data ->> 'weight_unit', ''),
+      nullif(v_data ->> 'incoterms', ''),
+      nullif(pg_catalog.btrim(v_data ->> 'cargo_description'), ''),
       'document_received',
       (select auth.uid()),
       (select auth.uid()),
-      pg_catalog.nullif(v_data ->> 'bill_of_lading_number', ''),
-      pg_catalog.nullif(v_data ->> 'house_bill_of_lading_number', ''),
-      pg_catalog.nullif(v_data ->> 'booking_reference', ''),
-      pg_catalog.nullif(v_data ->> 'scac', ''),
-      pg_catalog.nullif(pg_catalog.btrim(v_data ->> 'notify_party'), ''),
-      pg_catalog.nullif(v_data ->> 'origin_unlocode', ''),
-      pg_catalog.nullif(v_data ->> 'destination_unlocode', ''),
+      nullif(v_data ->> 'bill_of_lading_number', ''),
+      nullif(v_data ->> 'house_bill_of_lading_number', ''),
+      nullif(v_data ->> 'booking_reference', ''),
+      nullif(v_data ->> 'scac', ''),
+      nullif(pg_catalog.btrim(v_data ->> 'notify_party'), ''),
+      nullif(v_data ->> 'origin_unlocode', ''),
+      nullif(v_data ->> 'destination_unlocode', ''),
       case when pg_catalog.jsonb_typeof(v_data -> 'net_weight') = 'number' then (v_data ->> 'net_weight')::numeric else null end,
-      pg_catalog.nullif(v_data ->> 'net_weight_unit', ''),
+      nullif(v_data ->> 'net_weight_unit', ''),
       case when pg_catalog.jsonb_typeof(v_data -> 'package_count') = 'number' then (v_data ->> 'package_count')::numeric::integer else null end,
-      pg_catalog.nullif(v_data ->> 'package_unit', ''),
+      nullif(v_data ->> 'package_unit', ''),
       case when pg_catalog.jsonb_typeof(v_data -> 'measurement_cbm') = 'number' then (v_data ->> 'measurement_cbm')::numeric else null end,
-      pg_catalog.nullif(v_data ->> 'freight_payment_terms', ''),
+      nullif(v_data ->> 'freight_payment_terms', ''),
       case when pg_catalog.jsonb_typeof(v_data -> 'declared_value') = 'number' then (v_data ->> 'declared_value')::numeric else null end,
-      pg_catalog.nullif(v_data ->> 'declared_currency', ''),
+      nullif(v_data ->> 'declared_currency', ''),
       v_hs_codes
     )
     returning id into v_shipment_id;
