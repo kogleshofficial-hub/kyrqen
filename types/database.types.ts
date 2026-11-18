@@ -139,6 +139,7 @@ export type Database = {
           created_at: string
           document_type: Database["public"]["Enums"]["document_type"]
           extracted_data: Json | null
+          extraction_provider: string
           extraction_review_status: string
           field_evidence: Json
           file_name: string
@@ -160,6 +161,7 @@ export type Database = {
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_provider?: string
           extraction_review_status?: string
           field_evidence?: Json
           file_name: string
@@ -181,6 +183,7 @@ export type Database = {
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_provider?: string
           extraction_review_status?: string
           field_evidence?: Json
           file_name?: string
