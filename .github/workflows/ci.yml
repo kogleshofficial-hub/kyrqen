@@ -1,4 +1,4 @@
-name: Kyrqen Release CI
+name: Kyrqen Release Verification
 
 on:
   workflow_dispatch:
