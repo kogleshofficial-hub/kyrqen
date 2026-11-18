@@ -175,16 +175,24 @@ export async function reviewDocumentAction(formData: FormData) {
 
   const result = data as unknown as {
     decision?: string;
-    organization_id?: string;
     shipment_id?: string | null;
   };
   if (decision === "approve") {
-    if (!result.shipment_id || !result.organization_id) {
-      redirect("/dashboard?review_error=failed");
+    if (!result.shipment_id) redirect("/dashboard?review_error=failed");
+    const { data: documentScope, error: scopeError } = await supabase
+      .from("documents")
+      .select("organization_id")
+      .eq("id", documentId)
+      .maybeSingle();
+
+    if (scopeError || !documentScope) {
+      revalidatePath("/dashboard");
+      redirect("/dashboard?review=approved_audit_warning");
     }
+
     const auditUpdated = await refreshShipmentDiscrepancies(
       supabase,
-      result.organization_id,
+      documentScope.organization_id,
       result.shipment_id,
       authData.user.id
     );
