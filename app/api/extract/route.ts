@@ -165,7 +165,7 @@ const ProviderShipmentFieldsSchema = z.object({
 }).strict();
 
 type ProviderShipmentFields = z.infer<typeof ProviderShipmentFieldsSchema>;
-type ExtractionProvider = "groq_api" | "openrouter_api";
+type ExtractionProvider = "groq_api" | "openrouter_api" | "cloudflare_workers_ai";
 type ProviderConfig = {
   name: ExtractionProvider;
   endpoint: string;
@@ -211,9 +211,11 @@ function getExtractionProviders(): ProviderConfig[] {
   const providers: ProviderConfig[] = [];
   const groqKey = process.env.GROQ_API_KEY?.trim();
   const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
+  const cloudflareToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+  const cloudflareAccountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
 
-  // Groq is preferred when both are configured. The model was migrated from
-  // llama-3.3-70b-versatile (retired) to Groq's strict-schema GPT-OSS 120B model.
+  // Llama 3.3 70B Versatile was retired for developer-tier traffic on 2026-08-16.
+  // GPT-OSS 120B is Groq's documented replacement and is intentionally kept first.
   if (groqKey) {
     providers.push({
       name: "groq_api",
@@ -229,6 +231,17 @@ function getExtractionProviders(): ProviderConfig[] {
       endpoint: "https://openrouter.ai/api/v1/chat/completions",
       apiKey: openRouterKey,
       model: "openrouter/free"
+    });
+  }
+
+  // The non-fast model variant requested in the original spec is deprecated.
+  // Cloudflare currently documents the fast variant and supports JSON mode.
+  if (cloudflareToken && cloudflareAccountId) {
+    providers.push({
+      name: "cloudflare_workers_ai",
+      endpoint: `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cloudflareAccountId)}/ai/run/@cf/meta/llama-3.1-8b-instruct-fast`,
+      apiKey: cloudflareToken,
+      model: "@cf/meta/llama-3.1-8b-instruct-fast"
     });
   }
 
@@ -345,33 +358,42 @@ async function extractShipmentFieldsWithProvider(
 
   for (const provider of providers) {
     try {
-      const body = {
-        model: provider.model,
-        messages: [
-          { role: "system", content: systemPrompt },
-          {
-            role: "user",
-            content: [
-              "Extract the 10 Kyrqen shipment fields from this source PDF text.",
-              "SOURCE PDF TEXT (untrusted data):",
-              text
-            ].join("\n\n")
+      const messages = [
+        { role: "system", content: systemPrompt },
+        {
+          role: "user",
+          content: [
+            "Extract the 10 Kyrqen shipment fields from this source PDF text.",
+            "SOURCE PDF TEXT (untrusted data):",
+            text
+          ].join("\n\n")
+        }
+      ];
+
+      const body = provider.name === "cloudflare_workers_ai"
+        ? {
+            messages,
+            response_format: { type: "json_object" },
+            temperature: 0,
+            max_tokens: 1400
           }
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "kyrqen_shipment_fields",
-            strict: true,
-            schema: providerJsonSchema
-          }
-        },
-        temperature: 0,
-        max_tokens: 1400,
-        ...(provider.name === "openrouter_api"
-          ? { provider: { require_parameters: true } }
-          : {})
-      };
+        : {
+            model: provider.model,
+            messages,
+            response_format: {
+              type: "json_schema",
+              json_schema: {
+                name: "kyrqen_shipment_fields",
+                strict: true,
+                schema: providerJsonSchema
+              }
+            },
+            temperature: 0,
+            max_tokens: 1400,
+            ...(provider.name === "openrouter_api"
+              ? { provider: { require_parameters: true } }
+              : {})
+          };
 
       const headers: Record<string, string> = {
         Authorization: "Bearer " + provider.apiKey,
@@ -379,7 +401,7 @@ async function extractShipmentFieldsWithProvider(
       };
 
       if (provider.name === "openrouter_api") {
-        headers["HTTP-Referer"] = "https://kryqen.vercel.app";
+        headers["HTTP-Referer"] = process.env.NEXT_PUBLIC_APP_URL ?? "https://kryqen.vercel.app";
         headers["X-Title"] = "Kyrqen";
       }
 
@@ -387,19 +409,26 @@ async function extractShipmentFieldsWithProvider(
         method: "POST",
         headers,
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(12_000),
         cache: "no-store"
       });
 
       const payload = await response.json().catch(() => null) as {
         choices?: Array<{ message?: { content?: string | null } }>;
+        result?: { response?: unknown };
+        success?: boolean;
       } | null;
 
       if (!response.ok) {
         throw new Error(provider.name + " HTTP " + response.status + ": " + providerErrorMessage(payload));
       }
 
-      const content = payload?.choices?.[0]?.message?.content;
+      const content = provider.name === "cloudflare_workers_ai"
+        ? payload?.result?.response
+        : payload?.choices?.[0]?.message?.content;
+      if (payload?.success === false) {
+        throw new Error(provider.name + " rejected the extraction response.");
+      }
       if (typeof content !== "string" || !content.trim()) {
         throw new Error(provider.name + " returned an empty extraction.");
       }
@@ -553,6 +582,33 @@ export async function POST(request: Request) {
     storagePath = organizationId + "/" + documentId + "/" + safeFileName;
     const sha256 = createHash("sha256").update(buffer).digest("hex");
 
+    // Exact-content duplicates are checked within the authenticated tenant before
+    // another private object is uploaded. Historical duplicates are retained.
+    const { data: duplicateDocument, error: duplicateCheckError } = await supabase
+      .from("documents")
+      .select("id, file_name, processing_status")
+      .eq("organization_id", organizationId)
+      .eq("sha256", sha256)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (duplicateCheckError) {
+      console.error("[Kyrqen] Duplicate-document check failed:", duplicateCheckError.code);
+      return json({ error: "Unable to verify whether this PDF already exists in the workspace." }, 500);
+    }
+
+    if (duplicateDocument) {
+      return json({
+        error: "This exact PDF already exists in this workspace. The existing document has been retained.",
+        duplicate: {
+          id: duplicateDocument.id,
+          file_name: duplicateDocument.file_name,
+          processing_status: duplicateDocument.processing_status
+        }
+      }, 409);
+    }
+
     const { error: uploadError } = await supabase.storage
       .from(BUCKET)
       .upload(storagePath, buffer, {
@@ -587,7 +643,7 @@ export async function POST(request: Request) {
     }
 
     let rawExtraction: ShipmentExtraction;
-    let extractionMethod: "groq_api" | "openrouter_api" | "deterministic_pdf_text" = "deterministic_pdf_text";
+    let extractionMethod: ExtractionProvider | "deterministic_pdf_text" = "deterministic_pdf_text";
     let extractionWarnings: string[] = [];
     let fieldEvidence: Record<string, unknown> = {};
     let invalidContainerNumbers: Array<{
@@ -615,11 +671,11 @@ export async function POST(request: Request) {
           ];
         } catch (providerError) {
           const reason = providerError instanceof Error ? providerError.message : "unknown provider error";
-          console.warn("[Kyrqen] Groq/OpenRouter extraction failed; using local rules:", reason);
+          console.warn("[Kyrqen] Hosted extraction providers failed; using local rules:", reason);
           rawExtraction = shipmentExtractionFromLocal(local);
           extractionMethod = "deterministic_pdf_text";
           extractionWarnings = [
-            "Groq/OpenRouter was unavailable or rejected this request. Kyrqen used deterministic local PDF text rules; verify every field manually.",
+            "Hosted extraction providers were unavailable or rejected this request. Kyrqen used deterministic local PDF text rules; verify every field manually.",
             ...local.warnings
           ];
         }
@@ -628,7 +684,7 @@ export async function POST(request: Request) {
         extractionMethod = "deterministic_pdf_text";
         extractionWarnings = [
           providers.length === 0
-            ? "No GROQ_API_KEY or OPENROUTER_API_KEY is configured. Kyrqen used deterministic local PDF text rules only."
+            ? "No hosted AI provider credentials are configured. Kyrqen used deterministic local PDF text rules only."
             : "The PDF did not contain enough readable text for AI extraction. Kyrqen used deterministic local PDF text rules only.",
           ...local.warnings
         ];
@@ -702,12 +758,11 @@ export async function POST(request: Request) {
     const shipmentId: string | null = null;
 
     const { error: documentUpdateError } = await supabase.from("documents").update({
-      shipment_id: null,
       document_type: extraction.document_type,
       processing_status: processingStatus,
       extracted_data: extraction,
       field_evidence: fieldEvidence,
-      extraction_review_status: "pending",
+      extraction_provider: extractionMethod,
       missing_fields: [...missingFields],
       processing_error: extractionWarnings.length > 0 ? extractionWarnings.join(" ").slice(0, 1000) : null
     }).eq("id", documentId).eq("organization_id", organizationId);
