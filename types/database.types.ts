@@ -795,6 +795,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      kyrqen_dashboard_risk_counts: {
+        Args: { p_organization_ids: string[] }
+        Returns: {
+          open_cross_document_findings: number
+          overdue_pending_reviews: number
+          shipments_missing_incoterms: number
+        }[]
+      }
       review_kyrqen_document: {
         Args: { p_decision: string; p_document_id: string }
         Returns: Json
