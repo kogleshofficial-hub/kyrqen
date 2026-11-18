@@ -26,6 +26,7 @@ type DocumentRecord = {
   approved_at: string | null;
   approved_by: string | null;
   sha256: string;
+  extraction_provider: string;
   extracted_data: Record<string, unknown> | null;
   field_evidence: Record<string, FieldEvidence>;
   file_name: string;
@@ -138,6 +139,13 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
 
 function readableStatus(value: string) {
   return value.replaceAll("_", " ");
+}
+
+function extractionProviderLabel(value: string) {
+  if (value === "groq_api") return "Groq · GPT-OSS 120B";
+  if (value === "openrouter_api") return "OpenRouter · free router";
+  if (value === "cloudflare_workers_ai") return "Cloudflare Workers AI · Llama 3.1 8B Fast";
+  return "Deterministic local parser";
 }
 
 function documentTypeLabel(value: unknown) {
@@ -447,6 +455,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                     <td className="document-file-cell">
                       <strong>{document.file_name}</strong>
                       <small>{documentTypeLabel(document.document_type)} · {formatFileSize(document.file_size)}</small>
+                      <small>Extraction engine: {extractionProviderLabel(document.extraction_provider)}</small>
                       {document.missing_fields.length > 0 ? (
                         <small className="document-missing">Needs fields: {document.missing_fields.slice(0, 3).join(", ")}</small>
                       ) : null}
