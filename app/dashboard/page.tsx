@@ -69,14 +69,11 @@ export default async function DashboardPage({
   let documentError: string | null = null;
 
   if (organizationIds.length > 0) {
-    const overdueBefore = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const [
       shipmentResult,
       documentResult,
       reviewResult,
-      overdueReviewResult,
-      missingIncotermsResult,
-      openDiscrepancyResult
+      riskResult
     ] = await Promise.all([
       supabase
         .from("shipments")
@@ -95,23 +92,9 @@ export default async function DashboardPage({
         .select("id", { count: "exact", head: true })
         .in("organization_id", organizationIds)
         .eq("extraction_review_status", "pending"),
-      supabase
-        .from("documents")
-        .select("id", { count: "exact", head: true })
-        .in("organization_id", organizationIds)
-        .eq("extraction_review_status", "pending")
-        .lt("created_at", overdueBefore),
-      supabase
-        .from("shipments")
-        .select("id", { count: "exact", head: true })
-        .in("organization_id", organizationIds)
-        .is("incoterms", null),
-      supabase
-        .from("shipment_discrepancies")
-        .select("id", { count: "exact", head: true })
-        .in("organization_id", organizationIds)
-        .eq("status", "open")
-        .in("severity", ["critical_review", "warning"])
+      supabase.rpc("kyrqen_dashboard_risk_counts", {
+        p_organization_ids: organizationIds
+      })
     ]);
 
     if (shipmentResult.error) shipmentError = shipmentResult.error.message;
@@ -121,10 +104,11 @@ export default async function DashboardPage({
     shipmentCount = shipmentResult.count ?? shipments.length;
     documentCount = documentResult.count ?? documents.length;
     reviewCount = reviewResult.count ?? 0;
-    overdueReviewCount = overdueReviewResult.count ?? 0;
-    missingIncotermsCount = missingIncotermsResult.count ?? 0;
-    openDiscrepancyCount = openDiscrepancyResult.count ?? 0;
-    if (reviewResult.error || overdueReviewResult.error || missingIncotermsResult.error || openDiscrepancyResult.error) {
+    const riskCounts = riskResult.data?.[0];
+    overdueReviewCount = Number(riskCounts?.overdue_pending_reviews ?? 0);
+    missingIncotermsCount = Number(riskCounts?.shipments_missing_incoterms ?? 0);
+    openDiscrepancyCount = Number(riskCounts?.open_cross_document_findings ?? 0);
+    if (reviewResult.error || riskResult.error) {
       documentError = documentError ?? "One or more operations-risk counts could not be loaded.";
     }
   }
