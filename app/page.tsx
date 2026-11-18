@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LandingCommandDemo } from "@/components/landing-command-demo";
 
 const capabilities = [
   {
@@ -68,6 +69,10 @@ export default function HomePage() {
           <div className="visual-bottom"><span className="visual-file-icon">PDF</span><div><strong>Start with the source document</strong><small>Upload a file inside your authenticated workspace.</small></div><span className="visual-arrow">↗</span></div>
           <div className="visual-caption">PRODUCT INTERFACE CONCEPT · NO SAMPLE SHIPMENT DATA</div>
         </div>
+      </section>
+
+      <section className="hero-command container" aria-label="Interactive product preview">
+        <LandingCommandDemo />
       </section>
 
       <section className="trust-strip container" id="platform">
