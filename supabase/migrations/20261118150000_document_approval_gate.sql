@@ -158,6 +158,7 @@ begin
     return pg_catalog.jsonb_build_object(
       'decision', 'rejected',
       'document_id', v_document.id,
+      'organization_id', v_document.organization_id,
       'shipment_id', null
     );
   end if;
@@ -361,6 +362,7 @@ begin
   return pg_catalog.jsonb_build_object(
     'decision', 'approved',
     'document_id', v_document.id,
+    'organization_id', v_document.organization_id,
     'shipment_id', v_shipment_id
   );
 end;
