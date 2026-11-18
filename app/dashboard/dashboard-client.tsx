@@ -144,7 +144,7 @@ function readableStatus(value: string) {
 function extractionProviderLabel(value: string) {
   if (value === "groq_api") return "Groq · GPT-OSS 120B";
   if (value === "openrouter_api") return "OpenRouter · free router";
-  if (value === "cloudflare_workers_ai") return "Cloudflare Workers AI · Llama 3.1 8B Fast";
+  if (value === "cloudflare_workers_ai") return "Cloudflare Workers AI · Llama 3.1 8B";
   return "Deterministic local parser";
 }
 
@@ -344,7 +344,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                     : result.extraction_method === "openrouter_api"
                       ? "OpenRouter · free model router"
                       : result.extraction_method === "cloudflare_workers_ai"
-                        ? "Cloudflare Workers AI · Llama 3.1 8B Fast"
+                        ? "Cloudflare Workers AI · Llama 3.1 8B"
                         : "Local deterministic text rules"}</span>
                   {result.shipment?.reference ? <span>Shipment: {result.shipment.reference}</span> : null}
                   {result.shipment?.tracking_number ? <span>Tracking: {result.shipment.tracking_number}</span> : null}
