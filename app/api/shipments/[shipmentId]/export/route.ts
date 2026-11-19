@@ -81,16 +81,7 @@ export async function GET(
 
   const { data: shipment, error: shipmentError } = await supabase
     .from("shipments")
-    .select([
-      "id", "organization_id", "reference", "bill_of_lading_number",
-      "house_bill_of_lading_number", "booking_reference", "tracking_number",
-      "carrier", "scac", "vessel_or_flight_number", "shipper", "consignee",
-      "notify_party", "origin_port", "origin_unlocode", "destination_port",
-      "destination_unlocode", "container_numbers", "gross_weight", "weight_unit",
-      "net_weight", "net_weight_unit", "package_count", "package_unit",
-      "measurement_cbm", "incoterms", "freight_payment_terms", "declared_value",
-      "declared_currency", "hs_codes", "status"
-    ].join(","))
+    .select("id, organization_id, reference, bill_of_lading_number, house_bill_of_lading_number, booking_reference, tracking_number, carrier, scac, vessel_or_flight_number, shipper, consignee, notify_party, origin_port, origin_unlocode, destination_port, destination_unlocode, container_numbers, gross_weight, weight_unit, net_weight, net_weight_unit, package_count, package_unit, measurement_cbm, incoterms, freight_payment_terms, declared_value, declared_currency, hs_codes, status")
     .eq("id", shipmentId)
     .maybeSingle();
 
