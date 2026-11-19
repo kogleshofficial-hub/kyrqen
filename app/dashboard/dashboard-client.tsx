@@ -68,12 +68,19 @@ type Discrepancy = {
   source_document_ids: string[];
 };
 
+type FieldRecord = {
+  value: unknown;
+  confidence: "high" | "medium" | "unverified" | "not_present";
+  source_snippet: string | null;
+};
+
 type ExtractionResult = {
   success?: boolean;
   error?: string;
   document?: { id: string; status: string; file_name: string };
   shipment?: { id: string; tracking_number: string | null; reference: string | null } | null;
   extraction?: ExtractionData;
+  fields?: Record<string, FieldRecord>;
   field_evidence?: Record<string, FieldEvidence>;
   duplicate?: { id: string; file_name: string; processing_status: string };
   extraction_method?: "groq_api" | "openrouter_api" | "cloudflare_workers_ai" | "deterministic_pdf_text";
@@ -380,10 +387,15 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                                 <strong>{key === "document_type"
                                   ? documentTypeLabel(value)
                                   : formatValue(value, key, result.extraction as ExtractionData)}</strong>
-                                {evidence ? (
+                                {result.fields?.[key] ? (
+                                  <small className={result.fields[key].confidence === "high" ? "document-review-evidence-strong" : "document-review-unverified"}>
+                                    Evidence: {result.fields[key].confidence.replaceAll("_", " ")}
+                                    {result.fields[key].source_snippet ? " · " + result.fields[key].source_snippet : ""}
+                                  </small>
+                                ) : evidence ? (
                                   <small>Source line {evidence.line_number} · {evidence.matched_label}: {evidence.source_line}</small>
                                 ) : value !== null && value !== undefined && value !== "" ? (
-                                  <small>AI-extracted value · verify against the source</small>
+                                  <small className="document-review-unverified">Evidence snippet unavailable · verify against the source</small>
                                 ) : null}
                               </div>
                             );
