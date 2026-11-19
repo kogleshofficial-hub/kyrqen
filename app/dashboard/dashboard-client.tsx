@@ -14,6 +14,7 @@ type Shipment = {
   origin_port: string | null;
   destination_port: string | null;
   status: string;
+  public_tracking_enabled: boolean;
   created_at: string;
 };
 type DocumentRecord = {
@@ -270,10 +271,10 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
           {shipmentError ? <p className="dashboard-error">{shipmentError}</p> : null}
           <div className="shipment-table-wrap">
             <table className="shipment-table">
-              <thead><tr><th>SHIPMENT / B/L REFERENCE</th><th>TRACKING</th><th>CARRIER</th><th>ROUTE</th><th>STATUS</th></tr></thead>
+              <thead><tr><th>SHIPMENT / B/L REFERENCE</th><th>TRACKING</th><th>CARRIER</th><th>ROUTE</th><th>STATUS</th><th>CLIENT LINK</th></tr></thead>
               <tbody>
                 {shipments.length === 0 ? (
-                  <tr><td className="table-empty" colSpan={5}>No shipment records yet.<br />Upload a source document to create or link a shipment record.</td></tr>
+                  <tr><td className="table-empty" colSpan={6}>No shipment records yet.<br />Upload a source document to create or link a shipment record.</td></tr>
                 ) : shipments.map((shipment) => (
                   <tr key={shipment.id}>
                     <td>{shipment.reference ?? "Needs reference"}</td>
@@ -281,6 +282,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                     <td>{shipment.carrier ?? "—"}</td>
                     <td>{shipment.origin_port ?? "—"} → {shipment.destination_port ?? "—"}</td>
                     <td><span className="status-tag">{readableStatus(shipment.status)}</span></td>
+                    <td><TrackingShareButton shipmentId={shipment.id} reference={shipment.reference} carrier={shipment.carrier} originPort={shipment.origin_port} destinationPort={shipment.destination_port} status={shipment.status} enabled={shipment.public_tracking_enabled} /></td>
                   </tr>
                 ))}
               </tbody>
