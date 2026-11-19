@@ -282,8 +282,14 @@ export async function PATCH(
     "measurement_cbm", "incoterms", "trade_terms", "freight_payment_terms",
     "declared_value", "declared_currency", "hs_codes", "cargo_description"
   ];
+  const originalExtraction = document.extracted_data && typeof document.extracted_data === "object"
+    ? document.extracted_data as Record<string, unknown>
+    : {};
+  const changedFields = manualFields.filter((key) =>
+    JSON.stringify(originalExtraction[key] ?? null) !== JSON.stringify(extraction[key] ?? null)
+  );
   const fieldEvidence = { ...currentEvidence };
-  for (const key of manualFields) {
+  for (const key of changedFields) {
     fieldEvidence[key] = {
       source_line: "",
       matched_label: "Operator correction — verify in source PDF",
@@ -318,7 +324,7 @@ export async function PATCH(
     entity_type: "document",
     entity_id: documentId,
     metadata: {
-      corrected_fields: manualFields,
+      corrected_fields: changedFields,
       processing_status: missingFields.length ? "needs_review" : "processed"
     }
   });
