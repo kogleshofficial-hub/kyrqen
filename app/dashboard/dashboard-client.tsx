@@ -290,7 +290,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                     <td>{shipment.carrier ?? "—"}</td>
                     <td>{shipment.origin_port ?? "—"} → {shipment.destination_port ?? "—"}</td>
                     <td><span className="status-tag">{readableStatus(shipment.status)}</span></td>
-                    <td><TrackingShareButton shipmentId={shipment.id} reference={shipment.reference} carrier={shipment.carrier} originPort={shipment.origin_port} destinationPort={shipment.destination_port} status={shipment.status} enabled={shipment.public_tracking_enabled} /></td>
+                    <td><div className="flex min-w-[190px] flex-col items-start gap-2"><TrackingShareButton shipmentId={shipment.id} reference={shipment.reference} carrier={shipment.carrier} originPort={shipment.origin_port} destinationPort={shipment.destination_port} status={shipment.status} enabled={shipment.public_tracking_enabled} /><a href={"/api/shipments/" + shipment.id + "/export?format=csv"} className="inline-flex min-h-11 items-center text-xs font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-950">Export approved CSV ↓</a></div></td>
                   </tr>
                 ))}
               </tbody>
