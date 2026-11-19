@@ -447,6 +447,68 @@ async function extractShipmentFieldsWithProvider(
   throw new Error(errors.join(" | ") || "No configured AI provider could extract this document.");
 }
 
+
+type EvidenceStrength = "high" | "medium" | "unverified" | "not_present";
+type ExtractedFieldRecord = {
+  value: unknown;
+  confidence: EvidenceStrength;
+  source_snippet: string | null;
+};
+
+function normalizedEvidenceText(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/**
+ * Evidence strength is deliberately categorical, not a probability. Kyrqen
+ * has no labelled validation corpus from which a calibrated confidence
+ * percentage could honestly be calculated.
+ */
+function buildExtractedFieldRecords(
+  extraction: ShipmentExtraction,
+  sourceText: string,
+  rawEvidence: Record<string, unknown>
+): Record<string, ExtractedFieldRecord> {
+  const lines = sourceText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const records: Record<string, ExtractedFieldRecord> = {};
+
+  const makeRecord = (key: string, value: unknown): ExtractedFieldRecord => {
+    const evidence = rawEvidence[key] as { source_line?: unknown } | undefined;
+    const explicitLine = typeof evidence?.source_line === "string" ? evidence.source_line : null;
+
+    const searchValues = (Array.isArray(value) ? value : [value])
+      .filter((item): item is string | number => typeof item === "string" || typeof item === "number")
+      .map((item) => normalizedEvidenceText(String(item)))
+      .filter((item) => item.length >= 3);
+
+    const matchedLine = explicitLine ?? lines.find((line) => {
+      const normalizedLine = normalizedEvidenceText(line);
+      return searchValues.some((needle) => normalizedLine.includes(needle));
+    }) ?? null;
+
+    const present = value !== null && value !== undefined && value !== "" &&
+      !(Array.isArray(value) && value.length === 0);
+
+    return {
+      value,
+      confidence: !present ? "not_present" : explicitLine ? "high" : matchedLine ? "medium" : "unverified",
+      source_snippet: matchedLine ? matchedLine.slice(0, 500) : null
+    };
+  };
+
+  for (const [key, value] of Object.entries(extraction)) {
+    records[key] = makeRecord(key, value);
+  }
+
+  records.bl_number = makeRecord("bill_of_lading_number", extraction.bill_of_lading_number);
+  records.vessel_voyage = makeRecord("vessel_or_flight_number", extraction.vessel_or_flight_number);
+  records.gross_weight_kg = extraction.weight_unit === "kg"
+    ? makeRecord("gross_weight", extraction.gross_weight)
+    : { value: null, confidence: "not_present", source_snippet: null };
+
+  return records;
+}
+
 function shipmentExtractionFromLocal(local: LocalPdfParse): ShipmentExtraction {
   return ShipmentExtractionSchema.parse({
     ...local.extraction,
@@ -646,6 +708,7 @@ export async function POST(request: Request) {
     let extractionMethod: ExtractionProvider | "deterministic_pdf_text" = "deterministic_pdf_text";
     let extractionWarnings: string[] = [];
     let fieldEvidence: Record<string, unknown> = {};
+    let sourceText = "";
     let invalidContainerNumbers: Array<{
       containerNumber: string;
       calculatedCheckDigit: number;
@@ -657,6 +720,7 @@ export async function POST(request: Request) {
       // evidence and gives the no-key fallback a deterministic parsing path.
       const local = await parseFreightPdfDeterministically(new Uint8Array(buffer), safeFileName);
       fieldEvidence = local.fieldEvidence;
+      sourceText = local.text;
       invalidContainerNumbers = local.invalidContainerNumbers;
 
       const providers = getExtractionProviders();
@@ -751,6 +815,8 @@ export async function POST(request: Request) {
       missingFields.push("net_weight_exceeds_gross_weight");
     }
 
+    const fields = buildExtractedFieldRecords(extraction, sourceText, fieldEvidence);
+
     const processingStatus = missingFields.length === 0 ? "processed" : "needs_review";
 
     // Extraction is deliberately non-operational: it stores evidence and a pending review.
@@ -802,6 +868,7 @@ export async function POST(request: Request) {
       document: { id: documentId, status: processingStatus, file_name: safeFileName },
       shipment: null,
       extraction,
+      fields,
       field_evidence: fieldEvidence,
       discrepancies: [],
       discrepancy_audit_warning: null,
