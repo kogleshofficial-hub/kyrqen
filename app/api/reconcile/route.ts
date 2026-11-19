@@ -82,7 +82,7 @@ export async function POST(request: Request) {
     return json({ error: "All three documents must already be approved and linked to this shipment." }, 409);
   }
 
-  const expected = new Set(["bill_of_lading", "commercial_invoice", "packing_list"]);
+  const expected = new Set(["bill_of_lading", "commercial_invoice", "packing_list"] as const);
   const actual = new Set(docs.map((doc) => doc.document_type));
   if (actual.size !== 3 || [...expected].some((type) => !actual.has(type))) {
     return json({ error: "Select exactly one Bill of Lading, Commercial Invoice and Packing List." }, 400);
