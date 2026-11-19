@@ -41,7 +41,7 @@ export function LandingCommandDemo() {
     const laborSavings = hoursAnnual * hourlyCost;
     const riskEvents = volume * 12 * riskRate / 100;
     const illustrativeExposure = riskEvents * averageExposure;
-    return { hoursMonthly, hoursAnnual, laborSavings, riskEvents, illustrativeExposure, total: laborSavings + illustrativeExposure };
+    return { hoursMonthly, hoursAnnual, laborSavings, riskEvents, illustrativeExposure };
   }, [volume, minutes, hourlyCost, riskRate, averageExposure]);
 
   async function simulate() {
@@ -144,10 +144,10 @@ export function LandingCommandDemo() {
         <div className="landing-roi-results">
           <div><span>Operator hours / year</span><strong>{Math.round(roi.hoursAnnual).toLocaleString("en-US")}</strong></div>
           <div><span>Labor value / year</span><strong>{money(roi.laborSavings)}</strong></div>
-          <div><span>Illustrative risk exposure</span><strong>{money(roi.illustrativeExposure)}</strong></div>
-          <div className="landing-roi-total"><span>Combined modeled value / year</span><strong>{money(roi.total)}</strong></div>
+          <div><span>Illustrative risk exposure / year</span><strong>{money(roi.illustrativeExposure)}</strong></div>
+          <div className="landing-roi-total"><span>Assumed risk events / year</span><strong>{Math.round(roi.riskEvents).toLocaleString("en-US")}</strong></div>
         </div>
-        <p className="landing-roi-disclaimer">Model assumptions: the entered minutes are assumed to be genuinely saved on every shipment; the risk-event percentage and per-event exposure are user assumptions, not measured Kyrqen outcomes. Actual demurrage depends on free time, carrier/terminal tariffs, port conditions, contract terms and operational events.</p>
+        <p className="landing-roi-disclaimer">Model assumptions: minutes saved, operator cost, risk-event rate and exposure per event are entered assumptions—not measured Kyrqen results. Exposure is not automatically money saved or demurrage avoided. Actual charges depend on free time, carrier and terminal tariffs, port conditions, contracts and operational events.</p>
       </section>
     </div>
   );
