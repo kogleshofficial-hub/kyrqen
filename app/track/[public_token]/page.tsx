@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { createHash } from "node:crypto";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
@@ -72,19 +73,14 @@ export default async function PublicTrackingPage({
   const tracking = data as unknown as TrackingPayload;
   const shipment = tracking.shipment;
   const events = Array.isArray(tracking.events) ? tracking.events : [];
-  const routeLabel = [
-    display(shipment.origin_port),
-    display(shipment.destination_port)
-  ].join(" → ");
-
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-6 lg:py-12">
       <div className="mx-auto max-w-4xl">
         <header className="flex items-center justify-between gap-4 border-b border-slate-200 pb-5">
-          <a href="/" className="flex items-center gap-2 font-semibold tracking-tight text-slate-950">
+          <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight text-slate-950">
             <span className="grid h-9 w-9 place-items-center rounded-lg bg-slate-950 text-sm font-bold text-white">K</span>
             <span>kyrqen</span>
-          </a>
+          </Link>
           <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Shipment status</span>
         </header>
 
