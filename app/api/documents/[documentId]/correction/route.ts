@@ -250,12 +250,13 @@ export async function PATCH(
     cargo_description: textOrNull(values.cargo_description)
   };
 
+  const extractionRecord = extraction as Record<string, unknown>;
   const requiredFields = REQUIRED_FIELDS[values.document_type] ?? [];
   const missingFields: string[] = [];
   if (!reference && values.document_type !== "commercial_invoice") missingFields.push("shipment_reference_or_tracking_number");
 
   for (const key of requiredFields) {
-    const value = extraction[key];
+    const value = extractionRecord[key];
     if (value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0)) {
       missingFields.push(key);
     }
@@ -286,7 +287,7 @@ export async function PATCH(
     ? document.extracted_data as Record<string, unknown>
     : {};
   const changedFields = manualFields.filter((key) =>
-    JSON.stringify(originalExtraction[key] ?? null) !== JSON.stringify(extraction[key] ?? null)
+    JSON.stringify(originalExtraction[key] ?? null) !== JSON.stringify(extractionRecord[key] ?? null)
   );
   const fieldEvidence = { ...currentEvidence };
   for (const key of changedFields) {
