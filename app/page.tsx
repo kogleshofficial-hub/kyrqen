@@ -263,7 +263,7 @@ export default function HomePage() {
               ))}
             </div>
           </div>
-          <p className="mt-7 max-w-4xl text-xs leading-6 text-slate-500">Security controls are implementation measures, not a claim of SOC 2 certification, legal compliance certification or immunity from security incidents. Customer documents should only be processed with the organization's authorization and appropriate provider/data-processing terms.</p>
+          <p className="mt-7 max-w-4xl text-xs leading-6 text-slate-500">Security controls are implementation measures, not a claim of SOC 2 certification, legal compliance certification or immunity from security incidents. Customer documents should only be processed with the organization&apos;s authorization and appropriate provider/data-processing terms.</p>
         </div>
       </section>
 
