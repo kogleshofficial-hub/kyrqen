@@ -33,6 +33,11 @@ function sameOrigin(request: Request): boolean {
 }
 
 function publicAppOrigin(request: Request): string {
+  // Preview links must point back to the same preview deployment being tested.
+  if (process.env.VERCEL_ENV === "preview") {
+    return new URL(request.url).origin;
+  }
+
   const configured = process.env.NEXT_PUBLIC_APP_URL;
   if (configured) {
     try {
