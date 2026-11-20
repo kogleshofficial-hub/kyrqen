@@ -213,6 +213,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
   const [organizationId, setOrganizationId] = useState(organizations[0]?.id ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reviewingDocumentId, setReviewingDocumentId] = useState<string | null>(null);
   const [result, setResult] = useState<ExtractionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -464,6 +465,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                   && document.processing_status === "processed"
                   && document.missing_fields.length === 0;
                 const canReject = pendingReview && !document.shipment_id;
+                const isReviewing = reviewingDocumentId === document.id;
 
                 return (
                   <tr key={document.id}>
@@ -528,11 +530,19 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                         </small>
                       ) : null}
                       {canApprove ? (
-                        <form action={reviewDocumentAction} className="document-review-form">
+                        <form
+                          action={reviewDocumentAction}
+                          className="document-review-form"
+                          onSubmit={() => setReviewingDocumentId(document.id)}
+                        >
                           <input type="hidden" name="documentId" value={document.id} />
                           <input type="hidden" name="decision" value="approve" />
-                          <button className="button button-primary review-action-button" type="submit">
-                            {document.shipment_id ? "Confirm existing link" : "Approve & create shipment"}
+                          <button
+                            className="button button-primary review-action-button"
+                            type="submit"
+                            disabled={isReviewing}
+                          >
+                            {isReviewing ? "Saving decision…" : document.shipment_id ? "Confirm existing link" : "Approve & create shipment"}
                           </button>
                         </form>
                       ) : pendingReview && !document.shipment_id ? (
@@ -543,10 +553,20 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                         </small>
                       ) : null}
                       {canReject ? (
-                        <form action={reviewDocumentAction} className="document-review-form">
+                        <form
+                          action={reviewDocumentAction}
+                          className="document-review-form"
+                          onSubmit={() => setReviewingDocumentId(document.id)}
+                        >
                           <input type="hidden" name="documentId" value={document.id} />
                           <input type="hidden" name="decision" value="reject" />
-                          <button className="button button-secondary review-action-button" type="submit">Reject document</button>
+                          <button
+                            className="button button-secondary review-action-button"
+                            type="submit"
+                            disabled={isReviewing}
+                          >
+                            {isReviewing ? "Saving decision…" : "Reject document"}
+                          </button>
                         </form>
                       ) : null}
                     </td>
