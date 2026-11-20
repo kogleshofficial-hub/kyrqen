@@ -638,17 +638,17 @@ export async function POST(request: Request) {
     }
 
     documentId = randomUUID();
-    const safeFileName = (file.name.split(/[\\/]/).pop() ?? "shipment.pdf")
+    let safeFileName = (file.name.split(/[\\/]/).pop() ?? "shipment.pdf")
       .replace(/[^a-zA-Z0-9._-]/g, "_")
       .slice(0, 100) || "shipment.pdf";
     storagePath = organizationId + "/" + documentId + "/" + safeFileName;
     const sha256 = createHash("sha256").update(buffer).digest("hex");
 
-    // Exact-content duplicates are checked within the authenticated tenant before
-    // another private object is uploaded. Historical duplicates are retained.
+    // Exact-content duplicates are tenant-scoped. A failed upload may be retried
+    // only by its original uploader, reusing the existing private Storage object.
     const { data: duplicateDocument, error: duplicateCheckError } = await supabase
       .from("documents")
-      .select("id, file_name, processing_status")
+      .select("id, file_name, processing_status, storage_path, uploaded_by")
       .eq("organization_id", organizationId)
       .eq("sha256", sha256)
       .order("created_at", { ascending: true })
@@ -660,7 +660,34 @@ export async function POST(request: Request) {
       return json({ error: "Unable to verify whether this PDF already exists in the workspace." }, 500);
     }
 
-    if (duplicateDocument) {
+    if (duplicateDocument?.processing_status === "failed"
+      && duplicateDocument.uploaded_by === user.id
+      && typeof duplicateDocument.storage_path === "string"
+      && duplicateDocument.storage_path.length > 0) {
+      const { error: retryError } = await supabase.rpc("begin_kyrqen_document_retry", {
+        p_document_id: duplicateDocument.id,
+        p_organization_id: organizationId
+      });
+
+      if (retryError) {
+        console.error("[Kyrqen] Failed-document retry could not be started:", {
+          code: retryError.code,
+          message: retryError.message
+        });
+        return json({
+          error: "This PDF already exists, but its previous failed attempt could not be safely restarted.",
+          duplicate: {
+            id: duplicateDocument.id,
+            file_name: duplicateDocument.file_name,
+            processing_status: duplicateDocument.processing_status
+          }
+        }, 409);
+      }
+
+      documentId = duplicateDocument.id;
+      storagePath = duplicateDocument.storage_path;
+      safeFileName = duplicateDocument.file_name;
+    } else if (duplicateDocument) {
       return json({
         error: "This exact PDF already exists in this workspace. The existing document has been retained.",
         duplicate: {
@@ -671,37 +698,39 @@ export async function POST(request: Request) {
       }, 409);
     }
 
-    const { error: uploadError } = await supabase.storage
-      .from(BUCKET)
-      .upload(storagePath, buffer, {
-        contentType: "application/pdf",
-        cacheControl: "3600",
-        upsert: false
+    if (!duplicateDocument) {
+      const { error: uploadError } = await supabase.storage
+        .from(BUCKET)
+        .upload(storagePath, buffer, {
+          contentType: "application/pdf",
+          cacheControl: "3600",
+          upsert: false
+        });
+
+      if (uploadError) {
+        console.error("[Kyrqen] Storage upload failed:", uploadError.message);
+        return json({ error: "Unable to store this document. Check the private Storage bucket and its policies." }, 502);
+      }
+
+      const { error: insertError } = await supabase.from("documents").insert({
+        id: documentId,
+        organization_id: organizationId,
+        document_type: "unknown",
+        processing_status: "processing",
+        file_name: safeFileName,
+        content_type: "application/pdf",
+        file_size: buffer.length,
+        sha256,
+        storage_path: storagePath,
+        uploaded_by: user.id
       });
 
-    if (uploadError) {
-      console.error("[Kyrqen] Storage upload failed:", uploadError.message);
-      return json({ error: "Unable to store this document. Check the private Storage bucket and its policies." }, 502);
-    }
-
-    const { error: insertError } = await supabase.from("documents").insert({
-      id: documentId,
-      organization_id: organizationId,
-      document_type: "unknown",
-      processing_status: "processing",
-      file_name: safeFileName,
-      content_type: "application/pdf",
-      file_size: buffer.length,
-      sha256,
-      storage_path: storagePath,
-      uploaded_by: user.id
-    });
-
-    if (insertError) {
-      await supabase.storage.from(BUCKET).remove([storagePath]);
-      storagePath = null;
-      console.error("[Kyrqen] Document insert failed:", insertError.code);
-      return json({ error: "Unable to register the uploaded document." }, 500);
+      if (insertError) {
+        await supabase.storage.from(BUCKET).remove([storagePath]);
+        storagePath = null;
+        console.error("[Kyrqen] Document insert failed:", insertError.code);
+        return json({ error: "Unable to register the uploaded document." }, 500);
+      }
     }
 
     let rawExtraction: ShipmentExtraction;
