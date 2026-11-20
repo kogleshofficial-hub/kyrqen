@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 type Props = {
   shipmentId: string;
@@ -11,6 +11,35 @@ type Props = {
   status: string;
   enabled: boolean;
 };
+
+async function copyText(value: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // Fall through to the selection-based copy path for mobile browsers.
+  }
+
+  try {
+    const field = document.createElement("textarea");
+    field.value = value;
+    field.setAttribute("readonly", "");
+    field.style.position = "fixed";
+    field.style.opacity = "0";
+    field.style.pointerEvents = "none";
+    document.body.appendChild(field);
+    field.focus();
+    field.select();
+    field.setSelectionRange(0, field.value.length);
+    const copied = document.execCommand("copy");
+    field.remove();
+    return copied;
+  } catch {
+    return false;
+  }
+}
 
 export function TrackingShareButton({
   shipmentId,
@@ -24,6 +53,7 @@ export function TrackingShareButton({
   const [busy, setBusy] = useState(false);
   const [trackingUrl, setTrackingUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const trackingInputRef = useRef<HTMLInputElement>(null);
 
   async function issueAndCopy() {
     setBusy(true);
@@ -45,17 +75,30 @@ export function TrackingShareButton({
       }
 
       setTrackingUrl(payload.trackingUrl);
-      try {
-        await navigator.clipboard.writeText(payload.trackingUrl);
-        setMessage("New link created and copied.");
-      } catch {
-        setMessage("New link created. Select and copy the link below.");
-      }
+      const copied = await copyText(payload.trackingUrl);
+      setMessage(
+        copied
+          ? "New link created and copied."
+          : "New link created. Use “Copy link” below, or select the link field to copy it manually."
+      );
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Tracking link creation failed.");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function copyExistingLink() {
+    if (!trackingUrl) return;
+    const copied = await copyText(trackingUrl);
+    if (copied) {
+      setMessage("Tracking link copied.");
+      return;
+    }
+
+    trackingInputRef.current?.focus();
+    trackingInputRef.current?.select();
+    setMessage("The link is selected. Use Copy from your keyboard or device menu.");
   }
 
   const shareText = [
@@ -80,6 +123,21 @@ export function TrackingShareButton({
       </button>
       {trackingUrl ? (
         <>
+          <button
+            type="button"
+            onClick={copyExistingLink}
+            className="inline-flex min-h-10 items-center text-xs font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-950"
+          >
+            Copy link again
+          </button>
+          <input
+            ref={trackingInputRef}
+            aria-label="Public tracking link"
+            readOnly
+            value={trackingUrl}
+            onFocus={(event) => event.currentTarget.select()}
+            className="w-full max-w-[230px] rounded border border-slate-200 bg-slate-50 px-2 py-2 font-mono text-[10px] text-slate-700"
+          />
           <a
             href={"https://wa.me/?text=" + encodeURIComponent(shareText)}
             target="_blank"
@@ -88,8 +146,13 @@ export function TrackingShareButton({
           >
             Share status on WhatsApp ↗
           </a>
-          <a href={trackingUrl} target="_blank" rel="noreferrer" className="max-w-[230px] break-all font-mono text-[10px] text-slate-600 underline underline-offset-2">
-            {trackingUrl}
+          <a
+            href={trackingUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="max-w-[230px] break-all font-mono text-[10px] text-slate-600 underline underline-offset-2"
+          >
+            Open public tracking page ↗
           </a>
         </>
       ) : null}
