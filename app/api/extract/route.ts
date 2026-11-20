@@ -754,10 +754,24 @@ export async function POST(request: Request) {
         ];
       }
     } catch (error) {
-      await supabase.from("documents").update({
-        processing_status: "failed",
-        processing_error: "Extraction failed. The original file is retained for an authorized retry."
-      }).eq("id", documentId).eq("organization_id", organizationId);
+      const { error: failureRecordError } = await supabase.rpc("finalize_kyrqen_document", {
+        p_document_id: documentId!,
+        p_organization_id: organizationId!,
+        p_document_type: "unknown",
+        p_processing_status: "failed",
+        p_extracted_data: null,
+        p_field_evidence: null,
+        p_extraction_provider: "deterministic_pdf_text",
+        p_missing_fields: [],
+        p_processing_error: "Extraction failed. The original file is retained for an authorized retry."
+      });
+
+      if (failureRecordError) {
+        console.error("[Kyrqen] Failed to record extraction failure:", {
+          code: failureRecordError.code,
+          message: failureRecordError.message
+        });
+      }
 
       const message = error instanceof Error ? error.message : "unknown error";
       console.error("[Kyrqen] PDF extraction failed:", message);
@@ -823,22 +837,45 @@ export async function POST(request: Request) {
     // Shipment creation/linking happens only in the authenticated, transactional review RPC.
     const shipmentId: string | null = null;
 
-    const { error: documentUpdateError } = await supabase.from("documents").update({
-      document_type: extraction.document_type,
-      processing_status: processingStatus,
-      extracted_data: extraction,
-      field_evidence: fieldEvidence,
-      extraction_provider: extractionMethod,
-      missing_fields: [...missingFields],
-      processing_error: extractionWarnings.length > 0 ? extractionWarnings.join(" ").slice(0, 1000) : null
-    }).eq("id", documentId).eq("organization_id", organizationId);
+    const { error: documentUpdateError } = await supabase.rpc("finalize_kyrqen_document", {
+      p_document_id: documentId!,
+      p_organization_id: organizationId!,
+      p_document_type: extraction.document_type,
+      p_processing_status: processingStatus,
+      p_extracted_data: extraction,
+      p_field_evidence: fieldEvidence,
+      p_extraction_provider: extractionMethod,
+      p_missing_fields: [...missingFields],
+      p_processing_error: extractionWarnings.length > 0 ? extractionWarnings.join(" ").slice(0, 1000) : null
+    });
 
     if (documentUpdateError) {
-      console.error("[Kyrqen] Document finalization failed:", documentUpdateError.code);
-      await supabase.from("documents").update({
-        processing_status: "failed",
-        processing_error: "Document finalization failed after extraction."
-      }).eq("id", documentId).eq("organization_id", organizationId);
+      console.error("[Kyrqen] Document finalization failed:", {
+        code: documentUpdateError.code,
+        message: documentUpdateError.message,
+        details: documentUpdateError.details,
+        hint: documentUpdateError.hint
+      });
+
+      const { error: failureRecordError } = await supabase.rpc("finalize_kyrqen_document", {
+        p_document_id: documentId!,
+        p_organization_id: organizationId!,
+        p_document_type: "unknown",
+        p_processing_status: "failed",
+        p_extracted_data: null,
+        p_field_evidence: null,
+        p_extraction_provider: "deterministic_pdf_text",
+        p_missing_fields: [],
+        p_processing_error: "Document finalization failed after extraction (" + (documentUpdateError.code || "database_error") + ")."
+      });
+
+      if (failureRecordError) {
+        console.error("[Kyrqen] Failed to record finalization error:", {
+          code: failureRecordError.code,
+          message: failureRecordError.message
+        });
+      }
+
       return json({ error: "Extraction completed, but the document record could not be finalized.", documentId }, 500);
     }
 
