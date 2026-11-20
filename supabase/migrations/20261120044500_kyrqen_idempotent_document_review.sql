@@ -18,8 +18,8 @@ begin
     raise exception 'Required review function is missing.';
   end if;
 
-  if pg_catalog.position(v_old in v_definition) = 0 then
-    if pg_catalog.position('already_reviewed' in v_definition) > 0 then
+  if pg_catalog.strpos(v_definition, v_old) = 0 then
+    if pg_catalog.strpos(v_definition, 'already_reviewed') > 0 then
       return;
     end if;
     raise exception 'Expected review-state guard was not found; migration stopped without changing the function.';
