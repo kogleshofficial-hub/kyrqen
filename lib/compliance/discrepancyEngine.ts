@@ -202,6 +202,46 @@ export function runShipmentDiscrepancyAudit(
     }
   }
 
+  const containerPairs = [
+    ["bill_of_lading", "packing_list"] as const
+  ];
+
+  for (const [leftType, rightType] of containerPairs) {
+    const leftDocs = validDocuments.filter((doc) => doc.document_type === leftType);
+    const rightDocs = validDocuments.filter((doc) => doc.document_type === rightType);
+
+    for (const leftDoc of leftDocs) {
+      for (const rightDoc of rightDocs) {
+        const leftContainers = Array.isArray(leftDoc.extracted_data?.container_numbers)
+          ? [...new Set((leftDoc.extracted_data?.container_numbers as unknown[])
+              .filter((value): value is string => typeof value === "string")
+              .map((value) => value.replace(/[\\s-]/g, "").toUpperCase()))].sort()
+          : [];
+        const rightContainers = Array.isArray(rightDoc.extracted_data?.container_numbers)
+          ? [...new Set((rightDoc.extracted_data?.container_numbers as unknown[])
+              .filter((value): value is string => typeof value === "string")
+              .map((value) => value.replace(/[\\s-]/g, "").toUpperCase()))].sort()
+          : [];
+
+        if (!leftContainers.length || !rightContainers.length) continue;
+        if (leftContainers.join("|") === rightContainers.join("|")) continue;
+
+        findings.push(makePairFinding(
+          "CROSS_DOCUMENT_CONTAINER_MISMATCH",
+          "container_numbers",
+          "Container identifier mismatch",
+          "container_numbers",
+          leftDoc,
+          rightDoc,
+          leftContainers,
+          rightContainers,
+          "critical_review",
+          "The Bill of Lading and Packing List contain different container identifier sets. Verify every printed identifier against the source documents before operational or customs use."
+        ));
+      }
+    }
+  }
+
   const seen = new Set<string>();
   return findings.filter((finding) => {
     const key = `${finding.rule_code}:${finding.field_key}:${[...finding.source_document_ids].sort().join(":")}`;

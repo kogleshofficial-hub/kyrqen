@@ -139,6 +139,7 @@ export type Database = {
           created_at: string
           document_type: Database["public"]["Enums"]["document_type"]
           extracted_data: Json | null
+          extraction_provider: string
           extraction_review_status: string
           field_evidence: Json
           file_name: string
@@ -149,6 +150,8 @@ export type Database = {
           processing_error: string | null
           processing_status: Database["public"]["Enums"]["document_status"]
           sha256: string
+          source_email_message_id: string | null
+          source_email_attachment_name: string | null
           shipment_id: string | null
           storage_path: string
           uploaded_by: string | null
@@ -160,6 +163,7 @@ export type Database = {
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_provider?: string
           extraction_review_status?: string
           field_evidence?: Json
           file_name: string
@@ -170,6 +174,8 @@ export type Database = {
           processing_error?: string | null
           processing_status?: Database["public"]["Enums"]["document_status"]
           sha256: string
+          source_email_message_id?: string | null
+          source_email_attachment_name?: string | null
           shipment_id?: string | null
           storage_path: string
           uploaded_by?: string | null
@@ -181,6 +187,7 @@ export type Database = {
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_provider?: string
           extraction_review_status?: string
           field_evidence?: Json
           file_name?: string
@@ -191,6 +198,8 @@ export type Database = {
           processing_error?: string | null
           processing_status?: Database["public"]["Enums"]["document_status"]
           sha256?: string
+          source_email_message_id?: string | null
+          source_email_attachment_name?: string | null
           shipment_id?: string | null
           storage_path?: string
           uploaded_by?: string | null
@@ -208,6 +217,80 @@ export type Database = {
             columns: ["organization_id", "shipment_id"]
             isOneToOne: false
             referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
+      document_reconciliations: {
+        Row: {
+          bill_of_lading_document_id: string
+          commercial_invoice_document_id: string
+          created_at: string
+          created_by: string | null
+          findings: Json
+          id: string
+          organization_id: string
+          packing_list_document_id: string
+          shipment_id: string
+          status: string
+          summary: string
+          updated_at: string
+        }
+        Insert: {
+          bill_of_lading_document_id: string
+          commercial_invoice_document_id: string
+          created_at?: string
+          created_by?: string | null
+          findings?: Json
+          id?: string
+          organization_id: string
+          packing_list_document_id: string
+          shipment_id: string
+          status?: string
+          summary?: string
+          updated_at?: string
+        }
+        Update: {
+          bill_of_lading_document_id?: string
+          commercial_invoice_document_id?: string
+          created_at?: string
+          created_by?: string | null
+          findings?: Json
+          id?: string
+          organization_id?: string
+          packing_list_document_id?: string
+          shipment_id?: string
+          status?: string
+          summary?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "document_reconciliations_shipment_org_fk"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "document_reconciliations_bl_org_fk"
+            columns: ["organization_id", "bill_of_lading_document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "document_reconciliations_invoice_org_fk"
+            columns: ["organization_id", "commercial_invoice_document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "document_reconciliations_packing_org_fk"
+            columns: ["organization_id", "packing_list_document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
             referencedColumns: ["organization_id", "id"]
           },
         ]
@@ -451,7 +534,7 @@ export type Database = {
           created_at?: string
           created_by: string
           id?: string
-          inbound_email_alias?: string
+          inbound_email_alias: string
           name: string
           slug: string
           updated_at?: string
@@ -792,11 +875,24 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      kyrqen_dashboard_risk_counts: {
+        Args: { p_organization_ids: string[] }
+        Returns: {
+          open_cross_document_findings: number
+          overdue_pending_reviews: number
+          shipments_missing_incoterms: number
+        }[]
+      }
+      get_kyrqen_public_tracking: {
+        Args: { p_token_hash: string }
+        Returns: Json
+      }
+      register_kyrqen_tracking_token: {
+        Args: { p_shipment_id: string; p_token_hash: string }
+        Returns: Json
+      }
       review_kyrqen_document: {
-        Args: {
-          p_decision: string
-          p_document_id: string
-        }
+        Args: { p_decision: string; p_document_id: string }
         Returns: Json
       }
     }

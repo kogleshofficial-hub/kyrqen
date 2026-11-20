@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { reviewDocumentAction } from "@/app/actions";
+import { TrackingShareButton } from "@/components/tracking-share-button";
 
 type Organization = { id: string; name: string; slug: string };
 type Shipment = {
@@ -14,6 +15,7 @@ type Shipment = {
   origin_port: string | null;
   destination_port: string | null;
   status: string;
+  public_tracking_enabled: boolean;
   created_at: string;
 };
 type DocumentRecord = {
@@ -24,6 +26,11 @@ type DocumentRecord = {
   processing_status: string;
   extraction_review_status: string;
   approved_at: string | null;
+  approved_by: string | null;
+  sha256: string;
+  extraction_provider: string;
+  extracted_data: Record<string, unknown> | null;
+  field_evidence: Record<string, FieldEvidence>;
   file_name: string;
   file_size: number;
   missing_fields: string[];
@@ -61,14 +68,22 @@ type Discrepancy = {
   source_document_ids: string[];
 };
 
+type FieldRecord = {
+  value: unknown;
+  confidence: "high" | "medium" | "unverified" | "not_present";
+  source_snippet: string | null;
+};
+
 type ExtractionResult = {
   success?: boolean;
   error?: string;
   document?: { id: string; status: string; file_name: string };
   shipment?: { id: string; tracking_number: string | null; reference: string | null } | null;
   extraction?: ExtractionData;
+  fields?: Record<string, FieldRecord>;
   field_evidence?: Record<string, FieldEvidence>;
-  extraction_method?: "groq_api" | "openrouter_api" | "deterministic_pdf_text";
+  duplicate?: { id: string; file_name: string; processing_status: string };
+  extraction_method?: "groq_api" | "openrouter_api" | "cloudflare_workers_ai" | "deterministic_pdf_text";
   extraction_warnings?: string[];
   invalid_container_numbers?: Array<{
     containerNumber: string;
@@ -135,6 +150,13 @@ function readableStatus(value: string) {
   return value.replaceAll("_", " ");
 }
 
+function extractionProviderLabel(value: string) {
+  if (value === "groq_api") return "Groq · GPT-OSS 120B";
+  if (value === "openrouter_api") return "OpenRouter · free router";
+  if (value === "cloudflare_workers_ai") return "Cloudflare Workers AI · Llama 3.1 8B";
+  return "Deterministic local parser";
+}
+
 function documentTypeLabel(value: unknown) {
   if (typeof value !== "string") return "Unclassified";
   const labels: Record<string, string> = {
@@ -191,6 +213,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
   const [organizationId, setOrganizationId] = useState(organizations[0]?.id ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reviewingDocumentId, setReviewingDocumentId] = useState<string | null>(null);
   const [result, setResult] = useState<ExtractionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -228,7 +251,16 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         body
       });
       const payload = (await response.json()) as ExtractionResult;
-      if (!response.ok) throw new Error(payload.error ?? "Document processing failed.");
+      if (!response.ok) {
+        if (response.status === 409 && payload.duplicate) {
+          setError(
+            `This exact PDF already exists in this workspace as "${payload.duplicate.file_name}" (record ${payload.duplicate.id}). The existing record was kept; no second upload was stored.`
+          );
+          router.refresh();
+          return;
+        }
+        throw new Error(payload.error ?? "Document processing failed.");
+      }
       setResult(payload);
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -248,10 +280,10 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
           {shipmentError ? <p className="dashboard-error">{shipmentError}</p> : null}
           <div className="shipment-table-wrap">
             <table className="shipment-table">
-              <thead><tr><th>SHIPMENT / B/L REFERENCE</th><th>TRACKING</th><th>CARRIER</th><th>ROUTE</th><th>STATUS</th></tr></thead>
+              <thead><tr><th>SHIPMENT / B/L REFERENCE</th><th>TRACKING</th><th>CARRIER</th><th>ROUTE</th><th>STATUS</th><th>CLIENT LINK</th></tr></thead>
               <tbody>
                 {shipments.length === 0 ? (
-                  <tr><td className="table-empty" colSpan={5}>No shipment records yet.<br />Upload a source document to create or link a shipment record.</td></tr>
+                  <tr><td className="table-empty" colSpan={6}>No shipment records yet.<br />Upload a source document to create or link a shipment record.</td></tr>
                 ) : shipments.map((shipment) => (
                   <tr key={shipment.id}>
                     <td>{shipment.reference ?? "Needs reference"}</td>
@@ -259,6 +291,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                     <td>{shipment.carrier ?? "—"}</td>
                     <td>{shipment.origin_port ?? "—"} → {shipment.destination_port ?? "—"}</td>
                     <td><span className="status-tag">{readableStatus(shipment.status)}</span></td>
+                    <td><div className="flex min-w-[190px] flex-col items-start gap-2"><TrackingShareButton shipmentId={shipment.id} reference={shipment.reference} carrier={shipment.carrier} originPort={shipment.origin_port} destinationPort={shipment.destination_port} status={shipment.status} enabled={shipment.public_tracking_enabled} /><a href={"/api/shipments/" + shipment.id + "/export?format=csv"} className="inline-flex min-h-11 items-center text-xs font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-950">Export approved CSV ↓</a></div></td>
                   </tr>
                 ))}
               </tbody>
@@ -298,7 +331,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               />
             </label>
             <div className="upload-actions">
-              <span className="upload-note">Files are stored privately. PDF text is parsed locally first. When configured, extracted text may be sent to Groq or OpenRouter for structured extraction. Do not upload customer documents without authorization.</span>
+              <span className="upload-note">Files stay in a private workspace bucket. PDF text is parsed locally first. When enabled, text may be sent in order to Groq, OpenRouter, or Cloudflare Workers AI; each provider has its own limits and billing terms. Deterministic local parsing remains the final fallback. Upload customer documents only with authorization.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
@@ -317,7 +350,13 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 </div>
                 <div className="extraction-meta">
                   <span>{result.document?.file_name ?? "Uploaded PDF"}</span>
-                  <span>{result.extraction_method === "groq_api" ? "Groq API · GPT-OSS 120B" : result.extraction_method === "openrouter_api" ? "OpenRouter · free model router" : "Local deterministic text rules"}</span>
+                  <span>{result.extraction_method === "groq_api"
+                    ? "Groq · GPT-OSS 120B"
+                    : result.extraction_method === "openrouter_api"
+                      ? "OpenRouter · free model router"
+                      : result.extraction_method === "cloudflare_workers_ai"
+                        ? "Cloudflare Workers AI · Llama 3.1 8B"
+                        : "Local deterministic text rules"}</span>
                   {result.shipment?.reference ? <span>Shipment: {result.shipment.reference}</span> : null}
                   {result.shipment?.tracking_number ? <span>Tracking: {result.shipment.tracking_number}</span> : null}
                 </div>
@@ -349,10 +388,15 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                                 <strong>{key === "document_type"
                                   ? documentTypeLabel(value)
                                   : formatValue(value, key, result.extraction as ExtractionData)}</strong>
-                                {evidence ? (
+                                {result.fields?.[key] ? (
+                                  <small className={result.fields[key].confidence === "high" ? "document-review-evidence-strong" : "document-review-unverified"}>
+                                    Evidence: {result.fields[key].confidence.replaceAll("_", " ")}
+                                    {result.fields[key].source_snippet ? " · " + result.fields[key].source_snippet : ""}
+                                  </small>
+                                ) : evidence ? (
                                   <small>Source line {evidence.line_number} · {evidence.matched_label}: {evidence.source_line}</small>
                                 ) : value !== null && value !== undefined && value !== "" ? (
-                                  <small>AI-extracted value · verify against the source</small>
+                                  <small className="document-review-unverified">Evidence snippet unavailable · verify against the source</small>
                                 ) : null}
                               </div>
                             );
@@ -421,16 +465,52 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                   && document.processing_status === "processed"
                   && document.missing_fields.length === 0;
                 const canReject = pendingReview && !document.shipment_id;
+                const isReviewing = reviewingDocumentId === document.id;
 
                 return (
                   <tr key={document.id}>
                     <td className="document-file-cell">
                       <strong>{document.file_name}</strong>
                       <small>{documentTypeLabel(document.document_type)} · {formatFileSize(document.file_size)}</small>
+                      <small>Extraction engine: {extractionProviderLabel(document.extraction_provider)}</small>
                       {document.missing_fields.length > 0 ? (
                         <small className="document-missing">Needs fields: {document.missing_fields.slice(0, 3).join(", ")}</small>
                       ) : null}
                       {document.processing_error ? <small className="document-error">{document.processing_error}</small> : null}
+                      <details className="document-review-details">
+                        <summary>Inspect extracted draft &amp; evidence</summary>
+                        {document.extracted_data ? (
+                          <div className="document-review-fields">
+                            {Object.entries(document.extracted_data)
+                              .filter(([, value]) => value !== null && value !== undefined && value !== "")
+                              .map(([key, value]) => {
+                                const evidence = document.field_evidence?.[key];
+                                const shownValue = Array.isArray(value)
+                                  ? value.map(String).join(", ")
+                                  : typeof value === "object"
+                                    ? JSON.stringify(value)
+                                    : String(value);
+                                return (
+                                  <div className="document-review-field" key={key}>
+                                    <strong>{key.replaceAll("_", " ")}</strong>
+                                    <span>{shownValue}</span>
+                                    {evidence?.source_line ? (
+                                      <small>Source line {evidence.line_number}: “{evidence.source_line}”</small>
+                                    ) : (
+                                      <small className="document-review-unverified">No deterministic source-line match. Verify this value in the original PDF.</small>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                          </div>
+                        ) : (
+                          <p className="document-review-note">No structured extraction is available for this record.</p>
+                        )}
+                        <div className="document-fingerprint">
+                          <span>SHA-256 fingerprint</span>
+                          <code>{document.sha256}</code>
+                        </div>
+                      </details>
                     </td>
                     <td>{formatDate(document.created_at)}</td>
                     <td>{document.shipment_id ? "Linked to shipment" : "Not linked"}</td>
@@ -443,12 +523,26 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                           : "status-tag-needs_review")}>
                         {readableStatus(document.extraction_review_status)}
                       </span>
+                      {document.approved_at ? (
+                        <small className="document-review-note">
+                          Approved {formatDate(document.approved_at)}
+                          {document.approved_by ? " · by " + document.approved_by.slice(0, 8) : ""}
+                        </small>
+                      ) : null}
                       {canApprove ? (
-                        <form action={reviewDocumentAction} className="document-review-form">
+                        <form
+                          action={reviewDocumentAction}
+                          className="document-review-form"
+                          onSubmit={() => setReviewingDocumentId(document.id)}
+                        >
                           <input type="hidden" name="documentId" value={document.id} />
                           <input type="hidden" name="decision" value="approve" />
-                          <button className="button button-primary review-action-button" type="submit">
-                            {document.shipment_id ? "Confirm existing link" : "Approve & create shipment"}
+                          <button
+                            className="button button-primary review-action-button"
+                            type="submit"
+                            disabled={isReviewing}
+                          >
+                            {isReviewing ? "Saving decision…" : document.shipment_id ? "Confirm existing link" : "Approve & create shipment"}
                           </button>
                         </form>
                       ) : pendingReview && !document.shipment_id ? (
@@ -459,10 +553,20 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                         </small>
                       ) : null}
                       {canReject ? (
-                        <form action={reviewDocumentAction} className="document-review-form">
+                        <form
+                          action={reviewDocumentAction}
+                          className="document-review-form"
+                          onSubmit={() => setReviewingDocumentId(document.id)}
+                        >
                           <input type="hidden" name="documentId" value={document.id} />
                           <input type="hidden" name="decision" value="reject" />
-                          <button className="button button-secondary review-action-button" type="submit">Reject document</button>
+                          <button
+                            className="button button-secondary review-action-button"
+                            type="submit"
+                            disabled={isReviewing}
+                          >
+                            {isReviewing ? "Saving decision…" : "Reject document"}
+                          </button>
                         </form>
                       ) : null}
                     </td>

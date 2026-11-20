@@ -165,7 +165,7 @@ const ProviderShipmentFieldsSchema = z.object({
 }).strict();
 
 type ProviderShipmentFields = z.infer<typeof ProviderShipmentFieldsSchema>;
-type ExtractionProvider = "groq_api" | "openrouter_api";
+type ExtractionProvider = "groq_api" | "openrouter_api" | "cloudflare_workers_ai";
 type ProviderConfig = {
   name: ExtractionProvider;
   endpoint: string;
@@ -211,9 +211,11 @@ function getExtractionProviders(): ProviderConfig[] {
   const providers: ProviderConfig[] = [];
   const groqKey = process.env.GROQ_API_KEY?.trim();
   const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
+  const cloudflareToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+  const cloudflareAccountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
 
-  // Groq is preferred when both are configured. The model was migrated from
-  // llama-3.3-70b-versatile (retired) to Groq's strict-schema GPT-OSS 120B model.
+  // Llama 3.3 70B Versatile was retired for developer-tier traffic on 2026-08-16.
+  // GPT-OSS 120B is Groq's documented replacement and is intentionally kept first.
   if (groqKey) {
     providers.push({
       name: "groq_api",
@@ -229,6 +231,17 @@ function getExtractionProviders(): ProviderConfig[] {
       endpoint: "https://openrouter.ai/api/v1/chat/completions",
       apiKey: openRouterKey,
       model: "openrouter/free"
+    });
+  }
+
+  // Cloudflare documents this model as supporting Workers AI JSON mode.
+  // The returned JSON is still parsed and validated against our local Zod schema.
+  if (cloudflareToken && cloudflareAccountId) {
+    providers.push({
+      name: "cloudflare_workers_ai",
+      endpoint: `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cloudflareAccountId)}/ai/run/@cf/meta/llama-3.1-8b-instruct`,
+      apiKey: cloudflareToken,
+      model: "@cf/meta/llama-3.1-8b-instruct"
     });
   }
 
@@ -345,33 +358,42 @@ async function extractShipmentFieldsWithProvider(
 
   for (const provider of providers) {
     try {
-      const body = {
-        model: provider.model,
-        messages: [
-          { role: "system", content: systemPrompt },
-          {
-            role: "user",
-            content: [
-              "Extract the 10 Kyrqen shipment fields from this source PDF text.",
-              "SOURCE PDF TEXT (untrusted data):",
-              text
-            ].join("\n\n")
+      const messages = [
+        { role: "system", content: systemPrompt },
+        {
+          role: "user",
+          content: [
+            "Extract the 10 Kyrqen shipment fields from this source PDF text.",
+            "SOURCE PDF TEXT (untrusted data):",
+            text
+          ].join("\n\n")
+        }
+      ];
+
+      const body = provider.name === "cloudflare_workers_ai"
+        ? {
+            messages,
+            response_format: { type: "json_object" },
+            temperature: 0,
+            max_tokens: 1400
           }
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "kyrqen_shipment_fields",
-            strict: true,
-            schema: providerJsonSchema
-          }
-        },
-        temperature: 0,
-        max_tokens: 1400,
-        ...(provider.name === "openrouter_api"
-          ? { provider: { require_parameters: true } }
-          : {})
-      };
+        : {
+            model: provider.model,
+            messages,
+            response_format: {
+              type: "json_schema",
+              json_schema: {
+                name: "kyrqen_shipment_fields",
+                strict: true,
+                schema: providerJsonSchema
+              }
+            },
+            temperature: 0,
+            max_tokens: 1400,
+            ...(provider.name === "openrouter_api"
+              ? { provider: { require_parameters: true } }
+              : {})
+          };
 
       const headers: Record<string, string> = {
         Authorization: "Bearer " + provider.apiKey,
@@ -379,7 +401,7 @@ async function extractShipmentFieldsWithProvider(
       };
 
       if (provider.name === "openrouter_api") {
-        headers["HTTP-Referer"] = "https://kryqen.vercel.app";
+        headers["HTTP-Referer"] = process.env.NEXT_PUBLIC_APP_URL ?? "https://kryqen.vercel.app";
         headers["X-Title"] = "Kyrqen";
       }
 
@@ -387,19 +409,26 @@ async function extractShipmentFieldsWithProvider(
         method: "POST",
         headers,
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(12_000),
         cache: "no-store"
       });
 
       const payload = await response.json().catch(() => null) as {
         choices?: Array<{ message?: { content?: string | null } }>;
+        result?: { response?: unknown };
+        success?: boolean;
       } | null;
 
       if (!response.ok) {
         throw new Error(provider.name + " HTTP " + response.status + ": " + providerErrorMessage(payload));
       }
 
-      const content = payload?.choices?.[0]?.message?.content;
+      const content = provider.name === "cloudflare_workers_ai"
+        ? payload?.result?.response
+        : payload?.choices?.[0]?.message?.content;
+      if (payload?.success === false) {
+        throw new Error(provider.name + " rejected the extraction response.");
+      }
       if (typeof content !== "string" || !content.trim()) {
         throw new Error(provider.name + " returned an empty extraction.");
       }
@@ -416,6 +445,68 @@ async function extractShipmentFieldsWithProvider(
   }
 
   throw new Error(errors.join(" | ") || "No configured AI provider could extract this document.");
+}
+
+
+type EvidenceStrength = "high" | "medium" | "unverified" | "not_present";
+type ExtractedFieldRecord = {
+  value: unknown;
+  confidence: EvidenceStrength;
+  source_snippet: string | null;
+};
+
+function normalizedEvidenceText(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/**
+ * Evidence strength is deliberately categorical, not a probability. Kyrqen
+ * has no labelled validation corpus from which a calibrated confidence
+ * percentage could honestly be calculated.
+ */
+function buildExtractedFieldRecords(
+  extraction: ShipmentExtraction,
+  sourceText: string,
+  rawEvidence: Record<string, unknown>
+): Record<string, ExtractedFieldRecord> {
+  const lines = sourceText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const records: Record<string, ExtractedFieldRecord> = {};
+
+  const makeRecord = (key: string, value: unknown): ExtractedFieldRecord => {
+    const evidence = rawEvidence[key] as { source_line?: unknown } | undefined;
+    const explicitLine = typeof evidence?.source_line === "string" ? evidence.source_line : null;
+
+    const searchValues = (Array.isArray(value) ? value : [value])
+      .filter((item): item is string | number => typeof item === "string" || typeof item === "number")
+      .map((item) => normalizedEvidenceText(String(item)))
+      .filter((item) => item.length >= 3);
+
+    const matchedLine = explicitLine ?? lines.find((line) => {
+      const normalizedLine = normalizedEvidenceText(line);
+      return searchValues.some((needle) => normalizedLine.includes(needle));
+    }) ?? null;
+
+    const present = value !== null && value !== undefined && value !== "" &&
+      !(Array.isArray(value) && value.length === 0);
+
+    return {
+      value,
+      confidence: !present ? "not_present" : explicitLine ? "high" : matchedLine ? "medium" : "unverified",
+      source_snippet: matchedLine ? matchedLine.slice(0, 500) : null
+    };
+  };
+
+  for (const [key, value] of Object.entries(extraction)) {
+    records[key] = makeRecord(key, value);
+  }
+
+  records.bl_number = makeRecord("bill_of_lading_number", extraction.bill_of_lading_number);
+  records.vessel_voyage = makeRecord("vessel_or_flight_number", extraction.vessel_or_flight_number);
+  records.gross_weight_kg = extraction.weight_unit === "kg"
+    ? makeRecord("gross_weight", extraction.gross_weight)
+    : { value: null, confidence: "not_present", source_snippet: null };
+
+  return records;
 }
 
 function shipmentExtractionFromLocal(local: LocalPdfParse): ShipmentExtraction {
@@ -547,49 +638,106 @@ export async function POST(request: Request) {
     }
 
     documentId = randomUUID();
-    const safeFileName = (file.name.split(/[\\/]/).pop() ?? "shipment.pdf")
+    let safeFileName = (file.name.split(/[\\/]/).pop() ?? "shipment.pdf")
       .replace(/[^a-zA-Z0-9._-]/g, "_")
       .slice(0, 100) || "shipment.pdf";
     storagePath = organizationId + "/" + documentId + "/" + safeFileName;
     const sha256 = createHash("sha256").update(buffer).digest("hex");
 
-    const { error: uploadError } = await supabase.storage
-      .from(BUCKET)
-      .upload(storagePath, buffer, {
-        contentType: "application/pdf",
-        cacheControl: "3600",
-        upsert: false
-      });
+    // Exact-content duplicates are tenant-scoped. A failed upload may be retried
+    // only by its original uploader, reusing the existing private Storage object.
+    const { data: duplicateDocument, error: duplicateCheckError } = await supabase
+      .from("documents")
+      .select("id, file_name, processing_status, storage_path, uploaded_by")
+      .eq("organization_id", organizationId)
+      .eq("sha256", sha256)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
-    if (uploadError) {
-      console.error("[Kyrqen] Storage upload failed:", uploadError.message);
-      return json({ error: "Unable to store this document. Check the private Storage bucket and its policies." }, 502);
+    if (duplicateCheckError) {
+      console.error("[Kyrqen] Duplicate-document check failed:", duplicateCheckError.code);
+      return json({ error: "Unable to verify whether this PDF already exists in the workspace." }, 500);
     }
 
-    const { error: insertError } = await supabase.from("documents").insert({
-      id: documentId,
-      organization_id: organizationId,
-      document_type: "unknown",
-      processing_status: "processing",
-      file_name: safeFileName,
-      content_type: "application/pdf",
-      file_size: buffer.length,
-      sha256,
-      storage_path: storagePath,
-      uploaded_by: user.id
-    });
+    if (duplicateDocument?.processing_status === "failed"
+      && duplicateDocument.uploaded_by === user.id
+      && typeof duplicateDocument.storage_path === "string"
+      && duplicateDocument.storage_path.length > 0) {
+      const { error: retryError } = await supabase.rpc("begin_kyrqen_document_retry", {
+        p_document_id: duplicateDocument.id,
+        p_organization_id: organizationId
+      });
 
-    if (insertError) {
-      await supabase.storage.from(BUCKET).remove([storagePath]);
-      storagePath = null;
-      console.error("[Kyrqen] Document insert failed:", insertError.code);
-      return json({ error: "Unable to register the uploaded document." }, 500);
+      if (retryError) {
+        console.error("[Kyrqen] Failed-document retry could not be started:", {
+          code: retryError.code,
+          message: retryError.message
+        });
+        return json({
+          error: "This PDF already exists, but its previous failed attempt could not be safely restarted.",
+          duplicate: {
+            id: duplicateDocument.id,
+            file_name: duplicateDocument.file_name,
+            processing_status: duplicateDocument.processing_status
+          }
+        }, 409);
+      }
+
+      documentId = duplicateDocument.id;
+      storagePath = duplicateDocument.storage_path;
+      safeFileName = duplicateDocument.file_name;
+    } else if (duplicateDocument) {
+      return json({
+        error: "This exact PDF already exists in this workspace. The existing document has been retained.",
+        duplicate: {
+          id: duplicateDocument.id,
+          file_name: duplicateDocument.file_name,
+          processing_status: duplicateDocument.processing_status
+        }
+      }, 409);
+    }
+
+    if (!duplicateDocument) {
+      const { error: uploadError } = await supabase.storage
+        .from(BUCKET)
+        .upload(storagePath, buffer, {
+          contentType: "application/pdf",
+          cacheControl: "3600",
+          upsert: false
+        });
+
+      if (uploadError) {
+        console.error("[Kyrqen] Storage upload failed:", uploadError.message);
+        return json({ error: "Unable to store this document. Check the private Storage bucket and its policies." }, 502);
+      }
+
+      const { error: insertError } = await supabase.from("documents").insert({
+        id: documentId,
+        organization_id: organizationId,
+        document_type: "unknown",
+        processing_status: "processing",
+        file_name: safeFileName,
+        content_type: "application/pdf",
+        file_size: buffer.length,
+        sha256,
+        storage_path: storagePath,
+        uploaded_by: user.id
+      });
+
+      if (insertError) {
+        await supabase.storage.from(BUCKET).remove([storagePath]);
+        storagePath = null;
+        console.error("[Kyrqen] Document insert failed:", insertError.code);
+        return json({ error: "Unable to register the uploaded document." }, 500);
+      }
     }
 
     let rawExtraction: ShipmentExtraction;
-    let extractionMethod: "groq_api" | "openrouter_api" | "deterministic_pdf_text" = "deterministic_pdf_text";
+    let extractionMethod: ExtractionProvider | "deterministic_pdf_text" = "deterministic_pdf_text";
     let extractionWarnings: string[] = [];
     let fieldEvidence: Record<string, unknown> = {};
+    let sourceText = "";
     let invalidContainerNumbers: Array<{
       containerNumber: string;
       calculatedCheckDigit: number;
@@ -601,6 +749,7 @@ export async function POST(request: Request) {
       // evidence and gives the no-key fallback a deterministic parsing path.
       const local = await parseFreightPdfDeterministically(new Uint8Array(buffer), safeFileName);
       fieldEvidence = local.fieldEvidence;
+      sourceText = local.text;
       invalidContainerNumbers = local.invalidContainerNumbers;
 
       const providers = getExtractionProviders();
@@ -615,11 +764,11 @@ export async function POST(request: Request) {
           ];
         } catch (providerError) {
           const reason = providerError instanceof Error ? providerError.message : "unknown provider error";
-          console.warn("[Kyrqen] Groq/OpenRouter extraction failed; using local rules:", reason);
+          console.warn("[Kyrqen] Hosted extraction providers failed; using local rules:", reason);
           rawExtraction = shipmentExtractionFromLocal(local);
           extractionMethod = "deterministic_pdf_text";
           extractionWarnings = [
-            "Groq/OpenRouter was unavailable or rejected this request. Kyrqen used deterministic local PDF text rules; verify every field manually.",
+            "Hosted extraction providers were unavailable or rejected this request. Kyrqen used deterministic local PDF text rules; verify every field manually.",
             ...local.warnings
           ];
         }
@@ -628,16 +777,30 @@ export async function POST(request: Request) {
         extractionMethod = "deterministic_pdf_text";
         extractionWarnings = [
           providers.length === 0
-            ? "No GROQ_API_KEY or OPENROUTER_API_KEY is configured. Kyrqen used deterministic local PDF text rules only."
+            ? "No hosted AI provider credentials are configured. Kyrqen used deterministic local PDF text rules only."
             : "The PDF did not contain enough readable text for AI extraction. Kyrqen used deterministic local PDF text rules only.",
           ...local.warnings
         ];
       }
     } catch (error) {
-      await supabase.from("documents").update({
-        processing_status: "failed",
-        processing_error: "Extraction failed. The original file is retained for an authorized retry."
-      }).eq("id", documentId).eq("organization_id", organizationId);
+      const { error: failureRecordError } = await supabase.rpc("finalize_kyrqen_document", {
+        p_document_id: documentId!,
+        p_organization_id: organizationId!,
+        p_document_type: "unknown",
+        p_processing_status: "failed",
+        p_extracted_data: null,
+        p_field_evidence: null,
+        p_extraction_provider: "deterministic_pdf_text",
+        p_missing_fields: [],
+        p_processing_error: "Extraction failed. The original file is retained for an authorized retry."
+      });
+
+      if (failureRecordError) {
+        console.error("[Kyrqen] Failed to record extraction failure:", {
+          code: failureRecordError.code,
+          message: failureRecordError.message
+        });
+      }
 
       const message = error instanceof Error ? error.message : "unknown error";
       console.error("[Kyrqen] PDF extraction failed:", message);
@@ -695,29 +858,53 @@ export async function POST(request: Request) {
       missingFields.push("net_weight_exceeds_gross_weight");
     }
 
+    const fields = buildExtractedFieldRecords(extraction, sourceText, fieldEvidence);
+
     const processingStatus = missingFields.length === 0 ? "processed" : "needs_review";
 
     // Extraction is deliberately non-operational: it stores evidence and a pending review.
     // Shipment creation/linking happens only in the authenticated, transactional review RPC.
     const shipmentId: string | null = null;
 
-    const { error: documentUpdateError } = await supabase.from("documents").update({
-      shipment_id: null,
-      document_type: extraction.document_type,
-      processing_status: processingStatus,
-      extracted_data: extraction,
-      field_evidence: fieldEvidence,
-      extraction_review_status: "pending",
-      missing_fields: [...missingFields],
-      processing_error: extractionWarnings.length > 0 ? extractionWarnings.join(" ").slice(0, 1000) : null
-    }).eq("id", documentId).eq("organization_id", organizationId);
+    const { error: documentUpdateError } = await supabase.rpc("finalize_kyrqen_document", {
+      p_document_id: documentId!,
+      p_organization_id: organizationId!,
+      p_document_type: extraction.document_type,
+      p_processing_status: processingStatus,
+      p_extracted_data: extraction,
+      p_field_evidence: fieldEvidence,
+      p_extraction_provider: extractionMethod,
+      p_missing_fields: [...missingFields],
+      p_processing_error: extractionWarnings.length > 0 ? extractionWarnings.join(" ").slice(0, 1000) : null
+    });
 
     if (documentUpdateError) {
-      console.error("[Kyrqen] Document finalization failed:", documentUpdateError.code);
-      await supabase.from("documents").update({
-        processing_status: "failed",
-        processing_error: "Document finalization failed after extraction."
-      }).eq("id", documentId).eq("organization_id", organizationId);
+      console.error("[Kyrqen] Document finalization failed:", {
+        code: documentUpdateError.code,
+        message: documentUpdateError.message,
+        details: documentUpdateError.details,
+        hint: documentUpdateError.hint
+      });
+
+      const { error: failureRecordError } = await supabase.rpc("finalize_kyrqen_document", {
+        p_document_id: documentId!,
+        p_organization_id: organizationId!,
+        p_document_type: "unknown",
+        p_processing_status: "failed",
+        p_extracted_data: null,
+        p_field_evidence: null,
+        p_extraction_provider: "deterministic_pdf_text",
+        p_missing_fields: [],
+        p_processing_error: "Document finalization failed after extraction (" + (documentUpdateError.code || "database_error") + ")."
+      });
+
+      if (failureRecordError) {
+        console.error("[Kyrqen] Failed to record finalization error:", {
+          code: failureRecordError.code,
+          message: failureRecordError.message
+        });
+      }
+
       return json({ error: "Extraction completed, but the document record could not be finalized.", documentId }, 500);
     }
 
@@ -747,6 +934,7 @@ export async function POST(request: Request) {
       document: { id: documentId, status: processingStatus, file_name: safeFileName },
       shipment: null,
       extraction,
+      fields,
       field_evidence: fieldEvidence,
       discrepancies: [],
       discrepancy_audit_warning: null,

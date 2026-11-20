@@ -20,6 +20,12 @@ function makeSlug(name: string) {
   return (base || "workspace") + "-" + suffix;
 }
 
+function makeInboundEmailAlias(slug: string) {
+  const localPart = slug.slice(0, 40).replace(/[^a-z0-9-]/g, "");
+  const entropy = randomUUID().replace(/-/g, "").slice(0, 20);
+  return localPart + "-" + entropy;
+}
+
 export async function createOrganizationAction(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
   if (name.length < 2 || name.length > 150) {
@@ -30,9 +36,11 @@ export async function createOrganizationAction(formData: FormData) {
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) redirect("/login");
 
+  const slug = makeSlug(name);
   const { error } = await supabase.from("organizations").insert({
     name,
-    slug: makeSlug(name),
+    slug,
+    inbound_email_alias: makeInboundEmailAlias(slug),
     created_by: authData.user.id
   });
 
