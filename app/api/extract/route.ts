@@ -651,7 +651,7 @@ export async function POST(request: Request) {
       .select("id, file_name, processing_status, storage_path, uploaded_by")
       .eq("organization_id", organizationId)
       .eq("sha256", sha256)
-      .order("created_at", { ascending: true })
+      .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
 
