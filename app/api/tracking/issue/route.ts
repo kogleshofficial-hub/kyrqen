@@ -20,15 +20,33 @@ function json(data: unknown, status = 200) {
 function sameOrigin(request: Request): boolean {
   if (request.headers.get("x-kyrqen-request") !== "1") return false;
 
-  const configured = process.env.NEXT_PUBLIC_APP_URL;
   const origin = request.headers.get("origin");
-  if (!configured || !origin) return false;
+  if (!origin) return false;
 
   try {
-    return new URL(configured).origin === new URL(origin).origin;
+    // Compare with the host receiving this request. A fixed canonical app URL
+    // incorrectly rejects legitimate requests from Vercel preview deployments.
+    return new URL(origin).origin === new URL(request.url).origin;
   } catch {
     return false;
   }
+}
+
+function publicAppOrigin(request: Request): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL;
+  if (configured) {
+    try {
+      const url = new URL(configured);
+      const isLoopback = ["localhost", "127.0.0.1", "::1"].includes(url.hostname);
+      if ((url.protocol === "https:" || url.protocol === "http:") && !isLoopback) {
+        return url.origin;
+      }
+    } catch {
+      // Fall back to the origin that received the request.
+    }
+  }
+
+  return new URL(request.url).origin;
 }
 
 export async function POST(request: Request) {
@@ -85,11 +103,7 @@ export async function POST(request: Request) {
     }, registrationError.code === "55000" ? 409 : 500);
   }
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-  if (!appUrl) {
-    return json({ error: "NEXT_PUBLIC_APP_URL is not configured." }, 500);
-  }
-
+  const appUrl = publicAppOrigin(request);
   const trackingUrl = new URL("/track/" + token, appUrl).toString();
   return json({ success: true, trackingUrl }, 201);
 }
