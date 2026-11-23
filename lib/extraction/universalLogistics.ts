@@ -2,7 +2,7 @@ import type {
   LogisticsDocumentType,
   LogisticsFieldValues,
   TransportMode
-} from "@/types/logistics";
+} from "../../types/logistics.ts";
 
 type SourceExtraction = Record<string, unknown>;
 
