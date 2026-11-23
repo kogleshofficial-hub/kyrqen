@@ -176,7 +176,6 @@ export async function PATCH(
   const logisticsFields = createLogisticsFieldRecords(logisticsValues, "");
   const normalizedExtraction = {
     ...legacyCompatible,
-    document_type: docType,
     ...logisticsValues,
     primary_reference_number: reference,
     shipment_reference: reference ?? textValue(legacyCompatible, "shipment_reference"),
