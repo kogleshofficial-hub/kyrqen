@@ -161,7 +161,7 @@ export async function PATCH(
     gross_weight: editedGrossWeight ?? (typeof next.gross_weight === "number" ? next.gross_weight : null),
     weight_unit: editedGrossWeight !== null ? "kg" : next.weight_unit,
     declared_value: editedAmount ?? (typeof next.declared_value === "number" ? next.declared_value : null),
-    declared_currency: textValue(next, "currency", "declared_currency")
+    declared_currency: textValue(next, "currency", "declared_currency")?.toUpperCase() ?? null
   };
 
   const logisticsValues = toLogisticsFieldValues(legacyCompatible, supplement);
@@ -175,9 +175,11 @@ export async function PATCH(
 
   const logisticsFields = createLogisticsFieldRecords(logisticsValues, "");
   const normalizedExtraction = {
-    ...next,
+    ...legacyCompatible,
     document_type: docType,
     ...logisticsValues,
+    primary_reference_number: reference,
+    shipment_reference: reference ?? textValue(legacyCompatible, "shipment_reference"),
     container_numbers: stringArray(next, "container_numbers"),
     hs_codes: hsCodes,
     logistics_fields: logisticsFields
