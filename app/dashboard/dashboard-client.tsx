@@ -244,7 +244,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       setError("Choose a PDF, JPG, JPEG, PNG, or WEBP file.");
       return;
     }
-    const acceptedTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+    const acceptedTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp", "application/octet-stream"];
     if (file.type && !acceptedTypes.includes(file.type.toLowerCase())) {
       setError("Choose a supported PDF or image file.");
       return;
@@ -342,7 +342,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               />
             </label>
             <div className="upload-actions">
-              <span className="upload-note">Files stay in a private workspace bucket. PDF text is parsed locally first. When enabled, text may be sent in order to Groq, OpenRouter, or Cloudflare Workers AI; each provider has its own limits and billing terms. Deterministic local parsing remains the final fallback. Upload customer documents only with authorization.</span>
+              <span className="upload-note">Files stay in a private workspace bucket. PDFs are parsed locally first. If the text layer is missing or short, selected scanned-page images—or uploaded JPG, PNG and WEBP files—may be sent to the configured Groq or OpenRouter vision provider. Review provider limits and data terms before uploading customer records. Unreadable documents remain available for manual review.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
@@ -367,7 +367,13 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                       ? "OpenRouter · free model router"
                       : result.extraction_method === "cloudflare_workers_ai"
                         ? "Cloudflare Workers AI · Llama 3.1 8B"
-                        : "Local deterministic text rules"}</span>
+                        : result.extraction_method === "groq_vision_api"
+                          ? "Groq Vision OCR · Qwen 3.8 27B"
+                          : result.extraction_method === "openrouter_vision_api"
+                            ? "OpenRouter Vision OCR"
+                            : result.extraction_method === "deterministic_image_review"
+                              ? "Manual image review required"
+                              : "Local deterministic text rules"}</span>
                   {result.shipment?.reference ? <span>Shipment: {result.shipment.reference}</span> : null}
                   {result.shipment?.tracking_number ? <span>Tracking: {result.shipment.tracking_number}</span> : null}
                 </div>
@@ -459,6 +465,8 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         </section>
       </div>
 
-      <DocumentReviewStudio documents={documents} />    </>
+      {documentError ? <p className="dashboard-error document-error-banner">{documentError}</p> : null}
+      <DocumentReviewStudio documents={documents} />
+    </>
   );
 }
