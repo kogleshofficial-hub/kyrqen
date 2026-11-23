@@ -1,9 +1,9 @@
-import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import { validateISO6346ContainerNumber } from "./compliance/iso6346.ts";
 import type {
   LogisticsDocumentType,
   LogisticsFieldValues,
   LogisticsValidationResult
-} from "@/types/logistics";
+} from "../types/logistics.ts";
 
 function hasText(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
