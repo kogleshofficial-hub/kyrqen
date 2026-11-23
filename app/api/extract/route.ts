@@ -514,6 +514,10 @@ function mergeProviderFields(
 ): ShipmentExtraction {
   const headingIsAuthoritative = local.extraction.classification_source === "document_heading";
   const modelHasClassification = model.document_type !== "unknown";
+  const localUniversal = local.extraction as typeof local.extraction & Partial<Pick<
+    ShipmentExtraction,
+    "primary_reference_number" | "transport_mode" | "vehicle_plate_number" | "driver_name"
+  >>;
   const tradeTerms = cleanModelValue(model.trade_terms) ?? local.extraction.incoterms;
 
   return ShipmentExtractionSchema.parse({
@@ -528,10 +532,10 @@ function mergeProviderFields(
       : modelHasClassification
         ? "ai_model"
         : local.extraction.classification_source,
-    primary_reference_number: cleanModelValue(model.primary_reference_number) ?? local.extraction.primary_reference_number,
-    transport_mode: model.transport_mode !== "unknown" ? model.transport_mode : local.extraction.transport_mode,
-    vehicle_plate_number: cleanModelValue(model.vehicle_plate_number) ?? local.extraction.vehicle_plate_number,
-    driver_name: cleanModelValue(model.driver_name) ?? local.extraction.driver_name,
+    primary_reference_number: cleanModelValue(model.primary_reference_number) ?? localUniversal.primary_reference_number ?? null,
+    transport_mode: model.transport_mode !== "unknown" ? model.transport_mode : localUniversal.transport_mode ?? "unknown",
+    vehicle_plate_number: cleanModelValue(model.vehicle_plate_number) ?? localUniversal.vehicle_plate_number ?? null,
+    driver_name: cleanModelValue(model.driver_name) ?? localUniversal.driver_name ?? null,
     bill_of_lading_number: cleanModelValue(model.bill_of_lading_number) ?? local.extraction.bill_of_lading_number,
     booking_reference: cleanModelValue(model.booking_reference) ?? local.extraction.booking_reference,
     shipment_reference: cleanModelValue(model.shipment_reference) ?? local.extraction.shipment_reference,
