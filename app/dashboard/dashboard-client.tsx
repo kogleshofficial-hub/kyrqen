@@ -2,8 +2,8 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { reviewDocumentAction } from "@/app/actions";
 import { TrackingShareButton } from "@/components/tracking-share-button";
+import { DocumentReviewStudio } from "@/components/DocumentReviewStudio";
 
 type Organization = { id: string; name: string; slug: string };
 type Shipment = {
@@ -83,7 +83,7 @@ type ExtractionResult = {
   fields?: Record<string, FieldRecord>;
   field_evidence?: Record<string, FieldEvidence>;
   duplicate?: { id: string; file_name: string; processing_status: string };
-  extraction_method?: "groq_api" | "openrouter_api" | "cloudflare_workers_ai" | "deterministic_pdf_text";
+  extraction_method?: "groq_api" | "openrouter_api" | "cloudflare_workers_ai" | "groq_vision_api" | "openrouter_vision_api" | "deterministic_image_review" | "deterministic_pdf_text";
   extraction_warnings?: string[];
   invalid_container_numbers?: Array<{
     containerNumber: string;
@@ -154,15 +154,21 @@ function extractionProviderLabel(value: string) {
   if (value === "groq_api") return "Groq · GPT-OSS 120B";
   if (value === "openrouter_api") return "OpenRouter · free router";
   if (value === "cloudflare_workers_ai") return "Cloudflare Workers AI · Llama 3.1 8B";
+  if (value === "groq_vision_api") return "Groq Vision · Qwen 3.8 27B";
+  if (value === "openrouter_vision_api") return "OpenRouter · Vision fallback";
+  if (value === "deterministic_image_review") return "Manual image review required";
   return "Deterministic local parser";
 }
 
 function documentTypeLabel(value: unknown) {
   if (typeof value !== "string") return "Unclassified";
   const labels: Record<string, string> = {
-    bill_of_lading: "Bill of Lading",
+    consignment_note: "Consignment Note",
     commercial_invoice: "Commercial Invoice",
+    delivery_order: "Delivery Order",
     packing_list: "Packing List",
+    bill_of_lading: "Bill of Lading",
+    air_waybill: "Air Waybill",
     customs_declaration: "Customs Declaration",
     other: "Other",
     unknown: "Unclassified"
@@ -213,7 +219,6 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
   const [organizationId, setOrganizationId] = useState(organizations[0]?.id ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const [reviewingDocumentId, setReviewingDocumentId] = useState<string | null>(null);
   const [result, setResult] = useState<ExtractionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -223,7 +228,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
     setResult(null);
 
     if (!file) {
-      setError("Choose a PDF document first.");
+      setError("Choose a PDF or image document first.");
       return;
     }
     if (!organizationId) {
@@ -231,11 +236,17 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       return;
     }
     if (file.size > 4 * 1024 * 1024) {
-      setError("The selected PDF is larger than 4 MB.");
+      setError("The selected document is larger than 4 MB.");
       return;
     }
-    if (file.type && file.type !== "application/pdf") {
-      setError("Choose a PDF file. Other file types are not accepted.");
+    const acceptedExtensions = /\\.(?:pdf|jpe?g|png|webp)$/i;
+    if (!acceptedExtensions.test(file.name)) {
+      setError("Choose a PDF, JPG, JPEG, PNG, or WEBP file.");
+      return;
+    }
+    const acceptedTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+    if (file.type && !acceptedTypes.includes(file.type.toLowerCase())) {
+      setError("Choose a supported PDF or image file.");
       return;
     }
 
@@ -254,7 +265,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       if (!response.ok) {
         if (response.status === 409 && payload.duplicate) {
           setError(
-            `This exact PDF already exists in this workspace as "${payload.duplicate.file_name}" (record ${payload.duplicate.id}). The existing record was kept; no second upload was stored.`
+            `This exact document already exists in this workspace as "${payload.duplicate.file_name}" (record ${payload.duplicate.id}). The existing record was kept; no second upload was stored.`
           );
           router.refresh();
           return;
@@ -300,7 +311,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         </section>
 
         <section className="panel">
-          <div className="panel-header"><h2>Document intake</h2><span>PDF / UP TO 4 MB</span></div>
+          <div className="panel-header"><h2>Document intake</h2><span>PDF / IMAGE · UP TO 4 MB</span></div>
           <form className="upload-panel-body" onSubmit={handleUpload}>
             <label className="field-label" htmlFor="upload-organization">Save to workspace</label>
             <select
@@ -316,12 +327,12 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
             <label className="upload-drop" htmlFor="shipment-pdf">
               <span className="upload-icon">↑</span>
               <strong>{file ? file.name : "Choose a shipping document"}</strong>
-              <span>{file ? formatFileSize(file.size) + " selected" : "PDF only · Bill of Lading, invoice, packing list"}</span>
+              <span>{file ? formatFileSize(file.size) + " selected" : "PDF, JPG, PNG or WEBP · freight documents and photos"}</span>
               <input
                 ref={fileInputRef}
                 id="shipment-pdf"
                 type="file"
-                accept="application/pdf,.pdf"
+                accept="application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png,image/webp,.webp"
                 onChange={(event) => {
                   const selected = event.target.files?.[0] ?? null;
                   setFile(selected);
@@ -448,137 +459,6 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         </section>
       </div>
 
-      <section className="panel document-panel">
-        <div className="panel-header"><h2>Document register</h2><span>LATEST {documents.length} OF ALL DOCUMENTS</span></div>
-        {documentError ? <p className="dashboard-error document-error-banner">{documentError}</p> : null}
-        <div className="document-table-wrap">
-          <table className="document-table">
-            <thead>
-              <tr><th>SOURCE FILE</th><th>UPLOADED</th><th>SHIPMENT LINK</th><th>PROCESSING</th><th>HUMAN REVIEW</th><th>ACTION</th></tr>
-            </thead>
-            <tbody>
-              {documents.length === 0 ? (
-                <tr><td className="table-empty" colSpan={6}>No documents in this workspace yet.<br />Upload a Bill of Lading, invoice or packing list to begin.</td></tr>
-              ) : documents.map((document) => {
-                const pendingReview = document.extraction_review_status === "pending";
-                const canApprove = pendingReview
-                  && document.processing_status === "processed"
-                  && document.missing_fields.length === 0;
-                const canReject = pendingReview && !document.shipment_id;
-                const isReviewing = reviewingDocumentId === document.id;
-
-                return (
-                  <tr key={document.id}>
-                    <td className="document-file-cell">
-                      <strong>{document.file_name}</strong>
-                      <small>{documentTypeLabel(document.document_type)} · {formatFileSize(document.file_size)}</small>
-                      <small>Extraction engine: {extractionProviderLabel(document.extraction_provider)}</small>
-                      {document.missing_fields.length > 0 ? (
-                        <small className="document-missing">Needs fields: {document.missing_fields.slice(0, 3).join(", ")}</small>
-                      ) : null}
-                      {document.processing_error ? <small className="document-error">{document.processing_error}</small> : null}
-                      <details className="document-review-details">
-                        <summary>Inspect extracted draft &amp; evidence</summary>
-                        {document.extracted_data ? (
-                          <div className="document-review-fields">
-                            {Object.entries(document.extracted_data)
-                              .filter(([, value]) => value !== null && value !== undefined && value !== "")
-                              .map(([key, value]) => {
-                                const evidence = document.field_evidence?.[key];
-                                const shownValue = Array.isArray(value)
-                                  ? value.map(String).join(", ")
-                                  : typeof value === "object"
-                                    ? JSON.stringify(value)
-                                    : String(value);
-                                return (
-                                  <div className="document-review-field" key={key}>
-                                    <strong>{key.replaceAll("_", " ")}</strong>
-                                    <span>{shownValue}</span>
-                                    {evidence?.source_line ? (
-                                      <small>Source line {evidence.line_number}: “{evidence.source_line}”</small>
-                                    ) : (
-                                      <small className="document-review-unverified">No deterministic source-line match. Verify this value in the original PDF.</small>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                          </div>
-                        ) : (
-                          <p className="document-review-note">No structured extraction is available for this record.</p>
-                        )}
-                        <div className="document-fingerprint">
-                          <span>SHA-256 fingerprint</span>
-                          <code>{document.sha256}</code>
-                        </div>
-                      </details>
-                    </td>
-                    <td>{formatDate(document.created_at)}</td>
-                    <td>{document.shipment_id ? "Linked to shipment" : "Not linked"}</td>
-                    <td><span className={"status-tag status-tag-" + document.processing_status}>{readableStatus(document.processing_status)}</span></td>
-                    <td className="document-review-cell">
-                      <span className={"status-tag " + (document.extraction_review_status === "approved"
-                        ? "status-tag-processed"
-                        : document.extraction_review_status === "rejected"
-                          ? "status-tag-failed"
-                          : "status-tag-needs_review")}>
-                        {readableStatus(document.extraction_review_status)}
-                      </span>
-                      {document.approved_at ? (
-                        <small className="document-review-note">
-                          Approved {formatDate(document.approved_at)}
-                          {document.approved_by ? " · by " + document.approved_by.slice(0, 8) : ""}
-                        </small>
-                      ) : null}
-                      {canApprove ? (
-                        <form
-                          action={reviewDocumentAction}
-                          className="document-review-form"
-                          onSubmit={() => setReviewingDocumentId(document.id)}
-                        >
-                          <input type="hidden" name="documentId" value={document.id} />
-                          <input type="hidden" name="decision" value="approve" />
-                          <button
-                            className="button button-primary review-action-button"
-                            type="submit"
-                            disabled={isReviewing}
-                          >
-                            {isReviewing ? "Saving decision…" : document.shipment_id ? "Confirm existing link" : "Approve & create shipment"}
-                          </button>
-                        </form>
-                      ) : pendingReview && !document.shipment_id ? (
-                        <small className="document-review-note">
-                          {document.missing_fields.length > 0
-                            ? "Resolve missing fields before approval."
-                            : "Awaiting validation before approval."}
-                        </small>
-                      ) : null}
-                      {canReject ? (
-                        <form
-                          action={reviewDocumentAction}
-                          className="document-review-form"
-                          onSubmit={() => setReviewingDocumentId(document.id)}
-                        >
-                          <input type="hidden" name="documentId" value={document.id} />
-                          <input type="hidden" name="decision" value="reject" />
-                          <button
-                            className="button button-secondary review-action-button"
-                            type="submit"
-                            disabled={isReviewing}
-                          >
-                            {isReviewing ? "Saving decision…" : "Reject document"}
-                          </button>
-                        </form>
-                      ) : null}
-                    </td>
-                    <td><a className="document-download" href={"/api/documents/" + document.id + "/download"}>Download PDF ↗</a></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div className="document-register-footnote">Downloads use short-lived signed links. Access is checked against your authenticated workspace membership.</div>
-      </section>
-    </>
+      <DocumentReviewStudio documents={documents} />    </>
   );
 }
