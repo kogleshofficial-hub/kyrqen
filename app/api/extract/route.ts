@@ -1100,6 +1100,20 @@ export async function POST(request: Request) {
       }, 422);
     }
 
+    const universalSupplement = extractUniversalLogisticsSupplement(
+      rawExtraction as unknown as Record<string, unknown>,
+      sourceText,
+      safeFileName
+    );
+    rawExtraction = ShipmentExtractionSchema.parse({
+      ...rawExtraction,
+      document_type: universalSupplement.document_type,
+      primary_reference_number: universalSupplement.primary_reference_number,
+      transport_mode: universalSupplement.transport_mode,
+      vehicle_plate_number: universalSupplement.vehicle_plate_number,
+      driver_name: universalSupplement.driver_name
+    });
+
     const extraction = normalizeExtraction(rawExtraction);
     invalidContainerNumbers = extraction.container_numbers
       .map((containerNumber) => ({
@@ -1113,39 +1127,46 @@ export async function POST(request: Request) {
         suggestedCorrection: item.validation.suggestedCorrection ?? ""
       }));
 
-    const shipmentReference = extraction.bill_of_lading_number
+    const logisticsValues = toLogisticsFieldValues(
+      extraction as unknown as Record<string, unknown>,
+      universalSupplement
+    );
+    const logisticsFields = createLogisticsFieldRecords(logisticsValues, sourceText);
+    const documentValidation = validateLogisticsDocument(logisticsValues);
+    const shipmentReference = extraction.primary_reference_number
+      ?? extraction.bill_of_lading_number
       ?? extraction.house_bill_of_lading_number
       ?? extraction.booking_reference
       ?? extraction.shipment_reference
       ?? extraction.tracking_number;
-    const requiredByDocument: Record<string, string[]> = {
-      bill_of_lading: ["shipment_reference", "shipper", "consignee", "origin_port", "destination_port"],
-      commercial_invoice: ["shipper", "consignee", "declared_value", "declared_currency"],
-      packing_list: ["package_count", "gross_weight", "weight_unit"],
-      customs_declaration: ["shipment_reference", "shipper", "consignee", "hs_codes"]
-    };
-    const requiredFields = requiredByDocument[extraction.document_type] ?? ["shipment_reference"];
-    const missingFields: string[] = [];
+    const missingFields = [...documentValidation.missing_fields];
 
-    for (const field of requiredFields) {
-      if (field === "shipment_reference") {
-        if (!shipmentReference) missingFields.push("shipment_reference_or_tracking_number");
-        continue;
-      }
-
-      const value = extraction[field as keyof ShipmentExtraction];
-      const isEmptyArray = Array.isArray(value) && value.length === 0;
-      if (value === null || value === undefined || value === "" || isEmptyArray) {
-        missingFields.push(field);
-      }
+    if (extraction.document_type === "customs_declaration" && extraction.hs_codes.length === 0) {
+      missingFields.push("hs_codes");
     }
-    if (invalidContainerNumbers.length > 0) missingFields.push("container_numbers_invalid_check_digit");
+
+    if (invalidContainerNumbers.length > 0) {
+      extractionWarnings.push(
+        "One or more container identifiers failed the ISO 6346 check digit. This is a warning only; verify the original identifiers before any operational use."
+      );
+    }
+    if (documentValidation.warnings.length > 0) {
+      extractionWarnings.push(...documentValidation.warnings);
+    }
     if (extraction.gross_weight !== null && extraction.net_weight !== null
       && extraction.net_weight > extraction.gross_weight) {
-      missingFields.push("net_weight_exceeds_gross_weight");
+      extractionWarnings.push("Net weight exceeds gross weight. Verify both values and their units against the source.");
     }
 
-    const fields = buildExtractedFieldRecords(extraction, sourceText, fieldEvidence);
+    const fields = {
+      ...buildExtractedFieldRecords(extraction, sourceText, fieldEvidence),
+      ...logisticsFields
+    };
+    const storedExtraction = {
+      ...extraction,
+      ...logisticsValues,
+      logistics_fields: logisticsFields
+    };
 
     const processingStatus = missingFields.length === 0 ? "processed" : "needs_review";
 
