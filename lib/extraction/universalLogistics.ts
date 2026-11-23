@@ -120,7 +120,8 @@ export function extractUniversalLogisticsSupplement(
   const driver = readLabel(lines, /\\bdriver(?:'s)?\\s*(?:name)?\\s*[:#=-]\\s*([A-Z][A-Z .'-]{2,79})/i);
 
   const modeLabel = readLabel(lines, /\\b(?:mode of transport|transport mode)\\s*[:#=-]\\s*(sea|ocean|road|truck|air|multimodal|multi-modal)\\b/i);
-  const modeToken = modeLabel.value?.toLowerCase() ?? "";
+  const suppliedMode = clean(extraction.transport_mode)?.toLowerCase() ?? "";
+  const modeToken = (modeLabel.value ?? suppliedMode).toLowerCase();
   let transportMode: TransportMode = modeToken.includes("sea") || modeToken.includes("ocean") ? "sea"
     : modeToken.includes("road") || modeToken.includes("truck") ? "road"
       : modeToken.includes("air") ? "air"
