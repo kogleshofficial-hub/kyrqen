@@ -1,5 +1,3 @@
-"use server";
-
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
@@ -53,18 +51,6 @@ function textValue(record: Record<string, unknown>, ...keys: string[]): string |
   for (const key of keys) {
     const value = record[key];
     if (typeof value === "string" && value.trim()) return value.trim().slice(0, 2000);
-  }
-  return null;
-}
-
-function numberValue(record: Record<string, unknown>, ...keys: string[]): number | null {
-  for (const key of keys) {
-    const value = record[key];
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-    if (typeof value === "string" && value.trim()) {
-      const parsed = Number(value.replace(/,/g, ""));
-      if (Number.isFinite(parsed)) return parsed;
-    }
   }
   return null;
 }
