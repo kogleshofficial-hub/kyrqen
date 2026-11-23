@@ -16,8 +16,8 @@ export type UniversalExtractionSupplement = {
 
 function clean(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const result = value.replace(/\\s+/g, " ").trim();
-  if (!result || /^(?:n\\/?a|na|none|unknown|tba|tbd|not provided|not available|placeholder)$/i.test(result)) {
+  const result = value.replace(/\s+/g, " ").trim();
+  if (!result || /^(?:n\/?a|na|none|unknown|tba|tbd|not provided|not available|placeholder)$/i.test(result)) {
     return null;
   }
   return result.slice(0, 2000);
@@ -33,11 +33,11 @@ function readLabel(lines: string[], label: RegExp): { value: string | null; snip
 }
 
 function classify(text: string, fileName: string): LogisticsFieldValues["document_type"] {
-  const headings = text.split(/\\r?\\n/).slice(0, 20).map((line) => line.trim().toUpperCase());
+  const headings = text.split(/\r?\n/).slice(0, 20).map((line) => line.trim().toUpperCase());
   const checks: Array<[LogisticsDocumentType, RegExp]> = [
     ["air_waybill", /^(?:ORIGINAL |COPY )?(?:MASTER |HOUSE )?AIR WAYBILL$|^AWB$/],
     ["consignment_note", /^(?:ROAD )?CONSIGNMENT NOTE$|^LORRY RECEIPT$|^GOODS RECEIPT$|^DELIVERY DOCKET$|^ROAD WAYBILL$/],
-    ["delivery_order", /^(?:DELIVERY ORDER|D\\/?O)$/],
+    ["delivery_order", /^(?:DELIVERY ORDER|D\/?O)$/],
     ["commercial_invoice", /^(?:COMMERCIAL |TAX )?INVOICE$/],
     ["packing_list", /^(?:DETAILED )?PACKING LIST$/],
     ["bill_of_lading", /^(?:(?:ORIGINAL|COPY|NON NEGOTIABLE|NEGOTIABLE) )?(?:OCEAN )?BILL OF LADING(?: SEA WAYBILL)?$|^SEA WAYBILL$/],
@@ -50,32 +50,32 @@ function classify(text: string, fileName: string): LogisticsFieldValues["documen
   }
 
   const name = fileName.toLowerCase().replace(/[_-]+/g, " ");
-  if (/\\b(?:air waybill|awb)\\b/.test(name)) return "air_waybill";
-  if (/\\b(?:consignment note|lorry receipt|delivery docket|road waybill)\\b/.test(name)) return "consignment_note";
-  if (/\\b(?:delivery order|d o)\\b/.test(name)) return "delivery_order";
-  if (/\\bcommercial invoice|tax invoice\\b/.test(name)) return "commercial_invoice";
-  if (/\\bpacking list\\b/.test(name)) return "packing_list";
-  if (/\\b(?:bill of lading|ocean bl|bol|sea waybill)\\b/.test(name)) return "bill_of_lading";
-  if (/\\b(?:customs declaration|customs k1|customs k2|manifest)\\b/.test(name)) return "customs_declaration";
+  if (/\b(?:air waybill|awb)\b/.test(name)) return "air_waybill";
+  if (/\b(?:consignment note|lorry receipt|delivery docket|road waybill)\b/.test(name)) return "consignment_note";
+  if (/\b(?:delivery order|d o)\b/.test(name)) return "delivery_order";
+  if (/\bcommercial invoice|tax invoice\b/.test(name)) return "commercial_invoice";
+  if (/\bpacking list\b/.test(name)) return "packing_list";
+  if (/\b(?:bill of lading|ocean bl|bol|sea waybill)\b/.test(name)) return "bill_of_lading";
+  if (/\b(?:customs declaration|customs k1|customs k2|manifest)\b/.test(name)) return "customs_declaration";
   return "unknown";
 }
 
 function referencePattern(type: LogisticsFieldValues["document_type"]): RegExp {
   switch (type) {
     case "consignment_note":
-      return /\\b(?:consignment(?: note)?|lorry receipt|l\\.?r\\.?|docket|road waybill|cn)\\s*(?:number|no\\.?|#)?\\s*[:#=-]\\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
+      return /\b(?:consignment(?: note)?|lorry receipt|l\.?r\.?|docket|road waybill|cn)\s*(?:number|no\.?|#)?\s*[:#=-]\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
     case "commercial_invoice":
-      return /\\b(?:commercial )?invoice\\s*(?:number|no\\.?|#)?\\s*[:#=-]\\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
+      return /\b(?:commercial )?invoice\s*(?:number|no\.?|#)?\s*[:#=-]\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
     case "delivery_order":
-      return /\\b(?:delivery order|d\\/?o)\\s*(?:number|no\\.?|#)?\\s*[:#=-]\\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
+      return /\b(?:delivery order|d\/?o)\s*(?:number|no\.?|#)?\s*[:#=-]\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
     case "air_waybill":
-      return /\\b(?:air waybill|master awb|house awb|awb)\\s*(?:number|no\\.?|#)?\\s*[:#=-]\\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
+      return /\b(?:air waybill|master awb|house awb|awb)\s*(?:number|no\.?|#)?\s*[:#=-]\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
     case "customs_declaration":
-      return /\\b(?:customs reference|customs ref|declaration number|declaration no\\.?|manifest number|k[12] reference|k[12] no\\.?)\\s*[:#=-]\\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
+      return /\b(?:customs reference|customs ref|declaration number|declaration no\.?|manifest number|k[12] reference|k[12] no\.?)\s*[:#=-]\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
     case "bill_of_lading":
-      return /\\b(?:(?:master )?bill of lading|m\\/?b\\/?l|b\\/?l|bl)\\s*(?:number|no\\.?|#)?\\s*[:#=-]\\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
+      return /\b(?:(?:master )?bill of lading|m\/?b\/?l|b\/?l|bl)\s*(?:number|no\.?|#)?\s*[:#=-]\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
     default:
-      return /\\b(?:reference|ref|document|job)\\s*(?:number|no\\.?|#)?\\s*[:#=-]\\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
+      return /\b(?:reference|ref|document|job)\s*(?:number|no\.?|#)?\s*[:#=-]\s*([A-Z0-9][A-Z0-9/_.-]{1,49})/i;
   }
 }
 
@@ -83,7 +83,7 @@ function parseWeightKg(amount: unknown, unit: unknown): number | null {
   if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 || typeof unit !== "string") {
     return null;
   }
-  const normalized = unit.toLowerCase().replace(/[.\\s]/g, "");
+  const normalized = unit.toLowerCase().replace(/[.\s]/g, "");
   const multiplier: Record<string, number> = {
     kg: 1, kgs: 1, kilogram: 1, kilograms: 1,
     lb: 0.45359237, lbs: 0.45359237, pound: 0.45359237, pounds: 0.45359237,
@@ -100,7 +100,7 @@ export function extractUniversalLogisticsSupplement(
   sourceText: string,
   fileName: string
 ): UniversalExtractionSupplement {
-  const lines = sourceText.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
+  const lines = sourceText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const headingType = classify(sourceText, fileName);
   const originalType = typeof extraction.document_type === "string"
     ? extraction.document_type
@@ -116,10 +116,10 @@ export function extractUniversalLogisticsSupplement(
     ?? clean(extraction.booking_reference)
     ?? clean(extraction.shipment_reference)
     ?? clean(extraction.tracking_number);
-  const plate = readLabel(lines, /\\b(?:vehicle|lorry|truck|tractor|registration|reg(?:istration)?|plate)\\s*(?:number|no\\.?|#)?\\s*[:#=-]\\s*([A-Z0-9 -]{4,20})/i);
-  const driver = readLabel(lines, /\\bdriver(?:'s)?\\s*(?:name)?\\s*[:#=-]\\s*([A-Z][A-Z .'-]{2,79})/i);
+  const plate = readLabel(lines, /\b(?:vehicle|lorry|truck|tractor|registration|reg(?:istration)?|plate)\s*(?:number|no\.?|#)?\s*[:#=-]\s*([A-Z0-9 -]{4,20})/i);
+  const driver = readLabel(lines, /\bdriver(?:'s)?\s*(?:name)?\s*[:#=-]\s*([A-Z][A-Z .'-]{2,79})/i);
 
-  const modeLabel = readLabel(lines, /\\b(?:mode of transport|transport mode)\\s*[:#=-]\\s*(sea|ocean|road|truck|air|multimodal|multi-modal)\\b/i);
+  const modeLabel = readLabel(lines, /\b(?:mode of transport|transport mode)\s*[:#=-]\s*(sea|ocean|road|truck|air|multimodal|multi-modal)\b/i);
   const suppliedMode = clean(extraction.transport_mode)?.toLowerCase() ?? "";
   const modeToken = (modeLabel.value ?? suppliedMode).toLowerCase();
   let transportMode: TransportMode = modeToken.includes("sea") || modeToken.includes("ocean") ? "sea"
@@ -131,9 +131,9 @@ export function extractUniversalLogisticsSupplement(
     if (documentType === "bill_of_lading") transportMode = "sea";
     else if (documentType === "air_waybill") transportMode = "air";
     else if (documentType === "consignment_note") transportMode = "road";
-    else if (/\\b(?:vessel|port of loading|port of discharge|ocean freight)\\b/i.test(sourceText)) transportMode = "sea";
-    else if (/\\b(?:flight no|air freight|airport|air waybill)\\b/i.test(sourceText)) transportMode = "air";
-    else if (/\\b(?:lorry|truck|vehicle plate|driver name|road freight)\\b/i.test(sourceText)) transportMode = "road";
+    else if (/\b(?:vessel|port of loading|port of discharge|ocean freight)\b/i.test(sourceText)) transportMode = "sea";
+    else if (/\b(?:flight no|air freight|airport|air waybill)\b/i.test(sourceText)) transportMode = "air";
+    else if (/\b(?:lorry|truck|vehicle plate|driver name|road freight)\b/i.test(sourceText)) transportMode = "road";
   }
 
   return {
