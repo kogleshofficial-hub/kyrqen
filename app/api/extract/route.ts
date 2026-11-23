@@ -835,7 +835,7 @@ export async function POST(request: Request) {
     if (!detectedContentType || detectedContentType !== declaredContentType) {
       return json({ error: "The file extension does not match the document's actual file signature." }, 400);
     }
-    if (file.type && file.type.toLowerCase() !== detectedContentType) {
+    if (file.type && !["application/octet-stream", detectedContentType].includes(file.type.toLowerCase())) {
       return json({ error: "The browser content type does not match the document's actual file signature." }, 415);
     }
     const contentType = detectedContentType;
@@ -996,6 +996,7 @@ export async function POST(request: Request) {
       invalidContainerNumbers = local.invalidContainerNumbers;
 
       const textProviders = getExtractionProviders();
+      const visionProviders = getVisionProviders();
       const needsVision = !isPdfDocument || local.text.length < 80;
       const imageDataUrls = needsVision
         ? isPdfDocument
@@ -1003,9 +1004,9 @@ export async function POST(request: Request) {
           : ["data:" + contentType + ";base64," + buffer.toString("base64")]
         : [];
 
-      if (needsVision && imageDataUrls.length > 0 && getVisionProviders().length > 0) {
+      if (needsVision && imageDataUrls.length > 0 && visionProviders.length > 0) {
         try {
-          const vision = await extractShipmentFieldsFromVision(imageDataUrls, getVisionProviders());
+          const vision = await extractShipmentFieldsFromVision(imageDataUrls, visionProviders);
           const visionLocal = {
             ...parseFreightDocumentText(vision.sourceText, safeFileName),
             text: vision.sourceText,
