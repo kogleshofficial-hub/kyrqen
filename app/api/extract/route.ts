@@ -161,6 +161,26 @@ function isPdf(buffer: Buffer) {
   return buffer.subarray(0, 1024).includes(Buffer.from("%PDF-"));
 }
 
+function detectUploadedContentType(buffer: Buffer): "application/pdf" | "image/jpeg" | "image/png" | "image/webp" | null {
+  if (buffer.subarray(0, 1024).includes(Buffer.from("%PDF-"))) return "application/pdf";
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "image/jpeg";
+  if (buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+  return null;
+}
+
+function contentTypeForExtension(fileName: string): string | null {
+  const extension = fileName.toLowerCase().split(".").pop() ?? "";
+  const types: Record<string, string> = {
+    pdf: "application/pdf",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+    webp: "image/webp"
+  };
+  return types[extension] ?? null;
+}
+
 const MAX_PROVIDER_TEXT_CHARS = 24_000;
 
 const ProviderShipmentFieldsSchema = z.object({
@@ -322,15 +342,6 @@ type VisionProviderConfig = {
 const VisionProviderOutputSchema = ProviderShipmentFieldsSchema.extend({
   source_text: z.string().max(MAX_PROVIDER_TEXT_CHARS)
 }).strict();
-
-const visionJsonSchema = {
-  ...providerJsonSchema,
-  properties: {
-    ...providerJsonSchema.properties,
-    source_text: { type: "string" }
-  },
-  required: [...providerJsonSchema.required, "source_text"]
-};
 
 function getVisionProviders(): VisionProviderConfig[] {
   const providers: VisionProviderConfig[] = [];
@@ -765,7 +776,7 @@ export async function POST(request: Request) {
 
     const contentLength = Number(request.headers.get("content-length") ?? "0");
     if (contentLength > MAX_FILE_BYTES + 64 * 1024) {
-      return json({ error: "The request is too large. Maximum PDF size is 4 MB." }, 413);
+      return json({ error: "The request is too large. Maximum document size is 4 MB." }, 413);
     }
 
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data")) {
@@ -808,25 +819,32 @@ export async function POST(request: Request) {
       return json({ error: "A valid organizationId is required." }, 400);
     }
     if (!(fileValue instanceof File)) {
-      return json({ error: "A PDF file is required." }, 400);
+      return json({ error: "A PDF, JPEG, PNG, or WEBP document is required." }, 400);
     }
 
     organizationId = organizationResult.data.toLowerCase();
     const file = fileValue;
 
     if (file.size < 1) return json({ error: "The uploaded file is empty." }, 400);
-    if (file.size > MAX_FILE_BYTES) return json({ error: "Maximum PDF size is 4 MB." }, 413);
-    if (!file.name.toLowerCase().endsWith(".pdf")) {
-      return json({ error: "Only PDF documents are accepted." }, 415);
-    }
-    if (file.type && file.type.toLowerCase() !== "application/pdf") {
-      return json({ error: "The file content type must be application/pdf." }, 415);
+    if (file.size > MAX_FILE_BYTES) return json({ error: "Maximum document size is 4 MB." }, 413);
+    const declaredContentType = contentTypeForExtension(file.name);
+    if (!declaredContentType) {
+      return json({ error: "Only PDF, JPG, JPEG, PNG, and WEBP documents are accepted." }, 415);
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    if (buffer.length !== file.size || !isPdf(buffer)) {
-      return json({ error: "The uploaded file does not have a valid PDF signature." }, 400);
+    if (buffer.length !== file.size) {
+      return json({ error: "The uploaded document could not be read completely." }, 400);
     }
+    const detectedContentType = detectUploadedContentType(buffer);
+    if (!detectedContentType || detectedContentType !== declaredContentType) {
+      return json({ error: "The file extension does not match the document's actual file signature." }, 400);
+    }
+    if (file.type && file.type.toLowerCase() !== detectedContentType) {
+      return json({ error: "The browser content type does not match the document's actual file signature." }, 415);
+    }
+    const contentType = detectedContentType;
+    const isPdfDocument = contentType === "application/pdf";
 
     // Membership is checked with the user's scoped client; the organization ID is never trusted alone.
     const { data: membership, error: membershipError } = await supabase
@@ -861,9 +879,10 @@ export async function POST(request: Request) {
     }
 
     documentId = randomUUID();
-    let safeFileName = (file.name.split(/[\\/]/).pop() ?? "shipment.pdf")
+    const fallbackName = isPdfDocument ? "shipment.pdf" : "shipment" + (contentType === "image/jpeg" ? ".jpg" : contentType === "image/png" ? ".png" : ".webp");
+    let safeFileName = (file.name.split(/[\\/]/).pop() ?? fallbackName)
       .replace(/[^a-zA-Z0-9._-]/g, "_")
-      .slice(0, 100) || "shipment.pdf";
+      .slice(0, 100) || fallbackName;
     storagePath = organizationId + "/" + documentId + "/" + safeFileName;
     const sha256 = createHash("sha256").update(buffer).digest("hex");
 
@@ -880,7 +899,7 @@ export async function POST(request: Request) {
 
     if (duplicateCheckError) {
       console.error("[Kyrqen] Duplicate-document check failed:", duplicateCheckError.code);
-      return json({ error: "Unable to verify whether this PDF already exists in the workspace." }, 500);
+      return json({ error: "Unable to verify whether this document already exists in the workspace." }, 500);
     }
 
     if (duplicateDocument?.processing_status === "failed"
@@ -898,7 +917,7 @@ export async function POST(request: Request) {
           message: retryError.message
         });
         return json({
-          error: "This PDF already exists, but its previous failed attempt could not be safely restarted.",
+          error: "This document already exists, but its previous failed attempt could not be safely restarted.",
           duplicate: {
             id: duplicateDocument.id,
             file_name: duplicateDocument.file_name,
@@ -925,7 +944,7 @@ export async function POST(request: Request) {
       const { error: uploadError } = await supabase.storage
         .from(BUCKET)
         .upload(storagePath, buffer, {
-          contentType: "application/pdf",
+          contentType,
           cacheControl: "3600",
           upsert: false
         });
@@ -941,7 +960,7 @@ export async function POST(request: Request) {
         document_type: "unknown",
         processing_status: "processing",
         file_name: safeFileName,
-        content_type: "application/pdf",
+        content_type: contentType,
         file_size: buffer.length,
         sha256,
         storage_path: storagePath,
@@ -968,21 +987,62 @@ export async function POST(request: Request) {
     }> = [];
 
     try {
-      // Always extract the PDF text locally first. It provides auditable source-line
-      // evidence and gives the no-key fallback a deterministic parsing path.
-      const local = await parseFreightPdfDeterministically(new Uint8Array(buffer), safeFileName);
+      const local: LocalPdfParse = isPdfDocument
+        ? await parseFreightPdfDeterministically(new Uint8Array(buffer), safeFileName)
+        : {
+            ...parseFreightDocumentText("", safeFileName),
+            text: "",
+            totalPages: 1,
+            textCharacters: 0
+          };
+
       fieldEvidence = local.fieldEvidence;
       sourceText = local.text;
       invalidContainerNumbers = local.invalidContainerNumbers;
 
-      const providers = getExtractionProviders();
-      if (providers.length > 0 && local.text.length >= 80) {
+      const textProviders = getExtractionProviders();
+      const needsVision = !isPdfDocument || local.text.length < 80;
+      const imageDataUrls = needsVision
+        ? isPdfDocument
+          ? await extractScannedPdfImageDataUrls(new Uint8Array(buffer))
+          : ["data:" + contentType + ";base64," + buffer.toString("base64")]
+        : [];
+
+      if (needsVision && imageDataUrls.length > 0 && getVisionProviders().length > 0) {
         try {
-          const result = await extractShipmentFieldsWithProvider(local.text, providers);
+          const vision = await extractShipmentFieldsFromVision(imageDataUrls, getVisionProviders());
+          const visionLocal = {
+            ...parseFreightDocumentText(vision.sourceText, safeFileName),
+            text: vision.sourceText,
+            totalPages: local.totalPages,
+            textCharacters: vision.sourceText.length
+          };
+          sourceText = vision.sourceText;
+          fieldEvidence = visionLocal.fieldEvidence;
+          invalidContainerNumbers = visionLocal.invalidContainerNumbers;
+          rawExtraction = mergeProviderFields(visionLocal, vision.extraction);
+          extractionMethod = vision.provider;
+          extractionWarnings = [
+            "Vision OCR was used. Verify every extracted value, especially handwritten, stamped, low-resolution, or ambiguous identifiers, against the original source.",
+            ...visionLocal.warnings
+          ];
+        } catch (visionError) {
+          const reason = visionError instanceof Error ? visionError.message : "unknown vision error";
+          console.warn("[Kyrqen] Vision OCR failed; preserving a reviewable draft:", reason);
+          rawExtraction = shipmentExtractionFromLocal(local);
+          extractionMethod = isPdfDocument ? "deterministic_pdf_text" : "deterministic_image_review";
+          extractionWarnings = [
+            "Vision OCR was unavailable or rejected the source image. Kyrqen retained a deterministic draft; an operator must inspect the original document.",
+            ...local.warnings
+          ];
+        }
+      } else if (textProviders.length > 0 && local.text.length >= 80) {
+        try {
+          const result = await extractShipmentFieldsWithProvider(local.text, textProviders);
           rawExtraction = mergeProviderFields(local, result.extraction);
           extractionMethod = result.provider;
           extractionWarnings = [
-            "AI-assisted extraction was used. Verify every field against the original document before operational use.",
+            "AI-assisted text extraction was used. Verify every field against the original document before operational use.",
             ...local.warnings
           ];
         } catch (providerError) {
@@ -997,11 +1057,15 @@ export async function POST(request: Request) {
         }
       } else {
         rawExtraction = shipmentExtractionFromLocal(local);
-        extractionMethod = "deterministic_pdf_text";
+        extractionMethod = isPdfDocument ? "deterministic_pdf_text" : "deterministic_image_review";
         extractionWarnings = [
-          providers.length === 0
-            ? "No hosted AI provider credentials are configured. Kyrqen used deterministic local PDF text rules only."
-            : "The PDF did not contain enough readable text for AI extraction. Kyrqen used deterministic local PDF text rules only.",
+          isPdfDocument
+            ? textProviders.length === 0 && !needsVision
+              ? "No hosted text-extraction provider credentials are configured. Kyrqen used deterministic local PDF text rules only."
+              : imageDataUrls.length === 0
+                ? "The PDF has no usable text layer or embedded page images for automatic OCR. Inspect the source manually."
+                : "No hosted vision provider credentials are configured. Kyrqen retained the deterministic extraction draft for manual review."
+            : "No hosted vision provider credentials are configured. Kyrqen retained the image privately for manual review.",
           ...local.warnings
         ];
       }
@@ -1026,12 +1090,12 @@ export async function POST(request: Request) {
       }
 
       const message = error instanceof Error ? error.message : "unknown error";
-      console.error("[Kyrqen] PDF extraction failed:", message);
+      console.error("[Kyrqen] Document extraction failed:", message);
       if (/PDF_PAGE_LIMIT|PDF_TEXT_LIMIT/.test(message)) {
         return json({ error: message, documentId }, 422);
       }
       return json({
-        error: "Kyrqen could not extract readable text from this PDF. The source document remains stored privately for manual review.",
+        error: "Kyrqen could not extract readable document data. The source file remains stored privately for manual review.",
         documentId
       }, 422);
     }
