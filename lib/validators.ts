@@ -52,7 +52,9 @@ export function validateLogisticsDocument(
   };
 
   const requirePositiveWeightOrPackages = (): void => {
-    const packageCountValid = Number.isSafeInteger(data.package_count) && (data.package_count ?? -1) >= 0;
+    const packageCountValid = typeof data.package_count === "number"
+      && Number.isSafeInteger(data.package_count)
+      && data.package_count >= 0;
     const weightValid = isPositive(data.gross_weight_kg);
     if (!packageCountValid && !weightValid) {
       missing.add("package_count_or_gross_weight_kg");
