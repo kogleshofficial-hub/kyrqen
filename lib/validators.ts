@@ -87,7 +87,12 @@ export function validateLogisticsDocument(
       break;
 
     case "packing_list":
-      requirePositiveWeightOrPackages();
+      if (!Number.isSafeInteger(data.package_count) || (data.package_count ?? -1) < 0) {
+        missing.add("package_count");
+      }
+      if (!isPositive(data.gross_weight_kg)) {
+        missing.add("gross_weight_kg");
+      }
       break;
 
     case "air_waybill":
