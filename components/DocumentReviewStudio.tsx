@@ -395,6 +395,7 @@ function evidenceFor(
         snippet: typeof item.source_snippet === "string" ? item.source_snippet : null
       };
     }
+    return null;
   }
 
   const source = evidence[key];
@@ -507,7 +508,8 @@ export function DocumentReviewStudio({ documents }: Props) {
       );
       const updatedData = {
         ...data,
-        document_type: documentType
+        document_type: documentType,
+        logistics_fields: {}
       };
       setLocalRecords((previous) => ({
         ...previous,
