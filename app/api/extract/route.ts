@@ -1111,17 +1111,19 @@ export async function POST(request: Request) {
     });
 
     const extraction = normalizeExtraction(rawExtraction);
-    invalidContainerNumbers = extraction.container_numbers
-      .map((containerNumber) => ({
-        containerNumber,
-        validation: validateISO6346ContainerNumber(containerNumber)
-      }))
-      .filter((item) => !item.validation.valid)
-      .map((item) => ({
-        containerNumber: item.containerNumber,
-        calculatedCheckDigit: item.validation.calculatedCheckDigit ?? -1,
-        suggestedCorrection: item.validation.suggestedCorrection ?? ""
-      }));
+    invalidContainerNumbers = extraction.document_type === "bill_of_lading"
+      ? extraction.container_numbers
+        .map((containerNumber) => ({
+          containerNumber,
+          validation: validateISO6346ContainerNumber(containerNumber)
+        }))
+        .filter((item) => !item.validation.valid)
+        .map((item) => ({
+          containerNumber: item.containerNumber,
+          calculatedCheckDigit: item.validation.calculatedCheckDigit ?? -1,
+          suggestedCorrection: item.validation.suggestedCorrection ?? ""
+        }))
+      : [];
 
     const logisticsValues = toLogisticsFieldValues(
       extraction as unknown as Record<string, unknown>,
