@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import type { Json } from "@/types/database.types";
 import { validateLogisticsDocument } from "@/lib/validators";
 import { createLogisticsFieldRecords, type LogisticsDocumentType, type TransportMode } from "@/types/logistics";
 import {
@@ -195,8 +196,8 @@ export async function PATCH(
   const { data: updateResult, error: updateError } = await supabase.rpc("update_kyrqen_document_draft", {
     p_document_id: documentId,
     p_document_type: docType,
-    p_extracted_data: normalizedExtraction,
-    p_field_evidence: nextEvidence,
+    p_extracted_data: normalizedExtraction as Json,
+    p_field_evidence: nextEvidence as Json,
     p_missing_fields: [...new Set(missingFields)]
   });
 
