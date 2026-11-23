@@ -134,6 +134,12 @@ export async function PATCH(
     "shipment_reference",
     "tracking_number"
   );
+  const editedGrossWeight = typeof next.gross_weight_kg === "number" && Number.isFinite(next.gross_weight_kg)
+    ? next.gross_weight_kg
+    : null;
+  const editedAmount = typeof next.total_amount === "number" && Number.isFinite(next.total_amount)
+    ? next.total_amount
+    : null;
 
   const supplement: UniversalExtractionSupplement = {
     document_type: docType,
@@ -143,7 +149,22 @@ export async function PATCH(
     driver_name: textValue(next, "driver_name")
   };
 
-  const logisticsValues = toLogisticsFieldValues(next, supplement);
+  const legacyCompatible = {
+    ...next,
+    primary_reference_number: reference,
+    shipment_reference: reference ?? textValue(next, "shipment_reference"),
+    shipper: textValue(next, "shipper_or_seller", "shipper"),
+    consignee: textValue(next, "consignee_or_buyer", "consignee"),
+    origin_port: textValue(next, "origin", "origin_port"),
+    destination_port: textValue(next, "destination", "destination_port"),
+    vessel_or_flight_number: textValue(next, "vessel_or_flight", "vessel_or_flight_number"),
+    gross_weight: editedGrossWeight ?? (typeof next.gross_weight === "number" ? next.gross_weight : null),
+    weight_unit: editedGrossWeight !== null ? "kg" : next.weight_unit,
+    declared_value: editedAmount ?? (typeof next.declared_value === "number" ? next.declared_value : null),
+    declared_currency: textValue(next, "currency", "declared_currency")
+  };
+
+  const logisticsValues = toLogisticsFieldValues(legacyCompatible, supplement);
   const validation = validateLogisticsDocument(logisticsValues);
   const missingFields = [...validation.missing_fields];
 
