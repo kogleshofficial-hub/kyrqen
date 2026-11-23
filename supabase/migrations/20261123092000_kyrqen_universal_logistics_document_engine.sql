@@ -134,6 +134,21 @@ $old_reference$;
     v_tracking
   );
 $new_reference$;
+  v_old_universal_gate text := $old_universal$
+  if v_reference is null and pg_catalog.cardinality(v_container_numbers) = 0 then
+    raise exception using errcode = '55000', message = 'A shipment reference or valid container identifier is required before approval.';
+  end if;
+$old_universal$;
+  v_new_universal text := $new_universal$
+  if v_reference is null then
+    raise exception using errcode = '55000', message = 'A primary document reference is required before approval.';
+  end if;
+
+  if nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
+     and nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null then
+    raise exception using errcode = '55000', message = 'At least one shipper or consignee party is required before approval.';
+  end if;
+$new_universal$;
   v_old_document_rules text := $old_rules$  if v_document.document_type = 'bill_of_lading' and ($old_rules$;
   v_new_document_rules text := $new_rules$
   if v_document.document_type in ('consignment_note', 'delivery_order') and (
@@ -200,6 +215,12 @@ begin
     v_definition := pg_catalog.replace(v_definition, v_old_reference, v_new_reference);
   elsif pg_catalog.strpos(v_definition, v_new_reference) = 0 then
     raise exception 'Expected shipment reference mapping was not found; review function was not changed.';
+  end if;
+
+  if pg_catalog.strpos(v_definition, v_old_universal) > 0 then
+    v_definition := pg_catalog.replace(v_definition, v_old_universal, v_new_universal);
+  elsif pg_catalog.strpos(v_definition, 'A primary document reference is required before approval.') = 0 then
+    raise exception 'Expected universal reference and party gate was not found; review function was not changed.';
   end if;
 
   if pg_catalog.strpos(v_definition, v_old_document_rules) > 0 then
