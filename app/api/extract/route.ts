@@ -157,10 +157,6 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
   };
 }
 
-function isPdf(buffer: Buffer) {
-  return buffer.subarray(0, 1024).includes(Buffer.from("%PDF-"));
-}
-
 function detectUploadedContentType(buffer: Buffer): "application/pdf" | "image/jpeg" | "image/png" | "image/webp" | null {
   if (buffer.subarray(0, 1024).includes(Buffer.from("%PDF-"))) return "application/pdf";
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "image/jpeg";
@@ -763,10 +759,9 @@ export async function POST(request: Request) {
     }
 
     const origin = request.headers.get("origin");
-    const configuredOrigin = process.env.NEXT_PUBLIC_APP_URL;
-    if (origin && configuredOrigin) {
+    if (origin) {
       try {
-        if (new URL(origin).origin !== new URL(configuredOrigin).origin) {
+        if (new URL(origin).origin !== new URL(request.url).origin) {
           return json({ error: "Cross-origin requests are not accepted." }, 403);
         }
       } catch {
@@ -931,7 +926,7 @@ export async function POST(request: Request) {
       safeFileName = duplicateDocument.file_name;
     } else if (duplicateDocument) {
       return json({
-        error: "This exact PDF already exists in this workspace. The existing document has been retained.",
+        error: "This exact document already exists in this workspace. The existing document has been retained.",
         duplicate: {
           id: duplicateDocument.id,
           file_name: duplicateDocument.file_name,
@@ -1145,7 +1140,7 @@ export async function POST(request: Request) {
       missingFields.push("hs_codes");
     }
 
-    if (invalidContainerNumbers.length > 0) {
+    if (extraction.document_type === "bill_of_lading" && invalidContainerNumbers.length > 0) {
       extractionWarnings.push(
         "One or more container identifiers failed the ISO 6346 check digit. This is a warning only; verify the original identifiers before any operational use."
       );
