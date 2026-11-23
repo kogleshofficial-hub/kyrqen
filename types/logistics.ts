@@ -69,7 +69,10 @@ export function createLogisticsFieldRecords(
   explicitSnippets: Partial<Record<keyof LogisticsFieldValues, string>> = {}
 ): LogisticsFieldRecords {
   const lines = sourceText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const output = {} as LogisticsFieldRecords;
+  const output: Record<keyof LogisticsFieldValues, LogisticsField<unknown>> = {} as Record<
+    keyof LogisticsFieldValues,
+    LogisticsField<unknown>
+  >;
 
   for (const key of Object.keys(values) as Array<keyof LogisticsFieldValues>) {
     const value = values[key];
@@ -86,10 +89,10 @@ export function createLogisticsFieldRecords(
       value,
       confidence: !present ? "not_present" : explicit ? "high" : matched ? "medium" : "unverified",
       source_snippet: matched ? matched.slice(0, 500) : null
-    } as LogisticsFieldRecords[typeof key];
+    };
   }
 
-  return output;
+  return output as LogisticsFieldRecords;
 }
 
 export function logisticsDocumentTypeLabel(value: string): string {
