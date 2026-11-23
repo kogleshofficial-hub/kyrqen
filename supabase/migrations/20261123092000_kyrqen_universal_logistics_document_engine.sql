@@ -218,7 +218,7 @@ begin
   end if;
 
   if pg_catalog.strpos(v_definition, v_old_universal_gate) > 0 then
-    v_definition := pg_catalog.replace(v_definition, v_old_universal, v_new_universal);
+    v_definition := pg_catalog.replace(v_definition, v_old_universal_gate, v_new_universal);
   elsif pg_catalog.strpos(v_definition, 'A primary document reference is required before approval.') = 0 then
     raise exception 'Expected universal reference and party gate was not found; review function was not changed.';
   end if;
