@@ -506,3 +506,101 @@ button, a { -webkit-tap-highlight-color: transparent; }
  .landing-roi-results strong { font-size:14px; }
  .landing-demo-badge { white-space:normal; }
 }
+
+
+/* Universal logistics document register and split-screen review studio */
+.document-review-studio { margin-top: 14px; }
+.document-review-studio-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; padding:20px 22px; border-bottom:1px solid var(--line); }
+.document-review-studio-heading h2 { margin:9px 0 5px; font-size:19px; letter-spacing:-.55px; }
+.document-review-studio-heading p { margin:0; color:#8392a3; font-size:10px; line-height:1.7; }
+.document-review-studio-count { flex-shrink:0; color:#748498; font-size:9px; font-weight:800; letter-spacing:1px; }
+.document-review-studio-empty { padding:42px 20px; color:#8593a4; text-align:center; font-size:11px; }
+.document-review-studio-layout { display:grid; grid-template-columns:minmax(245px,.72fr) minmax(0,1.55fr); min-height:610px; }
+.document-review-register { display:flex; flex-direction:column; min-width:0; border-right:1px solid var(--line); background:rgba(255,255,255,.012); }
+.document-review-register-header { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:16px 17px; border-bottom:1px solid var(--line); }
+.document-review-register-header strong { color:#e2e9f0; font-size:11px; }
+.document-review-register-header span { color:#718095; font-size:8px; }
+.document-review-register-list { display:flex; flex-direction:column; gap:7px; padding:10px; overflow-y:auto; max-height:750px; }
+.document-review-register-item { display:flex; flex-direction:column; align-items:flex-start; gap:7px; width:100%; padding:12px; border:1px solid transparent; border-radius:7px; color:#a6b3c0; background:transparent; text-align:left; cursor:pointer; transition:border-color .16s ease,background .16s ease; }
+.document-review-register-item:hover { border-color:rgba(162,181,200,.19); background:rgba(255,255,255,.025); }
+.document-review-register-item.is-active { border-color:rgba(230,109,76,.36); background:rgba(230,109,76,.07); }
+.document-review-register-item > strong { width:100%; color:#e3eaf1; font-size:10px; font-weight:650; line-height:1.5; overflow-wrap:anywhere; }
+.document-review-register-item > span:not(.document-type-badge) { color:#718196; font-size:8px; line-height:1.5; }
+.document-review-register-status { display:flex; align-items:center; gap:6px; text-transform:capitalize; }
+.document-review-register-footer { margin-top:auto; padding:14px; border-top:1px solid var(--line); color:#6d7d8f; font-size:8px; line-height:1.7; }
+.document-type-badge { display:inline-flex; align-items:center; max-width:100%; padding:5px 7px; border:1px solid rgba(161,178,198,.2); border-radius:5px; color:#bdc8d4; background:rgba(255,255,255,.025); font-size:8px; line-height:1.2; letter-spacing:.65px; font-weight:800; text-transform:uppercase; }
+.document-type-badge-sea { border-color:rgba(111,160,207,.3); color:#9fc6e6; background:rgba(111,160,207,.07); }
+.document-type-badge-road { border-color:rgba(220,170,108,.3); color:#e1b984; background:rgba(220,170,108,.07); }
+.document-type-badge-air { border-color:rgba(156,141,220,.3); color:#beb2ee; background:rgba(156,141,220,.07); }
+.document-type-badge-commercial { border-color:rgba(115,190,157,.3); color:#a6d6bd; background:rgba(115,190,157,.07); }
+.status-dot-small { display:inline-block; width:6px; height:6px; border-radius:50%; background:#7b8898; }
+.status-dot-processed { background:#77bd9b; }
+.status-dot-needs_review { background:#dda96e; }
+.status-dot-failed { background:#db897f; }
+.status-dot-processing { background:#91a9c4; }
+.document-review-editor { min-width:0; padding:20px; }
+.document-review-editor-top { display:flex; align-items:flex-start; justify-content:space-between; gap:15px; padding-bottom:15px; border-bottom:1px solid var(--line); }
+.document-review-editor-file { min-width:0; }
+.document-review-editor-file h3 { margin:9px 0 4px; color:#eff3f7; font-size:15px; font-weight:650; overflow-wrap:anywhere; }
+.document-review-editor-file p { margin:0; color:#738399; font-size:9px; }
+.document-review-source-link { flex-shrink:0; color:#e99a7a; font-size:9px; font-weight:750; text-decoration:none; }
+.document-review-source-link:hover { color:#ffc0a7; text-decoration:underline; }
+.document-review-state-row { display:flex; flex-wrap:wrap; align-items:center; gap:7px; padding:13px 0 15px; }
+.document-review-linked { color:#92b8a4; font-size:9px; }
+.document-review-editor-form { display:flex; flex-direction:column; gap:14px; }
+.document-review-field-wide { display:flex; flex-direction:column; gap:7px; padding:13px; border:1px solid rgba(230,109,76,.22); border-radius:7px; background:rgba(230,109,76,.035); }
+.document-review-field-wide label { color:#e6a184; font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:.6px; }
+.document-review-field-wide select { width:100%; min-height:39px; padding:0 10px; border:1px solid rgba(161,178,198,.2); border-radius:5px; color:#edf2f7; background:#0a1018; font-size:10px; }
+.document-review-field-wide small { color:#7d8da0; font-size:8px; line-height:1.5; }
+.document-review-field-group { min-width:0; padding:14px; border:1px solid var(--line); border-radius:7px; background:rgba(255,255,255,.012); }
+.document-review-group-title { margin-bottom:12px; color:#b5c2d0; font-size:9px; font-weight:800; letter-spacing:.9px; text-transform:uppercase; }
+.document-review-field-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.document-review-input-field { display:flex; flex-direction:column; min-width:0; gap:6px; }
+.document-review-input-field label { color:#aebbc8; font-size:9px; font-weight:650; }
+.document-review-input-field input, .document-review-input-field select { width:100%; min-width:0; min-height:37px; padding:8px 10px; border:1px solid rgba(161,178,198,.19); border-radius:5px; outline:none; color:#e3eaf1; background:#0a1018; font-size:10px; }
+.document-review-input-field input:focus, .document-review-input-field select:focus { border-color:#d17a5c; box-shadow:0 0 0 3px rgba(209,122,92,.1); }
+.document-review-input-field input:disabled, .document-review-input-field select:disabled { opacity:.65; cursor:not-allowed; }
+.document-review-input-field input::placeholder { color:#5e6c7e; }
+.document-review-input-field small { color:#718196; font-size:8px; line-height:1.55; overflow-wrap:anywhere; }
+.document-review-input-field .document-review-unverified { color:#c49a74; }
+.document-review-input-field .document-review-evidence-strong { color:#91c3a7; }
+.document-review-feedback { display:flex; flex-direction:column; gap:6px; padding:11px 12px; border:1px solid var(--line); border-radius:6px; font-size:9px; line-height:1.6; }
+.document-review-feedback strong { font-size:9px; }
+.document-review-feedback span { color:#aab7c5; }
+.document-review-feedback.is-warning { border-color:rgba(221,169,110,.28); background:rgba(221,169,110,.055); }
+.document-review-feedback.is-warning strong { color:#e5b982; }
+.document-review-feedback.is-advisory { border-color:rgba(130,159,190,.25); background:rgba(130,159,190,.05); }
+.document-review-feedback.is-advisory strong { color:#a9c5df; }
+.document-review-feedback.is-error { border-color:rgba(219,137,127,.3); color:#e99c92; background:rgba(219,137,127,.055); }
+.document-review-save-row { display:flex; align-items:center; justify-content:space-between; gap:14px; padding-top:2px; }
+.document-review-save-row > span { color:#8190a1; font-size:9px; }
+.document-review-save-row .button { flex-shrink:0; }
+.document-review-fingerprint { display:flex; flex-direction:column; gap:7px; margin-top:16px; padding:12px; border:1px solid var(--line); border-radius:6px; background:rgba(0,0,0,.12); }
+.document-review-fingerprint span { color:#7c8b9d; font-size:8px; font-weight:800; letter-spacing:.7px; text-transform:uppercase; }
+.document-review-fingerprint code { color:#9aaabc; font-size:8px; overflow-wrap:anywhere; }
+.document-review-actions { display:flex; align-items:center; justify-content:space-between; gap:15px; margin-top:14px; padding-top:15px; border-top:1px solid var(--line); }
+.document-review-actions > div:first-child { max-width:410px; }
+.document-review-actions strong { color:#e0e8ef; font-size:10px; }
+.document-review-actions p { margin:5px 0 0; color:#77879b; font-size:8px; line-height:1.6; }
+.document-review-action-buttons { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; }
+.document-review-action-buttons form { margin:0; }
+.document-review-action-buttons .button { min-height:35px; font-size:9px; white-space:nowrap; }
+.document-review-action-note { color:#d7aa79; font-size:8px; max-width:180px; line-height:1.5; text-align:right; }
+@media (max-width: 900px) {
+  .document-review-studio-layout { grid-template-columns:1fr; }
+  .document-review-register { border-right:0; border-bottom:1px solid var(--line); }
+  .document-review-register-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); max-height:360px; }
+  .document-review-register-footer { display:none; }
+}
+@media (max-width: 640px) {
+  .document-review-studio-heading { align-items:flex-start; padding:16px; }
+  .document-review-studio-heading h2 { font-size:16px; }
+  .document-review-studio-layout { min-height:0; }
+  .document-review-register-list { grid-template-columns:1fr; max-height:300px; }
+  .document-review-editor { padding:14px; }
+  .document-review-editor-top { flex-direction:column; }
+  .document-review-field-grid { grid-template-columns:1fr; }
+  .document-review-actions { align-items:flex-start; flex-direction:column; }
+  .document-review-action-buttons { width:100%; justify-content:flex-start; }
+  .document-review-save-row { align-items:flex-start; flex-direction:column; }
+}
