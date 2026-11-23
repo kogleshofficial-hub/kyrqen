@@ -62,6 +62,18 @@ $old$;
     'customs_declaration', 'other', 'unknown'
   ) then
 $new$;
+  v_old_provider text := $old_provider$
+  if coalesce(p_extraction_provider, '') not in (
+    'groq_api', 'openrouter_api', 'cloudflare_workers_ai', 'deterministic_pdf_text'
+  ) then
+$old_provider$;
+  v_new_provider text := $new_provider$
+  if coalesce(p_extraction_provider, '') not in (
+    'groq_api', 'openrouter_api', 'cloudflare_workers_ai',
+    'deterministic_pdf_text', 'groq_vision_api',
+    'openrouter_vision_api', 'deterministic_image_review'
+  ) then
+$new_provider$;
 begin
   select pg_catalog.pg_get_functiondef(
     'public.finalize_kyrqen_document(uuid,uuid,text,text,jsonb,jsonb,text,text[],text)'::regprocedure
@@ -80,6 +92,14 @@ begin
   end if;
 
   v_definition := pg_catalog.replace(v_definition, v_old, v_new);
+
+  if pg_catalog.strpos(v_definition, v_old_provider) > 0 then
+    v_definition := pg_catalog.replace(v_definition, v_old_provider, v_new_provider);
+  elsif pg_catalog.strpos(v_definition, '''groq_vision_api''') = 0
+     or pg_catalog.strpos(v_definition, '''deterministic_image_review''') = 0 then
+    raise exception 'Expected extraction-provider allow-list was not found; finalization function was not changed.';
+  end if;
+
   execute v_definition;
 end
 $finalize_upgrade$;
