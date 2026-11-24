@@ -14,6 +14,7 @@ import {
 } from "@/lib/extraction/universalLogistics";
 import { createLogisticsFieldRecords } from "@/types/logistics";
 import { validateLogisticsDocument } from "@/lib/validators";
+import { buildCustomsReviewWarnings, extractGoodsDescriptions, suggestHsCodes } from "@/lib/hs-classifier";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -1142,6 +1143,23 @@ export async function POST(request: Request) {
       ?? extraction.shipment_reference
       ?? extraction.tracking_number;
     const missingFields = [...documentValidation.missing_fields];
+    const customsRelevant = extraction.document_type === "commercial_invoice" || extraction.document_type === "packing_list";
+    const goodsDescriptions = customsRelevant
+      ? extractGoodsDescriptions(sourceText, extraction.cargo_description)
+      : [];
+    const hsCodeSuggestions = customsRelevant ? suggestHsCodes(goodsDescriptions) : [];
+    const customsReviewWarnings = customsRelevant
+      ? buildCustomsReviewWarnings({
+          sourceText,
+          incoterms: extraction.incoterms ?? extraction.trade_terms,
+          netWeight: extraction.net_weight,
+          grossWeight: extraction.gross_weight
+        })
+      : [];
+    const mergedHsCodes = [...new Set([
+      ...extraction.hs_codes,
+      ...hsCodeSuggestions.map((item) => item.hs_code)
+    ])];
 
     if (extraction.document_type === "customs_declaration" && extraction.hs_codes.length === 0) {
       missingFields.push("hs_codes");
@@ -1155,6 +1173,9 @@ export async function POST(request: Request) {
     if (documentValidation.warnings.length > 0) {
       extractionWarnings.push(...documentValidation.warnings);
     }
+    if (customsReviewWarnings.length > 0) {
+      extractionWarnings.push(...customsReviewWarnings.map((warning) => warning.message));
+    }
     if (extraction.gross_weight !== null && extraction.net_weight !== null
       && extraction.net_weight > extraction.gross_weight) {
       extractionWarnings.push("Net weight exceeds gross weight. Verify both values and their units against the source.");
@@ -1167,6 +1188,12 @@ export async function POST(request: Request) {
     const storedExtraction = {
       ...extraction,
       ...logisticsValues,
+      hs_codes: mergedHsCodes,
+      goods_descriptions: goodsDescriptions,
+      hs_code_suggestions: hsCodeSuggestions,
+      customs_review_warnings: customsReviewWarnings,
+      hs_code_review_status: hsCodeSuggestions.length > 0 ? "needs_review" : "no_suggestions",
+      hs_code_review_limit: "Rule-based suggestion only. Confirm product specifications and the current destination-country tariff schedule before filing.",
       logistics_fields: logisticsFields
     };
 
@@ -1251,6 +1278,8 @@ export async function POST(request: Request) {
       discrepancy_audit_warning: null,
       extraction_method: extractionMethod,
       extraction_warnings: extractionWarnings,
+      hs_code_suggestions: hsCodeSuggestions,
+      customs_review_warnings: customsReviewWarnings,
       invalid_container_numbers: invalidContainerNumbers,
       validation: {
         is_complete: missingFields.length === 0,
