@@ -130,8 +130,10 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
   const scacCandidate = cleanText(data.scac)?.replace(/\s+/g, "").toUpperCase() ?? null;
   const originLocode = cleanText(data.origin_unlocode)?.replace(/\s+/g, "").toUpperCase() ?? null;
   const destinationLocode = cleanText(data.destination_unlocode)?.replace(/\s+/g, "").toUpperCase() ?? null;
-  const hsCodes = [...new Set(data.hs_codes
-    .map((code) => code.replace(/[. -]/g, ""))
+  const hsCodes = [...new Set([
+    ...data.hs_codes,
+    ...data.goods_items.map((item) => item.hs_code ?? "")
+  ].map((code) => code.replace(/[. -]/g, ""))
     .filter((code) => /^\d{6}(?:\d{2}(?:\d{2})?)?$/.test(code)))];
 
   return {
