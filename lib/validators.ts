@@ -108,9 +108,13 @@ export function validateUniversalDocumentFields(
     }
   }
 
-  const invalidContainers = stringArray(fields.container_numbers)
-    .filter((containerNumber) => !validateISO6346ContainerNumber(containerNumber).valid);
-  if (invalidContainers.length > 0) missing.add("container_numbers_invalid_check_digit");
+  const hasSeaContainerContext = documentType === "bill_of_lading"
+    || fields.transport_mode === "sea";
+  if (hasSeaContainerContext) {
+    const invalidContainers = stringArray(fields.container_numbers)
+      .filter((containerNumber) => !validateISO6346ContainerNumber(containerNumber).valid);
+    if (invalidContainers.length > 0) missing.add("container_numbers_invalid_check_digit");
+  }
 
   return [...missing];
 }
