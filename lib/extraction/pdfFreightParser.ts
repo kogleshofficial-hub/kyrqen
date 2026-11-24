@@ -1,4 +1,4 @@
-import { extractText, getDocumentProxy } from "unpdf";
+import { extractText, getDocumentProxy, renderPageAsImage } from "unpdf";
 import { parseFreightDocumentText } from "@/lib/extraction/freightText";
 
 const MAX_PDF_PAGES = 40;
@@ -43,4 +43,53 @@ export async function parseFreightPdfDeterministically(
     totalPages: pdf.numPages,
     textCharacters: text.length
   };
+}
+
+
+export type VisionPageImage = {
+  pageNumber: number;
+  mimeType: "image/jpeg";
+  bytes: Uint8Array;
+};
+
+/**
+ * Renders at most three PDF pages for a single vision OCR request. The cap
+ * respects the provider's documented image-per-request limit and bounds CPU
+ * and memory usage on serverless deployments.
+ */
+export async function renderPdfPagesForVision(
+  pdfBytes: Uint8Array,
+  pageCount: number
+): Promise<VisionPageImage[]> {
+  const pdf = await getDocumentProxy(pdfBytes, {
+    maxImageSize: MAX_IMAGE_PIXELS,
+    isOffscreenCanvasSupported: false,
+    isImageDecoderSupported: false
+  });
+  if (pdf.numPages < 1 || pdf.numPages > MAX_PDF_PAGES) {
+    throw new Error("PDF_PAGE_LIMIT: Kyrqen accepts PDFs with 1–40 pages in this release.");
+  }
+
+  const count = Math.min(Math.max(1, pageCount), 3, pdf.numPages);
+  const pages: VisionPageImage[] = [];
+  for (let pageNumber = 1; pageNumber <= count; pageNumber += 1) {
+    const rendered = await renderPageAsImage(pdf, pageNumber, {
+      canvasImport: () => import("@napi-rs/canvas"),
+      width: 1600,
+      format: "jpeg",
+      quality: 0.82
+    });
+    if (typeof rendered === "string") {
+      throw new Error("PDF_RENDER_FAILED: Kyrqen could not render a PDF page for OCR.");
+    }
+    if (rendered.byteLength > 8 * 1024 * 1024) {
+      throw new Error("PDF_RENDER_LIMIT: A rendered page exceeds the 8 MB OCR limit.");
+    }
+    pages.push({
+      pageNumber,
+      mimeType: "image/jpeg",
+      bytes: rendered
+    });
+  }
+  return pages;
 }
