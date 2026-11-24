@@ -62,7 +62,7 @@ export default async function DashboardPage({
   let reviewCount = 0;
   let shipmentError: string | null = null;
   let documentError: string | null = null;
-  let financeEnabled = false;
+  let financeOrganizations: Organization[] = [];
 
   if (organizationIds.length > 0) {
     const [shipmentResult, documentResult, reviewResult, membershipResult] = await Promise.all([
@@ -85,7 +85,7 @@ export default async function DashboardPage({
         .eq("extraction_review_status", "pending"),
       supabase
         .from("organization_members")
-        .select("role")
+        .select("organization_id, role")
         .in("organization_id", organizationIds)
         .eq("user_id", authData.user.id)
     ]);
@@ -100,9 +100,12 @@ export default async function DashboardPage({
     if (reviewResult.error) {
       documentError = documentError ?? "The review queue count could not be loaded.";
     }
-    financeEnabled = (membershipResult.data ?? []).some((membership) =>
-      ["owner", "admin", "finance"].includes(membership.role)
+    const financeOrganizationIds = new Set(
+      (membershipResult.data ?? [])
+        .filter((membership) => ["owner", "admin", "finance"].includes(membership.role))
+        .map((membership) => membership.organization_id)
     );
+    financeOrganizations = organizations.filter((organization) => financeOrganizationIds.has(organization.id));
   }
 
   const params = await searchParams;
@@ -182,7 +185,7 @@ export default async function DashboardPage({
               documents={documents}
               shipmentError={shipmentError}
               documentError={documentError}
-              financeEnabled={financeEnabled}
+              financeOrganizations={financeOrganizations}
             />
           </>
         )}
