@@ -3,7 +3,12 @@
 
 alter table public.shipments
   add column if not exists vessel_eta timestamptz,
-  add column if not exists free_time_days integer not null default 5;
+  add column if not exists free_time_days integer not null default 5,
+  add column if not exists transport_mode text,
+  add column if not exists air_waybill_number text,
+  add column if not exists vehicle_registration text,
+  add column if not exists driver_name text,
+  add column if not exists country_of_origin text;
 
 do $$
 begin
@@ -56,6 +61,39 @@ before insert or update of vessel_eta, free_time_days, demurrage_deadline
 on public.shipments
 for each row
 execute function public.set_shipment_demurrage_deadline();
+
+-- Copy extended transport metadata to the shipment only when the existing
+-- transactional document review function links an approved draft.
+create or replace function public.sync_document_transport_metadata()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if new.shipment_id is not null
+     and (
+       old.shipment_id is distinct from new.shipment_id
+       or old.extracted_data is distinct from new.extracted_data
+     ) then
+    update public.shipments
+       set transport_mode = nullif(new.extracted_data ->> 'transport_mode', ''),
+           air_waybill_number = nullif(new.extracted_data ->> 'air_waybill_number', ''),
+           vehicle_registration = nullif(new.extracted_data ->> 'vehicle_registration', ''),
+           driver_name = nullif(new.extracted_data ->> 'driver_name', ''),
+           country_of_origin = nullif(new.extracted_data ->> 'country_of_origin', '')
+     where organization_id = new.organization_id
+       and id = new.shipment_id;
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists documents_sync_transport_metadata on public.documents;
+create trigger documents_sync_transport_metadata
+after update of shipment_id, extracted_data
+on public.documents
+for each row
+execute function public.sync_document_transport_metadata();
 
 -- Existing invoice_audits stores summary findings. This child table retains the
 -- exact quote/invoice amounts used to create each revenue-protection finding.
