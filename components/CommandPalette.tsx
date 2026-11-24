@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
-type ShipmentRecord = {
+export type CommandShipmentRecord = {
   id: string;
+  organization_id: string;
   reference: string | null;
   tracking_number: string | null;
   carrier: string | null;
@@ -12,6 +13,20 @@ type ShipmentRecord = {
   air_waybill_number?: string | null;
   vehicle_registration?: string | null;
   container_numbers?: string[] | null;
+  origin_port: string | null;
+  destination_port: string | null;
+  status: string;
+  created_at: string;
+  vessel_eta: string | null;
+  demurrage_deadline: string | null;
+  free_time_days: number;
+};
+
+type DocumentRecord = {
+  id: string;
+  file_name: string;
+  document_type: string;
+  extraction_review_status: string;
 };
 
 type DocumentRecord = {
@@ -27,12 +42,14 @@ type CommandItem = {
   detail: string;
   type: "action" | "shipment" | "document";
   action?: "upload" | "export";
+  shipment?: CommandShipmentRecord;
 };
 
 type Props = {
   shipments: ShipmentRecord[];
   documents: DocumentRecord[];
   onOpenDocument: (documentId: string) => void;
+  onOpenShipment: (shipment: CommandShipmentRecord) => void;
   onUpload: () => void;
   onExportCsv: () => void;
 };
@@ -45,12 +62,16 @@ export function CommandPalette({
   shipments,
   documents,
   onOpenDocument,
+  onOpenShipment,
   onUpload,
   onExportCsv
 }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [remoteShipments, setRemoteShipments] = useState<CommandShipmentRecord[]>([]);
+  const [remoteDocuments, setRemoteDocuments] = useState<DocumentRecord[]>([]);
+  const [remoteError, setRemoteError] = useState<string | null>(null);
 
   useEffect(() => {
     function handleGlobalShortcut(event: KeyboardEvent) {
@@ -66,6 +87,42 @@ export function CommandPalette({
     return () => window.removeEventListener("keydown", handleGlobalShortcut);
   }, []);
 
+  useEffect(() => {
+    const searchTerm = query.trim();
+    if (searchTerm.length < 2) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setRemoteError(null);
+      try {
+        const response = await fetch("/api/command-search?q=" + encodeURIComponent(searchTerm), {
+          method: "GET",
+          headers: { "x-kyrqen-request": "1" },
+          cache: "no-store",
+          signal: controller.signal
+        });
+        const payload = await response.json() as {
+          shipments?: CommandShipmentRecord[];
+          documents?: DocumentRecord[];
+          error?: string;
+        };
+        if (!response.ok) throw new Error(payload.error ?? "Workspace search failed.");
+        setRemoteShipments(payload.shipments ?? []);
+        setRemoteDocuments(payload.documents ?? []);
+      } catch (cause) {
+        if (cause instanceof DOMException && cause.name === "AbortError") return;
+        setRemoteShipments([]);
+        setRemoteDocuments([]);
+        setRemoteError(cause instanceof Error ? cause.message : "Workspace search failed.");
+      }
+    }, 180);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
   const items = useMemo<CommandItem[]>(() => {
     const search = normalize(query);
     const actions: CommandItem[] = [
@@ -73,20 +130,28 @@ export function CommandPalette({
       { id: "action-export", label: "Export shipment register as CSV", detail: "Download workspace shipment rows", type: "action", action: "export" }
     ];
 
-    const shipmentItems = shipments.map((shipment): CommandItem => ({
+    const shipmentMap = new Map<string, CommandShipmentRecord>();
+    for (const shipment of shipments) shipmentMap.set(shipment.id, shipment);
+    for (const shipment of remoteShipments) shipmentMap.set(shipment.id, shipment);
+    const shipmentItems = [...shipmentMap.values()].map((shipment): CommandItem => ({
       id: "shipment-" + shipment.id,
       label: shipment.reference ?? shipment.tracking_number ?? shipment.bill_of_lading_number ?? "Shipment without reference",
       detail: [
         shipment.bill_of_lading_number,
+        shipment.air_waybill_number,
         shipment.tracking_number,
         shipment.container_numbers?.join(" "),
         shipment.consignee,
         shipment.carrier
       ].filter(Boolean).join(" · ") || "Shipment record",
-      type: "shipment"
+      type: "shipment",
+      shipment
     }));
 
-    const documentItems = documents.map((record): CommandItem => ({
+    const documentMap = new Map<string, DocumentRecord>();
+    for (const record of documents) documentMap.set(record.id, record);
+    for (const record of remoteDocuments) documentMap.set(record.id, record);
+    const documentItems = [...documentMap.values()].map((record): CommandItem => ({
       id: "document-" + record.id,
       label: record.file_name,
       detail: record.document_type.replaceAll("_", " ") + " · " + record.extraction_review_status,
@@ -96,7 +161,7 @@ export function CommandPalette({
     const allItems = actions.concat(shipmentItems, documentItems);
     if (!search) return allItems.slice(0, 12);
     return allItems.filter((item) => normalize(item.label + " " + item.detail).includes(search)).slice(0, 18);
-  }, [documents, query, shipments]);
+  }, [documents, query, remoteDocuments, remoteShipments, shipments]);
 
   function execute(item: CommandItem | undefined) {
     if (!item) return;
@@ -112,6 +177,10 @@ export function CommandPalette({
     }
     if (item.type === "document") {
       onOpenDocument(item.id.slice("document-".length));
+      return;
+    }
+    if (item.shipment) {
+      onOpenShipment(item.shipment);
       return;
     }
     const target = window.document.getElementById(item.id);
@@ -157,7 +226,7 @@ export function CommandPalette({
             </div>
             <div className="command-list" role="listbox" aria-label="Commands and matching records">
               {items.length === 0 ? (
-                <p className="command-empty">No matching shipment or document was found.</p>
+                <p className="command-empty">{remoteError ?? (query.trim().length < 2 ? "Type at least two characters to search every workspace record." : "No matching shipment or document was found.")}</p>
               ) : items.map((item, index) => (
                 <button
                   type="button"
