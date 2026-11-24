@@ -97,6 +97,7 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
       ["transport_mode", "Transport mode"],
       ["bill_of_lading_number", "Master Bill of Lading"],
       ["air_waybill_number", "Air Waybill number"],
+      ["invoice_number", "Invoice number"],
       ["house_bill_of_lading_number", "House Bill of Lading"],
       ["booking_reference", "Booking reference"],
       ["shipment_reference", "Shipment reference"],
