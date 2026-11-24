@@ -156,8 +156,6 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(null);
     fetch("/api/documents/" + documentId + "/review", { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
