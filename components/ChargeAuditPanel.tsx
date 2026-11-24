@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 
 type ShipmentOption = {
   id: string;
@@ -10,6 +11,7 @@ type ShipmentOption = {
 
 type DocumentOption = {
   id: string;
+  organization_id: string;
   shipment_id: string | null;
   document_type: string;
   processing_status: string;
@@ -82,6 +84,7 @@ function isInvoiceSource(document: DocumentOption): boolean {
 }
 
 export function ChargeAuditPanel({ shipments, documents }: Props) {
+  const router = useRouter();
   const [shipmentId, setShipmentId] = useState(shipments[0]?.id ?? "");
   const [quoteDocumentId, setQuoteDocumentId] = useState("");
   const [invoiceDocumentId, setInvoiceDocumentId] = useState("");
@@ -90,17 +93,17 @@ export function ChargeAuditPanel({ shipments, documents }: Props) {
   const [result, setResult] = useState<AuditResponse | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const selectedShipment = shipments.find((shipment) => shipment.id === shipmentId) ?? null;
   const eligibleDocuments = useMemo(
     () => documents.filter((document) =>
-      document.shipment_id === shipmentId &&
+      document.organization_id === selectedShipment?.organization_id &&
+      (document.shipment_id === null || document.shipment_id === shipmentId) &&
       document.processing_status === "processed" &&
       document.extraction_review_status === "approved" &&
       Boolean(document.extracted_data)
     ),
-    [documents, shipmentId]
+    [documents, shipmentId, selectedShipment?.organization_id]
   );
-
-  const selectedShipment = shipments.find((shipment) => shipment.id === shipmentId) ?? null;
   const quoteOptions = eligibleDocuments.filter((document) =>
     document.id !== invoiceDocumentId && isQuoteSource(document)
   );
@@ -139,6 +142,7 @@ export function ChargeAuditPanel({ shipments, documents }: Props) {
       const payload = await response.json() as AuditResponse;
       if (!response.ok) throw new Error(payload.error ?? "The charge comparison could not be completed.");
       setResult(payload);
+      router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The charge comparison failed.");
     } finally {
@@ -250,7 +254,7 @@ export function ChargeAuditPanel({ shipments, documents }: Props) {
       {!shipmentId || eligibleDocuments.length === 0 ? (
         <p className="charge-audit-note">
           {selectedShipment
-            ? "Link and approve the carrier quote and final invoice on this shipment before running the comparison."
+            ? "Choose approved quote and invoice documents from this workspace. When the audit is saved, Kyrqen links both documents to this shipment in the same database transaction."
             : "Choose a shipment with approved source documents to begin."}
         </p>
       ) : null}
