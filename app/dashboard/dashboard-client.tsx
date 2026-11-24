@@ -387,6 +387,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                         <span className={countdown.className} title={shipment.demurrage_deadline ?? shipment.vessel_eta ?? "No ETA recorded"}>{countdown.label}</span>
                         {shipment.status !== "delivered" ? (
                           <FreeTimeEditor
+                            key={[shipment.id, shipment.vessel_eta ?? "", shipment.free_time_days, shipment.demurrage_deadline ?? ""].join("|")}
                             shipmentId={shipment.id}
                             vesselEta={shipment.vessel_eta}
                             freeTimeDays={shipment.free_time_days}
