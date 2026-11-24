@@ -418,9 +418,6 @@ export async function POST(request: Request) {
     return json({ error: "The comparison could not be saved. No documents were linked." }, 500);
   }
 
-  return json({ error: "The charge comparison was calculated, but its audit record could not be saved." }, 500);
-  }
-
   return json({
     success: true,
     auditId,
