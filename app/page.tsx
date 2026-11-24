@@ -78,7 +78,7 @@ export default function HomePage() {
               Deterministic Intelligence for Global Trade
             </div>
             <h1 className="mt-7 max-w-3xl text-[clamp(2.75rem,6vw,5.4rem)] font-semibold leading-[0.98] tracking-[-0.075em] text-slate-950">
-              Freight documents into <span className="text-slate-500">operational truth.</span>
+              Catch document mismatches <span className="text-slate-500">before you approve a shipment.</span>
             </h1>
             <p className="mt-7 max-w-xl text-base leading-8 text-slate-600 sm:text-lg">
               Kyrqen turns Bills of Lading, invoices and packing lists into structured shipment drafts, compares the evidence between documents, and gives authorized teams a controlled path to approval and client updates.
