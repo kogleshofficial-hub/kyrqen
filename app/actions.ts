@@ -20,6 +20,12 @@ function makeSlug(name: string) {
   return (base || "workspace") + "-" + suffix;
 }
 
+function makeInboundEmailAlias(slug: string) {
+  // A unique, hard-to-guess routing alias. The full alias is stored in the
+  // organization row and is never derived from a user's email address.
+  return slug + "-" + randomUUID().replace(/-/g, "").slice(0, 20);
+}
+
 export async function createOrganizationAction(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
   if (name.length < 2 || name.length > 150) {
@@ -33,6 +39,7 @@ export async function createOrganizationAction(formData: FormData) {
   const { error } = await supabase.from("organizations").insert({
     name,
     slug: makeSlug(name),
+    inbound_email_alias: makeInboundEmailAlias(makeSlug(name)),
     created_by: authData.user.id
   });
 
