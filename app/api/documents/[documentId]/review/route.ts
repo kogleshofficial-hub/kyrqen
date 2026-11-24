@@ -49,6 +49,9 @@ function arrayOfStrings(value: unknown): string[] {
 
 function validateDraft(documentType: typeof DOCUMENT_TYPES[number], data: Record<string, unknown>) {
   const missing: string[] = [];
+  if (documentType === "other" || documentType === "unknown") {
+    missing.push("document_type_requires_manual_classification");
+  }
   const reference = text(data.primary_reference_number)
     ?? text(data.bill_of_lading_number)
     ?? text(data.house_bill_of_lading_number)
