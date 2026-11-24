@@ -37,6 +37,7 @@ const ShipmentExtractionSchema = z.object({
   driver_name: z.string().nullable(),
   country_of_origin: z.string().nullable(),
   shipment_reference: z.string().nullable(),
+  invoice_number: z.string().nullable(),
   bill_of_lading_number: z.string().nullable(),
   house_bill_of_lading_number: z.string().nullable(),
   booking_reference: z.string().nullable(),
@@ -136,6 +137,7 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
       ?? cleanText(data.bill_of_lading_number)
       ?? cleanText(data.house_bill_of_lading_number)
       ?? cleanText(data.air_waybill_number)
+      ?? cleanText(data.invoice_number)
       ?? cleanText(data.booking_reference)
       ?? cleanText(data.shipment_reference)
       ?? cleanText(data.tracking_number),
@@ -145,6 +147,7 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     driver_name: cleanText(data.driver_name),
     country_of_origin: cleanText(data.country_of_origin),
     shipment_reference: cleanText(data.shipment_reference),
+    invoice_number: cleanText(data.invoice_number),
     bill_of_lading_number: cleanText(data.bill_of_lading_number)?.toUpperCase() ?? null,
     house_bill_of_lading_number: cleanText(data.house_bill_of_lading_number)?.toUpperCase() ?? null,
     booking_reference: cleanText(data.booking_reference)?.toUpperCase() ?? null,
@@ -609,6 +612,7 @@ function buildNormalizedFieldEvidence(
         "bill_of_lading_number",
         "house_bill_of_lading_number",
         "air_waybill_number",
+        "invoice_number",
         "booking_reference",
         "shipment_reference",
         "tracking_number"
