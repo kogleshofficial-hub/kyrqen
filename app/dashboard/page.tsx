@@ -68,15 +68,15 @@ export default async function DashboardPage({
   let shipmentError: string | null = null;
   let documentError: string | null = null;
   let financeOrganizations: Organization[] = [];
-  let mismatchCount = 0;
-  let freeTimeAlertCount = 0;
+  let mismatchCount: number | null = null;
+  let freeTimeAlertCount: number | null = null;
 
   if (organizationIds.length > 0) {
     const alertCutoff = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
     const [shipmentResult, documentResult, reviewResult, membershipResult, riskResult, freeTimeResult] = await Promise.all([
       supabase
         .from("shipments")
-         .select("id, organization_id, reference, tracking_number, carrier, consignee, bill_of_lading_number, air_waybill_number, vehicle_registration, container_numbers, origin_port, destination_port, status, created_at, vessel_eta, demurrage_deadline, free_time_days", { count: "exact" })
+        .select("id, organization_id, reference, tracking_number, carrier, consignee, bill_of_lading_number, air_waybill_number, vehicle_registration, container_numbers, origin_port, destination_port, status, created_at, vessel_eta, demurrage_deadline, free_time_days", { count: "exact" })
         .in("organization_id", organizationIds)
         .order("created_at", { ascending: false })
         .limit(30),
@@ -103,6 +103,7 @@ export default async function DashboardPage({
         .in("organization_id", organizationIds)
         .in("status", ["in_transit", "arrived"])
         .not("demurrage_deadline", "is", null)
+        .gte("demurrage_deadline", new Date().toISOString())
         .lte("demurrage_deadline", alertCutoff)
     ]);
 
@@ -112,9 +113,9 @@ export default async function DashboardPage({
     documents = (documentResult.data ?? []) as DocumentRecord[];
     shipmentCount = shipmentResult.count ?? shipments.length;
     documentCount = documentResult.count ?? documents.length;
-    reviewCount = reviewResult.count ?? 0;
-    mismatchCount = riskResult.data?.[0]?.open_cross_document_findings ?? 0;
-    freeTimeAlertCount = freeTimeResult.count ?? 0;
+    reviewCount = reviewResult.error ? null : reviewResult.count ?? 0;
+    mismatchCount = riskResult.error ? null : riskResult.data?.[0]?.open_cross_document_findings ?? 0;
+    freeTimeAlertCount = freeTimeResult.error ? null : freeTimeResult.count ?? 0;
     if (reviewResult.error) {
       documentError = documentError ?? "The review queue count could not be loaded.";
     }
