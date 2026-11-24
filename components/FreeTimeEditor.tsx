@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 type Props = {
@@ -40,11 +40,6 @@ export function FreeTimeEditor({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
-    setEtaValue(toLocalDateTime(vesselEta));
-    setFreeDaysValue(String(freeTimeDays ?? 5));
-    setDeadlineValue(toLocalDateTime(demurrageDeadline));
-  }, [vesselEta, freeTimeDays, demurrageDeadline]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
