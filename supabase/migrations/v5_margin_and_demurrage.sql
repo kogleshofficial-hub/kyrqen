@@ -122,3 +122,110 @@ create policy invoice_audit_line_items_insert
   );
 
 -- Audit line items are deliberately append-only. Corrections are new audit records.
+
+
+-- Insert audit summary and detail rows atomically under the caller's RLS context.
+create or replace function public.create_invoice_charge_audit(
+  p_organization_id uuid,
+  p_currency text,
+  p_line_items jsonb,
+  p_dispute_email_draft text default null,
+  p_shipment_id uuid default null,
+  p_quote_document_id uuid default null,
+  p_invoice_document_id uuid default null
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_audit_id uuid;
+  v_quoted_total numeric(14,2);
+  v_invoiced_total numeric(14,2);
+  v_discrepancy_total numeric(14,2);
+  v_needs_review boolean;
+  v_item record;
+begin
+  if (select auth.uid()) is null then
+    raise exception using errcode = '42501', message = 'Authentication required.';
+  end if;
+  if not private.is_org_member(
+    p_organization_id,
+    array['owner', 'admin', 'finance']::public.organization_role[]
+  ) then
+    raise exception using errcode = '42501', message = 'Finance audit permission required.';
+  end if;
+  if p_currency !~ '^[A-Z]{3}$' then
+    raise exception using errcode = '22023', message = 'A valid ISO currency code is required.';
+  end if;
+  if pg_catalog.jsonb_typeof(p_line_items) <> 'array'
+     or pg_catalog.jsonb_array_length(p_line_items) < 1
+     or pg_catalog.jsonb_array_length(p_line_items) > 6 then
+    raise exception using errcode = '22023', message = 'Provide between one and six freight charge line items.';
+  end if;
+
+  if exists (
+    select 1
+    from pg_catalog.jsonb_to_recordset(p_line_items)
+      as x(charge_code text, quoted_amount numeric, invoiced_amount numeric)
+    where x.charge_code not in (
+      'base_ocean_freight', 'baf_fuel_surcharge', 'thc_terminal_handling',
+      'documentation_fee', 'detention_demurrage', 'total_amount'
+    )
+      or x.quoted_amount is null
+      or x.invoiced_amount is null
+      or x.quoted_amount < 0
+      or x.invoiced_amount < 0
+  ) then
+    raise exception using errcode = '22023', message = 'A charge code or amount is invalid.';
+  end if;
+
+  if exists (
+    select 1
+    from pg_catalog.jsonb_to_recordset(p_line_items)
+      as x(charge_code text, quoted_amount numeric, invoiced_amount numeric)
+    group by x.charge_code
+    having pg_catalog.count(*) > 1
+  ) then
+    raise exception using errcode = '22023', message = 'Each charge code may appear only once in an audit.';
+  end if;
+
+  select
+    pg_catalog.round(pg_catalog.sum(x.quoted_amount), 2),
+    pg_catalog.round(pg_catalog.sum(x.invoiced_amount), 2),
+    pg_catalog.round(pg_catalog.sum(pg_catalog.abs(x.invoiced_amount - x.quoted_amount)), 2),
+    pg_catalog.bool_or(pg_catalog.abs(x.invoiced_amount - x.quoted_amount) > 1.00)
+  into v_quoted_total, v_invoiced_total, v_discrepancy_total, v_needs_review
+  from pg_catalog.jsonb_to_recordset(p_line_items)
+    as x(charge_code text, quoted_amount numeric, invoiced_amount numeric);
+
+  insert into public.invoice_audits (
+    organization_id, shipment_id, quote_document_id, invoice_document_id,
+    status, currency, quoted_total, invoiced_total, discrepancy_total,
+    findings, dispute_email_draft, created_by
+  ) values (
+    p_organization_id, p_shipment_id, p_quote_document_id, p_invoice_document_id,
+    case when coalesce(v_needs_review, false) then 'needs_review' else 'matched' end,
+    p_currency, v_quoted_total, v_invoiced_total, v_discrepancy_total,
+    p_line_items, p_dispute_email_draft, (select auth.uid())
+  )
+  returning id into v_audit_id;
+
+  for v_item in
+    select *
+    from pg_catalog.jsonb_to_recordset(p_line_items)
+      as x(charge_code text, quoted_amount numeric, invoiced_amount numeric)
+  loop
+    insert into public.invoice_audit_line_items (
+      organization_id, invoice_audit_id, charge_code,
+      quoted_amount, invoiced_amount, currency, created_by
+    ) values (
+      p_organization_id, v_audit_id, v_item.charge_code,
+      v_item.quoted_amount, v_item.invoiced_amount, p_currency, (select auth.uid())
+    );
+  end loop;
+
+  return v_audit_id;
+end;
+$$;
