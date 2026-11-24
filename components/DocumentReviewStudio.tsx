@@ -9,7 +9,9 @@ type DocumentType =
   | "customs_declaration"
   | "consignment_note"
   | "delivery_order"
-  | "air_waybill";
+  | "air_waybill"
+  | "other"
+  | "unknown";
 
 type Evidence = {
   source_snippet?: string | null;
@@ -45,7 +47,9 @@ const DOCUMENT_TYPES: Array<{ value: DocumentType; label: string }> = [
   { value: "customs_declaration", label: "Customs Declaration" },
   { value: "consignment_note", label: "Consignment Note" },
   { value: "delivery_order", label: "Delivery Order" },
-  { value: "air_waybill", label: "Air Waybill" }
+  { value: "air_waybill", label: "Air Waybill" },
+  { value: "other", label: "Other document" },
+  { value: "unknown", label: "Unclassified" }
 ];
 
 const NUMBER_FIELDS: Array<[string, string]> = [
@@ -166,7 +170,7 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
         setDraft(record.extracted_data ?? {});
         setDocumentType(DOCUMENT_TYPES.some((type) => type.value === record.document_type)
           ? record.document_type
-          : "bill_of_lading");
+          : "unknown");
         setMissingFields(record.missing_fields ?? []);
       })
       .catch((cause) => {
