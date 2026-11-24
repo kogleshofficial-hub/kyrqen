@@ -496,3 +496,17 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .upload-drop { min-height:170px; }
   .upload-drop .upload-icon { width:48px; height:48px; }
 }
+
+
+.review-collapsible-section { padding:0; overflow:hidden; }
+.review-collapsible-section > summary { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:42px; padding:12px; color:#d5dee8; font-size:9px; font-weight:850; letter-spacing:.9px; text-transform:uppercase; cursor:pointer; list-style:none; }
+.review-collapsible-section > summary::-webkit-details-marker { display:none; }
+.review-collapsible-section > summary::after { content:"+"; color:#91a0b2; font-family:ui-monospace,monospace; font-size:16px; }
+.review-collapsible-section[open] > summary::after { content:"−"; }
+.review-collapsible-section > summary span { margin-left:auto; color:#697b8f; font-size:8px; font-weight:500; letter-spacing:0; text-transform:none; }
+.review-collapsible-section[open] > summary { border-bottom:1px solid var(--line); }
+.review-collapsible-section > .review-editor-grid { padding:12px; }
+@media (max-width: 640px) {
+  .review-collapsible-section > summary { min-height:48px; }
+  .upload-panel-body button, .upload-panel-body .button, .upload-panel-body .upload-file-label { min-height:48px; }
+}
