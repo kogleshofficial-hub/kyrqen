@@ -15,6 +15,7 @@ import {
 import { createLogisticsFieldRecords } from "@/types/logistics";
 import { validateLogisticsDocument } from "@/lib/validators";
 import { buildCustomsReviewWarnings, extractGoodsDescriptions, suggestHsCodes } from "@/lib/hs-classifier";
+import { extractCarrierChargeLineItems } from "@/lib/compliance/chargeLineItems";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -1116,6 +1117,7 @@ export async function POST(request: Request) {
     });
 
     const extraction = normalizeExtraction(rawExtraction);
+    const chargeLineItems = extractCarrierChargeLineItems(sourceText, extraction.declared_currency);
     invalidContainerNumbers = extraction.document_type === "bill_of_lading"
       ? extraction.container_numbers
         .map((containerNumber) => ({
@@ -1189,6 +1191,7 @@ export async function POST(request: Request) {
       ...extraction,
       ...logisticsValues,
       hs_codes: mergedHsCodes,
+      charge_line_items: chargeLineItems,
       goods_descriptions: goodsDescriptions,
       hs_code_suggestions: hsCodeSuggestions,
       customs_review_warnings: customsReviewWarnings,
