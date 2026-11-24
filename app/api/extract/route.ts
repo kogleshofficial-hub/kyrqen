@@ -18,6 +18,14 @@ const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_UPLOADS_PER_MINUTE = 8;
 const ALLOWED_ROLES = ["owner", "admin", "ops"] as const;
 
+const GoodsItemSchema = z.object({
+  description: z.string().trim().min(1).max(500),
+  quantity: z.number().finite().nonnegative().nullable(),
+  unit: z.string().trim().max(60).nullable(),
+  hs_code: z.string().trim().max(20).nullable(),
+  country_of_origin: z.string().trim().max(100).nullable()
+}).strict();
+
 const ShipmentExtractionSchema = z.object({
   document_type: z.enum([
     "bill_of_lading",
@@ -69,7 +77,8 @@ const ShipmentExtractionSchema = z.object({
   declared_value: z.number().nullable(),
   declared_currency: z.string().nullable(),
   hs_codes: z.array(z.string()).max(100),
-  cargo_description: z.string().nullable()
+  cargo_description: z.string().nullable(),
+  goods_items: z.array(GoodsItemSchema).max(100).default([])
 }).strict();
 
 type ShipmentExtraction = z.infer<typeof ShipmentExtractionSchema>;
@@ -300,7 +309,23 @@ const providerJsonSchema = {
     declared_currency: nullableString,
     hs_codes: { type: "array", items: { type: "string" }, maxItems: 100 },
     cargo_description: nullableString,
-    country_of_origin: nullableString
+    country_of_origin: nullableString,
+    goods_items: {
+      type: "array",
+      maxItems: 100,
+      items: {
+        type: "object",
+        properties: {
+          description: { type: "string" },
+          quantity: nullableNumber,
+          unit: nullableString,
+          hs_code: nullableString,
+          country_of_origin: nullableString
+        },
+        required: ["description", "quantity", "unit", "hs_code", "country_of_origin"],
+        additionalProperties: false
+      }
+    }
   },
   required: [
     "document_type", "primary_reference_number", "transport_mode",
@@ -573,7 +598,10 @@ function mergeProviderFields(
     declared_currency: chooseText(model.declared_currency, localExtraction.declared_currency),
     hs_codes: localExtraction.hs_codes.length > 0 ? localExtraction.hs_codes : model.hs_codes,
     cargo_description: chooseText(model.cargo_description, localExtraction.cargo_description),
-    country_of_origin: chooseText(model.country_of_origin, localExtraction.country_of_origin)
+    country_of_origin: chooseText(model.country_of_origin, localExtraction.country_of_origin),
+    goods_items: localExtraction.goods_items.length > 0
+      ? localExtraction.goods_items
+      : model.goods_items
   });
 }
 
@@ -627,7 +655,7 @@ async function extractShipmentFieldsWithProvider(
           }
         },
         temperature: 0,
-        max_tokens: 1400,
+        max_tokens: 3600,
         ...(provider.name === "openrouter_api"
           ? { provider: { require_parameters: true } }
           : {})
