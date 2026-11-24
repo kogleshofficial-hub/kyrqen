@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database.types";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import { validateUniversalDocumentFields } from "@/lib/validators";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,67 +49,21 @@ function arrayOfStrings(value: unknown): string[] {
 }
 
 function validateDraft(documentType: typeof DOCUMENT_TYPES[number], data: Record<string, unknown>) {
-  const missing: string[] = [];
-  if (documentType === "other" || documentType === "unknown") {
-    missing.push("document_type_requires_manual_classification");
-  }
   const reference = text(data.primary_reference_number)
     ?? text(data.bill_of_lading_number)
     ?? text(data.house_bill_of_lading_number)
     ?? text(data.air_waybill_number)
+    ?? text(data.invoice_number)
     ?? text(data.booking_reference)
     ?? text(data.shipment_reference)
     ?? text(data.tracking_number);
 
-  if (!reference) missing.push("primary_reference_number");
-
-  const shipper = text(data.shipper);
-  const consignee = text(data.consignee);
-  if (!shipper && !consignee) missing.push("shipper_or_consignee");
-
-  if (documentType === "bill_of_lading" || documentType === "air_waybill") {
-    if (!shipper) missing.push("shipper");
-    if (!consignee) missing.push("consignee");
-    if (!text(data.origin_port)) missing.push("origin_port");
-    if (!text(data.destination_port)) missing.push("destination_port");
-  } else if (documentType === "consignment_note" || documentType === "delivery_order") {
-    if (!text(data.origin_port)) missing.push("origin_port");
-    if (!text(data.destination_port)) missing.push("destination_port");
-    const packageCount = numeric(data.package_count);
-    const grossWeight = numeric(data.gross_weight);
-    if (!((packageCount !== null && Number.isInteger(packageCount) && packageCount >= 0)
-      || (grossWeight !== null && grossWeight > 0))) {
-      missing.push("package_count_or_gross_weight");
-    }
-  } else if (documentType === "commercial_invoice") {
-    if (!shipper) missing.push("shipper");
-    if (!consignee) missing.push("consignee");
-    const amount = numeric(data.declared_value);
-    if (amount === null || amount < 0) missing.push("declared_value");
-    if (!/^[A-Z]{3}$/.test(text(data.declared_currency)?.toUpperCase() ?? "")) missing.push("declared_currency");
-  } else if (documentType === "packing_list") {
-    const packages = numeric(data.package_count);
-    if (packages === null || !Number.isInteger(packages) || packages < 0) missing.push("package_count");
-    const grossWeight = numeric(data.gross_weight);
-    if (grossWeight === null || grossWeight <= 0) missing.push("gross_weight");
-    if (!["kg", "lb", "mt", "ton"].includes(String(data.weight_unit ?? ""))) missing.push("weight_unit");
-  } else if (documentType === "customs_declaration") {
-    if (!shipper) missing.push("shipper");
-    if (!consignee) missing.push("consignee");
-    if (arrayOfStrings(data.hs_codes).length === 0) missing.push("hs_codes");
-  }
-
-  const gross = numeric(data.gross_weight);
-  const net = numeric(data.net_weight);
-  if (gross !== null && net !== null && net > gross) missing.push("net_weight_exceeds_gross_weight");
-
   const containerNumbers = arrayOfStrings(data.container_numbers);
   const invalidContainers = containerNumbers.filter((number) => !validateISO6346ContainerNumber(number).valid);
-  if (invalidContainers.length > 0) missing.push("container_numbers_invalid_check_digit");
 
   return {
     reference,
-    missing_fields: [...new Set(missing)],
+    missing_fields: validateUniversalDocumentFields(documentType, data),
     invalid_container_numbers: invalidContainers
   };
 }
