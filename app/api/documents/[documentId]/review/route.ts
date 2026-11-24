@@ -239,7 +239,7 @@ export async function PATCH(
   }
 
   const processingStatus = validation.missing_fields.length === 0 ? "processed" : "needs_review";
-  const { error: updateError } = await supabase
+  const { data: updatedDocument, error: updateError } = await supabase
     .from("documents")
     .update({
       document_type: parsed.data.document_type,
@@ -250,11 +250,17 @@ export async function PATCH(
     })
     .eq("id", documentId)
     .eq("organization_id", document.organization_id)
-    .eq("extraction_review_status", "pending");
+    .eq("extraction_review_status", "pending")
+    .is("shipment_id", null)
+    .select("id")
+    .maybeSingle();
 
   if (updateError) {
     console.error("[Kyrqen] Manual document review update failed:", updateError.code);
     return json({ error: "The document draft could not be saved." }, 500);
+  }
+  if (!updatedDocument) {
+    return json({ error: "This document was approved or changed while you were editing it. Reload the review before making further changes." }, 409);
   }
 
   return json({
