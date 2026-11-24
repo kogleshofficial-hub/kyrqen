@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { TrackingShareButton } from "@/components/tracking-share-button";
 import { DocumentReviewStudio } from "@/components/DocumentReviewStudio";
+import { ChargeAuditPanel } from "@/components/ChargeAuditPanel";
 import { hasSupportedDocumentExtension } from "@/lib/documents/fileTypes";
 
 type Organization = { id: string; name: string; slug: string };
@@ -17,6 +18,9 @@ type Shipment = {
   destination_port: string | null;
   status: string;
   public_tracking_enabled: boolean;
+  vessel_eta: string | null;
+  free_time_days: number;
+  demurrage_deadline: string | null;
   created_at: string;
 };
 type DocumentRecord = {
@@ -147,6 +151,58 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
   }
 ];
 
+function shipmentDeadlineMs(shipment: Shipment): number | null {
+  if (shipment.demurrage_deadline) {
+    const explicitDeadline = new Date(shipment.demurrage_deadline).getTime();
+    return Number.isFinite(explicitDeadline) ? explicitDeadline : null;
+  }
+  if (!shipment.vessel_eta) return null;
+  const eta = new Date(shipment.vessel_eta).getTime();
+  if (!Number.isFinite(eta)) return null;
+  const freeTimeDays = Number.isFinite(shipment.free_time_days)
+    ? Math.max(0, Math.min(90, shipment.free_time_days))
+    : 5;
+  return eta + freeTimeDays * 24 * 60 * 60 * 1000;
+}
+
+function freeTimeCountdown(shipment: Shipment, nowMs: number): { label: string; className: string } {
+  const deadline = shipmentDeadlineMs(shipment);
+  if (deadline === null) {
+    return { label: "ETA not set", className: "demurrage-badge demurrage-badge-neutral" };
+  }
+  const remaining = deadline - nowMs;
+  if (remaining <= 0) {
+    return { label: "OVERDUE · DEMURRAGE ACTIVE", className: "demurrage-badge demurrage-badge-overdue" };
+  }
+  const hours = Math.max(1, Math.ceil(remaining / (60 * 60 * 1000)));
+  if (remaining <= 24 * 60 * 60 * 1000) {
+    return {
+      label: "EXPIRING IN " + hours + "H",
+      className: "demurrage-badge demurrage-badge-urgent"
+    };
+  }
+  const days = Math.floor(remaining / (24 * 60 * 60 * 1000));
+  const leftoverHours = Math.floor((remaining % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
+  return {
+    label: days + "d " + leftoverHours + "h left",
+    className: "demurrage-badge demurrage-badge-safe"
+  };
+}
+
+function shipmentCustomsReview(shipmentId: string, documents: DocumentRecord[]) {
+  const linked = documents.filter((document) => document.shipment_id === shipmentId);
+  let suggestionCount = 0;
+  let warningCount = 0;
+  for (const document of linked) {
+    const data = document.extracted_data;
+    const suggestions = data?.hs_code_suggestions;
+    const warnings = data?.customs_review_warnings;
+    if (Array.isArray(suggestions)) suggestionCount += suggestions.length;
+    if (Array.isArray(warnings)) warningCount += warnings.length;
+  }
+  return { suggestionCount, warningCount };
+}
+
 function readableStatus(value: string) {
   return value.replaceAll("_", " ");
 }
@@ -222,6 +278,23 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ExtractionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [clockNow, setClockNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setClockNow(Date.now()), 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const prioritizedShipments = [...shipments].sort((left, right) => {
+    const leftDeadline = shipmentDeadlineMs(left);
+    const rightDeadline = shipmentDeadlineMs(right);
+    if (leftDeadline === null && rightDeadline === null) {
+      return new Date(right.created_at).getTime() - new Date(left.created_at).getTime();
+    }
+    if (leftDeadline === null) return 1;
+    if (rightDeadline === null) return -1;
+    return leftDeadline - rightDeadline;
+  });
 
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -291,20 +364,31 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
           {shipmentError ? <p className="dashboard-error">{shipmentError}</p> : null}
           <div className="shipment-table-wrap">
             <table className="shipment-table">
-              <thead><tr><th>SHIPMENT / B/L REFERENCE</th><th>TRACKING</th><th>CARRIER</th><th>ROUTE</th><th>STATUS</th><th>CLIENT LINK</th></tr></thead>
+              <thead><tr><th>SHIPMENT / REFERENCE</th><th>TRACKING</th><th>CARRIER</th><th>ROUTE</th><th>FREE TIME</th><th>STATUS / CUSTOMS</th><th>CLIENT LINK</th></tr></thead>
               <tbody>
                 {shipments.length === 0 ? (
-                  <tr><td className="table-empty" colSpan={6}>No shipment records yet.<br />Upload a source document to create or link a shipment record.</td></tr>
-                ) : shipments.map((shipment) => (
+                  <tr><td className="table-empty" colSpan={7}>No shipment records yet.<br />Upload a source document to create or link a shipment record.</td></tr>
+                ) : prioritizedShipments.map((shipment) => {
+                  const countdown = freeTimeCountdown(shipment, clockNow);
+                  const customsReview = shipmentCustomsReview(shipment.id, documents);
+                  return (
                   <tr key={shipment.id}>
                     <td>{shipment.reference ?? "Needs reference"}</td>
                     <td>{shipment.tracking_number ?? "—"}</td>
                     <td>{shipment.carrier ?? "—"}</td>
                     <td>{shipment.origin_port ?? "—"} → {shipment.destination_port ?? "—"}</td>
-                    <td><span className="status-tag">{readableStatus(shipment.status)}</span></td>
+                    <td><span className={countdown.className} title={shipment.demurrage_deadline ?? shipment.vessel_eta ?? "No ETA recorded"}>{countdown.label}</span></td>
+                    <td>
+                      <div className="flex flex-wrap gap-1.5">
+                        <span className="status-tag">{readableStatus(shipment.status)}</span>
+                        {customsReview.suggestionCount > 0 ? <span className="status-tag status-tag-needs_review">HS REVIEW · {customsReview.suggestionCount}</span> : null}
+                        {customsReview.warningCount > 0 ? <span className="status-tag status-tag-failed">CUSTOMS CHECK · {customsReview.warningCount}</span> : null}
+                      </div>
+                    </td>
                     <td><div className="flex min-w-[190px] flex-col items-start gap-2"><TrackingShareButton shipmentId={shipment.id} reference={shipment.reference} carrier={shipment.carrier} originPort={shipment.origin_port} destinationPort={shipment.destination_port} status={shipment.status} enabled={shipment.public_tracking_enabled} /><a href={"/api/shipments/" + shipment.id + "/export?format=csv"} className="inline-flex min-h-11 items-center text-xs font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-950">Export approved CSV ↓</a></div></td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -465,6 +549,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         </section>
       </div>
 
+      <ChargeAuditPanel shipments={shipments} documents={documents} />
       {documentError ? <p className="dashboard-error document-error-banner">{documentError}</p> : null}
       <DocumentReviewStudio documents={documents} />
     </>
