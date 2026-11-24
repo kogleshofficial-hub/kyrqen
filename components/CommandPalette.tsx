@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 type ShipmentRecord = {
   id: string;
@@ -53,7 +53,7 @@ export function CommandPalette({
   const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
-    function handleGlobalShortcut(event: globalThis.KeyboardEvent) {
+    function handleGlobalShortcut(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setOpen((current) => !current);
@@ -122,7 +122,7 @@ export function CommandPalette({
     target?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
-  function handleModalKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+  function handleModalKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setActiveIndex((current) => Math.min(current + 1, Math.max(items.length - 1, 0)));
