@@ -240,6 +240,7 @@ as $function$
 declare
   v_user_id uuid;
   v_organization_id uuid;
+  v_shipment_status public.shipment_status;
 begin
   v_user_id := auth.uid();
   if v_user_id is null then
@@ -250,14 +251,24 @@ begin
     raise exception using errcode = '22023', message = 'Free-time days must be between 0 and 90.';
   end if;
 
-  select shipment.organization_id
-  into v_organization_id
+  select shipment.organization_id, shipment.status
+  into v_organization_id, v_shipment_status
   from public.shipments as shipment
   where shipment.id = p_shipment_id
   for update;
 
   if not found then
     raise exception using errcode = 'P0002', message = 'Shipment not found.';
+  end if;
+
+  if v_shipment_status = 'delivered'::public.shipment_status then
+    raise exception using errcode = '23514', message = 'Free-time dates cannot be changed on a delivered shipment.';
+  end if;
+
+  if p_vessel_eta is not null
+     and p_demurrage_deadline is not null
+     and p_demurrage_deadline < p_vessel_eta then
+    raise exception using errcode = '22023', message = 'Demurrage deadline cannot be earlier than vessel ETA.';
   end if;
 
   if not private.is_org_member(
