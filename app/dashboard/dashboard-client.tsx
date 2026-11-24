@@ -261,6 +261,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       const url = await ensureTrackingUrl(shipment.id);
       await navigator.clipboard.writeText(url);
       setTrackingNotice("Client tracking link issued and copied for " + (shipment.reference ?? shipment.id) + ". Issuing a replacement link disables the previous link.");
+      setCommandShipment(null);
     } catch (cause) {
       setTrackingNotice(cause instanceof Error ? cause.message : "The tracking link could not be copied.");
     }
@@ -279,6 +280,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       ].join("\n");
       await navigator.clipboard.writeText(statusMessage);
       setTrackingNotice("WhatsApp status update copied. Paste it into the client conversation.");
+      setCommandShipment(null);
     } catch (cause) {
       setTrackingNotice(cause instanceof Error ? cause.message : "The WhatsApp status update could not be copied.");
     }
