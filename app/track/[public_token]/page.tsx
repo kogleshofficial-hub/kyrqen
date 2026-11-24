@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { PublicTrackingActions } from "@/components/public-tracking-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,27 @@ function dateTime(value: string): string {
       }).format(date) + " UTC";
 }
 
+function publicTrackingUrl(token: string): string {
+  const canonicalOrigin = "https://kryqen.vercel.app";
+  const previewHost = process.env.VERCEL_ENV === "preview"
+    ? process.env.VERCEL_URL?.trim()
+    : null;
+  const configuredOrigin = previewHost
+    ? "https://" + previewHost
+    : process.env.NEXT_PUBLIC_APP_URL?.trim() || canonicalOrigin;
+
+  try {
+    const origin = new URL(configuredOrigin);
+    const isLoopback = ["localhost", "127.0.0.1", "::1"].includes(origin.hostname);
+    if (origin.protocol !== "https:" && !isLoopback) {
+      return new URL("/track/" + token, canonicalOrigin).toString();
+    }
+    return new URL("/track/" + token, origin).toString();
+  } catch {
+    return new URL("/track/" + token, canonicalOrigin).toString();
+  }
+}
+
 export default async function PublicTrackingPage({
   params
 }: {
@@ -73,6 +95,7 @@ export default async function PublicTrackingPage({
   const tracking = data as unknown as TrackingPayload;
   const shipment = tracking.shipment;
   const events = Array.isArray(tracking.events) ? tracking.events : [];
+  const trackingUrl = publicTrackingUrl(token);
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-6 lg:py-12">
       <div className="mx-auto max-w-4xl">
@@ -97,6 +120,15 @@ export default async function PublicTrackingPage({
               {shipment.status.replaceAll("_", " ")}
             </span>
           </div>
+
+          <PublicTrackingActions
+            trackingUrl={trackingUrl}
+            reference={display(shipment.reference ?? shipment.tracking_number)}
+            carrier={shipment.carrier}
+            origin={shipment.origin_port}
+            destination={shipment.destination_port}
+            status={shipment.status}
+          />
 
           <div className="mt-7 grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:p-5">
             <div>
