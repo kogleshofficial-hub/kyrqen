@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { TrackingShareButton } from "@/components/tracking-share-button";
 import { DocumentReviewStudio } from "@/components/DocumentReviewStudio";
 import { ChargeAuditPanel } from "@/components/ChargeAuditPanel";
+import { FreeTimeEditor } from "@/components/FreeTimeEditor";
 import { hasSupportedDocumentExtension } from "@/lib/documents/fileTypes";
 
 type Organization = { id: string; name: string; slug: string };
@@ -152,6 +153,7 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
 ];
 
 function shipmentDeadlineMs(shipment: Shipment): number | null {
+  if (shipment.status === "delivered") return null;
   if (shipment.demurrage_deadline) {
     const explicitDeadline = new Date(shipment.demurrage_deadline).getTime();
     return Number.isFinite(explicitDeadline) ? explicitDeadline : null;
@@ -166,6 +168,9 @@ function shipmentDeadlineMs(shipment: Shipment): number | null {
 }
 
 function freeTimeCountdown(shipment: Shipment, nowMs: number): { label: string; className: string } {
+  if (shipment.status === "delivered") {
+    return { label: "DELIVERED", className: "demurrage-badge demurrage-badge-neutral" };
+  }
   const deadline = shipmentDeadlineMs(shipment);
   if (deadline === null) {
     return { label: "ETA not set", className: "demurrage-badge demurrage-badge-neutral" };
@@ -377,7 +382,19 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                     <td>{shipment.tracking_number ?? "—"}</td>
                     <td>{shipment.carrier ?? "—"}</td>
                     <td>{shipment.origin_port ?? "—"} → {shipment.destination_port ?? "—"}</td>
-                    <td><span className={countdown.className} title={shipment.demurrage_deadline ?? shipment.vessel_eta ?? "No ETA recorded"}>{countdown.label}</span></td>
+                    <td>
+                      <div className="flex flex-col items-start gap-2">
+                        <span className={countdown.className} title={shipment.demurrage_deadline ?? shipment.vessel_eta ?? "No ETA recorded"}>{countdown.label}</span>
+                        {shipment.status !== "delivered" ? (
+                          <FreeTimeEditor
+                            shipmentId={shipment.id}
+                            vesselEta={shipment.vessel_eta}
+                            freeTimeDays={shipment.free_time_days}
+                            demurrageDeadline={shipment.demurrage_deadline}
+                          />
+                        ) : null}
+                      </div>
+                    </td>
                     <td>
                       <div className="flex flex-wrap gap-1.5">
                         <span className="status-tag">{readableStatus(shipment.status)}</span>
