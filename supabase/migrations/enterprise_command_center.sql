@@ -282,6 +282,27 @@ create trigger reconciliation_findings_enforce_document_scope
   before insert or update of organization_id, source_document_ids on public.reconciliation_findings
   for each row execute function private.enforce_reconciliation_source_document_scope();
 
+create or replace function public.kyrqen_dashboard_free_time_alert_count(
+  p_organization_ids uuid[]
+)
+returns integer
+language sql
+stable
+security invoker
+set search_path = ''
+as $function$
+  select pg_catalog.count(*)::integer
+    from public.shipments as shipment
+   where shipment.organization_id = any(coalesce(p_organization_ids, array[]::uuid[]))
+     and private.is_org_member(shipment.organization_id)
+     and shipment.status in ('in_transit', 'arrived')
+     and shipment.demurrage_deadline >= pg_catalog.now()
+     and shipment.demurrage_deadline <= pg_catalog.now() + interval '48 hours';
+$function$;
+
+revoke all on function public.kyrqen_dashboard_free_time_alert_count(uuid[]) from public, anon;
+grant execute on function public.kyrqen_dashboard_free_time_alert_count(uuid[]) to authenticated;
+
 create or replace function private.enforce_kyrqen_document_approval_integrity()
 returns trigger
 language plpgsql
