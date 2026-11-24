@@ -761,7 +761,7 @@ export function DocumentReviewStudio({ documents }: Props) {
                     </article>
                   ))}
                 </div>
-                <p className="document-review-unverified">These are rule-based candidates, not official tariff rulings. Confirm product details and the destination country's current tariff schedule before filing.</p>
+                <p className="document-review-unverified">These are rule-based candidates, not official tariff rulings. Confirm product details and the destination country&apos;s current tariff schedule before filing.</p>
               </section>
             ) : null}
             {customsWarningsFrom(draft.customs_review_warnings).length > 0 ? (
