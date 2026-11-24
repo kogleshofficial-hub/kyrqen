@@ -19,6 +19,7 @@ type Evidence = {
   matched_label?: string | null;
   line_number?: number | null;
   source?: string | null;
+  confidence?: number | null;
 };
 
 type ReviewDocument = {
@@ -142,9 +143,12 @@ function display(value: unknown) {
 function evidenceFor(evidence: Evidence | undefined) {
   if (!evidence) return null;
   const snippet = evidence.source_snippet ?? evidence.source_line;
-  if (!snippet) return evidence.source === "manual_user_review" ? "Manually reviewed" : null;
+  if (!snippet) return evidence.source === "manual_user_review" ? "Manually reviewed" : "No verbatim source snippet was captured";
+  const confidence = typeof evidence.confidence === "number"
+    ? " · " + Math.round(evidence.confidence * 100) + "% label-match heuristic, not calibrated"
+    : "";
   return (evidence.matched_label ? evidence.matched_label + ": " : "") +
-    snippet + (evidence.line_number ? " (line " + evidence.line_number + ")" : "");
+    snippet + (evidence.line_number ? " (line " + evidence.line_number + ")" : "") + confidence;
 }
 
 export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
@@ -226,6 +230,12 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
       setSaving(false);
     }
   }
+
+  const goodsItems = Array.isArray(draft.goods_items)
+    ? draft.goods_items.filter((item): item is Record<string, unknown> =>
+        Boolean(item) && typeof item === "object" && !Array.isArray(item)
+      )
+    : [];
 
   function renderField(key: string, label: string) {
     const value = draft[key];
@@ -331,6 +341,24 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
                   </div>
                 </section>
               ))}
+              {goodsItems.length > 0 ? (
+                <section className="review-editor-section review-goods-items">
+                  <h3>Extracted goods lines · verify against source</h3>
+                  <div className="review-goods-list">
+                    {goodsItems.map((item, index) => (
+                      <article className="review-goods-item" key={String(index) + String(item.description ?? "")}>
+                        <strong>{String(item.description ?? "Description missing")}</strong>
+                        <span>
+                          {[item.quantity, item.unit].filter((value) => value !== null && value !== undefined && value !== "").join(" ")}
+                          {item.hs_code ? " · Printed HS " + String(item.hs_code) : ""}
+                          {item.country_of_origin ? " · Origin " + String(item.country_of_origin) : ""}
+                        </span>
+                      </article>
+                    ))}
+                  </div>
+                  <small>Line descriptions and printed HS codes are AI-assisted extraction values. Confirm them against the original document before using them for classification or declarations.</small>
+                </section>
+              ) : null}
             </div>
           </div>
 
