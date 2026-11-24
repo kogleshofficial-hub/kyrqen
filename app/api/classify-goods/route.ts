@@ -177,6 +177,7 @@ export async function POST(request: Request) {
 
   let classificationItems = input.items;
   let sourceDocument: { id: string; file_name: string; document_type: string } | null = null;
+  let sourceExtractedData: Record<string, unknown> = {};
   if (input.document_id) {
     const { data: document, error: documentError } = await supabase
       .from("documents")
@@ -193,6 +194,7 @@ export async function POST(request: Request) {
     const extracted = document.extracted_data && typeof document.extracted_data === "object" && !Array.isArray(document.extracted_data)
       ? document.extracted_data as Record<string, unknown>
       : {};
+    sourceExtractedData = extracted;
     const goodsItems = Array.isArray(extracted.goods_items) ? extracted.goods_items : [];
     const fromDocument = goodsItems.flatMap((candidate) => {
       if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return [];
@@ -245,22 +247,28 @@ export async function POST(request: Request) {
   }
 
   const flags: Array<{ code: string; severity: "review" | "warning"; message: string }> = [];
+  const sourceNumber = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+  const effectiveIncoterms = input.incoterms?.trim()
+    || (typeof sourceExtractedData.incoterms === "string" ? sourceExtractedData.incoterms.trim() : "");
+  const effectiveGrossWeight = input.gross_weight_kg ?? sourceNumber(sourceExtractedData.gross_weight_kg);
+  const effectiveNetWeight = input.net_weight_kg ?? sourceNumber(sourceExtractedData.net_weight_kg);
   if (classificationItems.some((item) => !item.country_of_origin?.trim())) {
     flags.push({ code: "country_of_origin_missing", severity: "review", message: "Country of origin is missing for one or more goods items." });
   }
-  if (!input.incoterms?.trim()) {
+  if (!effectiveIncoterms) {
     flags.push({ code: "incoterms_missing", severity: "warning", message: "Incoterms are not present. Confirm the agreed delivery term and named place." });
   }
-  if (input.gross_weight_kg == null) {
+  if (effectiveGrossWeight == null) {
     flags.push({ code: "gross_weight_missing", severity: "warning", message: "Gross weight is missing." });
   }
-  if (input.net_weight_kg == null) {
+  if (effectiveNetWeight == null) {
     flags.push({ code: "net_weight_missing", severity: "warning", message: "Net weight is missing." });
   }
   if (
-    input.gross_weight_kg != null &&
-    input.net_weight_kg != null &&
-    input.net_weight_kg > input.gross_weight_kg
+    effectiveGrossWeight != null &&
+    effectiveNetWeight != null &&
+    effectiveNetWeight > effectiveGrossWeight
   ) {
     flags.push({ code: "net_weight_exceeds_gross", severity: "review", message: "Net weight exceeds gross weight. Verify the source document." });
   }
