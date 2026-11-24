@@ -14,7 +14,7 @@ function stringArray(value: unknown): string[] {
     : [];
 }
 
-export function isIso4217CurrencyCode(value: unknown): value is string {
+export function isThreeLetterCurrencyCode(value: unknown): value is string {
   return typeof value === "string" && /^[A-Z]{3}$/.test(value.trim().toUpperCase());
 }
 
@@ -62,6 +62,8 @@ export function validateUniversalDocumentFields(
     if (!nonEmptyText(fields.origin_port)) missing.add("origin_port");
     if (!nonEmptyText(fields.destination_port)) missing.add("destination_port");
   } else if (documentType === "consignment_note" || documentType === "delivery_order") {
+    if (!shipper) missing.add("shipper");
+    if (!consignee) missing.add("consignee");
     if (!nonEmptyText(fields.origin_port)) missing.add("origin_port");
     if (!nonEmptyText(fields.destination_port)) missing.add("destination_port");
     const packageCount = finiteNumber(fields.package_count);
@@ -75,7 +77,7 @@ export function validateUniversalDocumentFields(
     if (!consignee) missing.add("consignee");
     const amount = finiteNumber(fields.declared_value);
     if (amount === null || amount < 0) missing.add("declared_value");
-    if (!isIso4217CurrencyCode(fields.declared_currency)) missing.add("declared_currency");
+    if (!isThreeLetterCurrencyCode(fields.declared_currency)) missing.add("declared_currency");
   } else if (documentType === "packing_list") {
     const packages = finiteNumber(fields.package_count);
     if (packages === null || !Number.isInteger(packages) || packages < 0) missing.add("package_count");
@@ -92,8 +94,18 @@ export function validateUniversalDocumentFields(
 
   const grossWeight = finiteNumber(fields.gross_weight);
   const netWeight = finiteNumber(fields.net_weight);
-  if (grossWeight !== null && netWeight !== null && netWeight > grossWeight) {
+  const grossKg = finiteNumber(fields.gross_weight_kg)
+    ?? normalizeWeightToKg(grossWeight, nonEmptyText(fields.weight_unit));
+  const netKg = finiteNumber(fields.net_weight_kg)
+    ?? normalizeWeightToKg(netWeight, nonEmptyText(fields.net_weight_unit) ?? nonEmptyText(fields.weight_unit));
+  if (grossKg !== null && netKg !== null && netKg > grossKg) {
     missing.add("net_weight_exceeds_gross_weight");
+  } else {
+    const grossUnit = nonEmptyText(fields.weight_unit)?.toLowerCase();
+    const netUnit = nonEmptyText(fields.net_weight_unit)?.toLowerCase() ?? grossUnit;
+    if (grossWeight !== null && netWeight !== null && grossUnit && grossUnit === netUnit && netWeight > grossWeight) {
+      missing.add("net_weight_exceeds_gross_weight");
+    }
   }
 
   const invalidContainers = stringArray(fields.container_numbers)
