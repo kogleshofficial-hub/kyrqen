@@ -38,7 +38,7 @@ The long-term direction is an intelligence layer for global trade. The current a
 - Supabase PostgreSQL, Auth and private Storage
 - `unpdf` 1.8.0 and `pdfjs-dist` 6.1.200 for local PDF parsing and page rendering
 - `@napi-rs/canvas` 1.1.1 for Node-side rendering of scanned PDF pages
-- Groq API (optional; structured text model: `openai/gpt-oss-120b`; vision OCR model: `qwen/qwen3.6-27b`)
+- Groq API (optional; structured text model: `openai/gpt-oss-120b`; vision OCR model: `qwen/qwen3.8-27b`)
 - OpenRouter API (optional fallback; current router: `openrouter/free`, subject to model capability and availability)
 - Zod 4
 
@@ -77,7 +77,7 @@ Never put provider keys or a Supabase secret/service-role key in a `NEXT_PUBLIC_
 2. **Local rules create a traceable baseline.** Freight-specific labels and patterns extract fields such as bill-of-lading references, parties, ports, container numbers, weights and trade terms. Source-line evidence is retained for fields matched locally.
 3. **Scanned content uses a separate OCR step.** When a PDF has fewer than 80 readable embedded-text characters, Kyrqen renders at most the first three pages and sends those page images to the configured vision provider. Uploaded JPEG, PNG and WEBP files are sent to vision OCR as a single image.
 4. **Structured extraction is optional.** When configured, Kyrqen sends the text transcription to the selected text provider and asks for a strict structured response.
-5. **Groq is attempted first.** Structured text extraction uses `openai/gpt-oss-120b`; vision OCR uses `qwen/qwen3.6-27b`.
+5. **Groq is attempted first.** Structured text extraction uses `openai/gpt-oss-120b`; vision OCR uses `qwen/qwen3.8-27b`.
 6. **OpenRouter is the fallback.** The route uses `openrouter/free`. Vision capability, free model availability, rate limits and capacity can vary; a provider error is reported and does not silently produce an OCR result.
 7. **Local parsing remains the fallback for searchable documents.** If text extraction fails, Kyrqen retains the original file for manual review. A scanned file cannot be OCR-processed without a configured vision key.
 
