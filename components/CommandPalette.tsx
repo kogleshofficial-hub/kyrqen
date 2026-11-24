@@ -29,13 +29,6 @@ type DocumentRecord = {
   extraction_review_status: string;
 };
 
-type DocumentRecord = {
-  id: string;
-  file_name: string;
-  document_type: string;
-  extraction_review_status: string;
-};
-
 type CommandItem = {
   id: string;
   label: string;
@@ -46,7 +39,7 @@ type CommandItem = {
 };
 
 type Props = {
-  shipments: ShipmentRecord[];
+  shipments: CommandShipmentRecord[];
   documents: DocumentRecord[];
   onOpenDocument: (documentId: string) => void;
   onOpenShipment: (shipment: CommandShipmentRecord) => void;
