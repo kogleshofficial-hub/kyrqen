@@ -172,7 +172,7 @@ export async function POST(request: Request) {
   if (groqKey) providers.push({
     name: "groq",
     key: groqKey,
-    model: "qwen/qwen3.8-27b",
+    model: "qwen/qwen3.6-27b",
     endpoint: "https://api.groq.com/openai/v1/chat/completions"
   });
   if (openRouterKey) providers.push({
