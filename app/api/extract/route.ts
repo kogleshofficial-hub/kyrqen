@@ -7,6 +7,7 @@ import { z } from "zod";
 import { parseFreightPdfDeterministically, renderPdfPagesForVision } from "@/lib/extraction/pdfFreightParser";
 import { parseFreightDocumentText } from "@/lib/extraction/freightText";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import type { Json } from "@/types/database.types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -973,8 +974,8 @@ export async function POST(request: Request) {
       shipment_id: null,
       document_type: extraction.document_type,
       processing_status: processingStatus,
-      extracted_data: extraction,
-      field_evidence: fieldEvidence,
+      extracted_data: extraction as unknown as Json,
+      field_evidence: fieldEvidence as unknown as Json,
       extraction_review_status: "pending",
       missing_fields: [...missingFields],
       processing_error: extractionWarnings.length > 0 ? extractionWarnings.join(" ").slice(0, 1000) : null
