@@ -1,17 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { LogisticsDocumentType, LogisticsGoodsItem } from "@/types/logistics";
 
-type DocumentType =
-  | "bill_of_lading"
-  | "commercial_invoice"
-  | "packing_list"
-  | "customs_declaration"
-  | "consignment_note"
-  | "delivery_order"
-  | "air_waybill"
-  | "other"
-  | "unknown";
+type DocumentType = LogisticsDocumentType;
 
 type Evidence = {
   source_snippet?: string | null;
@@ -231,11 +223,38 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
     }
   }
 
-  const goodsItems = Array.isArray(draft.goods_items)
-    ? draft.goods_items.filter((item): item is Record<string, unknown> =>
-        Boolean(item) && typeof item === "object" && !Array.isArray(item)
-      )
+  const goodsItems: LogisticsGoodsItem[] = Array.isArray(draft.goods_items)
+    ? draft.goods_items.flatMap((item) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+        const record = item as Record<string, unknown>;
+        if (typeof record.description !== "string") return [];
+        return [{
+          description: record.description,
+          quantity: typeof record.quantity === "number" && Number.isFinite(record.quantity) ? record.quantity : null,
+          unit: typeof record.unit === "string" ? record.unit : null,
+          hs_code: typeof record.hs_code === "string" ? record.hs_code : null,
+          country_of_origin: typeof record.country_of_origin === "string" ? record.country_of_origin : null
+        }];
+      })
     : [];
+
+  function updateGoodsItem(index: number, key: keyof LogisticsGoodsItem, value: string | number | null) {
+    const next = goodsItems.map((item, itemIndex) =>
+      itemIndex === index ? { ...item, [key]: value } : item
+    );
+    updateField("goods_items", next);
+  }
+
+  function addGoodsItem() {
+    updateField("goods_items", [
+      ...goodsItems,
+      { description: "", quantity: null, unit: null, hs_code: null, country_of_origin: null }
+    ]);
+  }
+
+  function removeGoodsItem(index: number) {
+    updateField("goods_items", goodsItems.filter((_, itemIndex) => itemIndex !== index));
+  }
 
   function renderField(key: string, label: string) {
     const value = draft[key];
@@ -341,24 +360,49 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
                   </div>
                 </section>
               ))}
-              {goodsItems.length > 0 ? (
-                <section className="review-editor-section review-goods-items">
-                  <h3>Extracted goods lines · verify against source</h3>
+              <section className="review-editor-section review-goods-items">
+                <div className="review-goods-heading">
+                  <h3>Goods line items · edit and verify against source</h3>
+                  <button type="button" className="button button-secondary" onClick={addGoodsItem}>Add goods line</button>
+                </div>
+                {goodsItems.length > 0 ? (
                   <div className="review-goods-list">
                     {goodsItems.map((item, index) => (
-                      <article className="review-goods-item" key={String(index) + String(item.description ?? "")}>
-                        <strong>{String(item.description ?? "Description missing")}</strong>
-                        <span>
-                          {[item.quantity, item.unit].filter((value) => value !== null && value !== undefined && value !== "").join(" ")}
-                          {item.hs_code ? " · Printed HS " + String(item.hs_code) : ""}
-                          {item.country_of_origin ? " · Origin " + String(item.country_of_origin) : ""}
-                        </span>
+                      <article className="review-goods-item" key={String(index) + item.description}>
+                        <div className="review-goods-item-heading">
+                          <strong>Line {index + 1}</strong>
+                          <button type="button" className="button button-secondary" onClick={() => removeGoodsItem(index)}>Remove</button>
+                        </div>
+                        <label className="review-editor-field review-editor-field-wide">
+                          <span>Goods description</span>
+                          <input value={item.description} onChange={(event) => updateGoodsItem(index, "description", event.target.value)} />
+                        </label>
+                        <div className="review-editor-grid">
+                          <label className="review-editor-field">
+                            <span>Quantity</span>
+                            <input type="number" min="0" step="any" value={item.quantity ?? ""} onChange={(event) => updateGoodsItem(index, "quantity", event.target.value === "" ? null : Number(event.target.value))} />
+                          </label>
+                          <label className="review-editor-field">
+                            <span>Unit</span>
+                            <input value={item.unit ?? ""} onChange={(event) => updateGoodsItem(index, "unit", event.target.value || null)} />
+                          </label>
+                          <label className="review-editor-field">
+                            <span>Printed HS code</span>
+                            <input value={item.hs_code ?? ""} onChange={(event) => updateGoodsItem(index, "hs_code", event.target.value || null)} />
+                          </label>
+                          <label className="review-editor-field">
+                            <span>Country of origin</span>
+                            <input value={item.country_of_origin ?? ""} onChange={(event) => updateGoodsItem(index, "country_of_origin", event.target.value || null)} />
+                          </label>
+                        </div>
                       </article>
                     ))}
                   </div>
-                  <small>Line descriptions and printed HS codes are AI-assisted extraction values. Confirm them against the original document before using them for classification or declarations.</small>
-                </section>
-              ) : null}
+                ) : (
+                  <p className="review-studio-state">No goods line items were extracted. Add them manually if the source document contains itemized goods.</p>
+                )}
+                <small>Goods line descriptions and printed HS codes are extraction values. Confirm them against the original before using them for HS screening or declarations.</small>
+              </section>
             </div>
           </div>
 
