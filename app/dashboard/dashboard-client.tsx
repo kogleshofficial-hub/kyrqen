@@ -3,6 +3,9 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { reviewDocumentAction } from "@/app/actions";
+import { DocumentReviewStudio } from "@/components/DocumentReviewStudio";
+import { ActiveShipmentsBoard } from "@/components/ActiveShipmentsBoard";
+import { RevenueProtection } from "@/components/RevenueProtection";
 
 type Organization = { id: string; name: string; slug: string };
 type Shipment = {
@@ -15,6 +18,9 @@ type Shipment = {
   destination_port: string | null;
   status: string;
   created_at: string;
+  vessel_eta: string | null;
+  demurrage_deadline: string | null;
+  free_time_days: number;
 };
 type DocumentRecord = {
   id: string;
@@ -36,6 +42,7 @@ type Props = {
   documents: DocumentRecord[];
   shipmentError: string | null;
   documentError: string | null;
+  financeEnabled: boolean;
 };
 
 type ExtractionData = {
@@ -68,7 +75,7 @@ type ExtractionResult = {
   shipment?: { id: string; tracking_number: string | null; reference: string | null } | null;
   extraction?: ExtractionData;
   field_evidence?: Record<string, FieldEvidence>;
-  extraction_method?: "groq_api" | "openrouter_api" | "deterministic_pdf_text";
+  extraction_method?: "groq_api" | "openrouter_api" | "deterministic_pdf_text" | "groq_vision_ocr" | "openrouter_vision_ocr";
   extraction_warnings?: string[];
   invalid_container_numbers?: Array<{
     containerNumber: string;
@@ -86,7 +93,10 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
     title: "Document & references",
     fields: [
       ["document_type", "Document type"],
+      ["primary_reference_number", "Primary reference"],
+      ["transport_mode", "Transport mode"],
       ["bill_of_lading_number", "Master Bill of Lading"],
+      ["air_waybill_number", "Air Waybill number"],
       ["house_bill_of_lading_number", "House Bill of Lading"],
       ["booking_reference", "Booking reference"],
       ["shipment_reference", "Shipment reference"],
@@ -100,6 +110,9 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
       ["consignee", "Consignee / importer"],
       ["notify_party", "Notify party"],
       ["carrier", "Carrier"],
+      ["vehicle_registration", "Vehicle registration"],
+      ["driver_name", "Driver"],
+      ["country_of_origin", "Country of origin"],
       ["scac", "SCAC"],
       ["vessel_or_flight_number", "Vessel / voyage / flight"],
       ["origin_port", "Port of loading / origin"],
@@ -113,7 +126,9 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
     fields: [
       ["container_numbers", "Container numbers"],
       ["gross_weight", "Gross weight"],
+      ["gross_weight_kg", "Gross weight normalized (kg)"],
       ["net_weight", "Net weight"],
+      ["net_weight_kg", "Net weight normalized (kg)"],
       ["package_count", "Packages / cartons"],
       ["measurement_cbm", "Volume (CBM)"],
       ["cargo_description", "Cargo description"],
@@ -142,6 +157,9 @@ function documentTypeLabel(value: unknown) {
     commercial_invoice: "Commercial Invoice",
     packing_list: "Packing List",
     customs_declaration: "Customs Declaration",
+    consignment_note: "Consignment Note",
+    delivery_order: "Delivery Order",
+    air_waybill: "Air Waybill",
     other: "Other",
     unknown: "Unclassified"
   };
@@ -160,6 +178,7 @@ function formatValue(value: unknown, key: string, extraction: ExtractionData): s
   if (Array.isArray(value)) return value.length > 0 ? value.map(String).join(", ") : "None found";
   if (typeof value === "number") {
     if (key === "gross_weight") return value.toLocaleString("en-US") + " " + String(extraction.weight_unit ?? "");
+    if (key === "gross_weight_kg" || key === "net_weight_kg") return value.toLocaleString("en-US") + " kg";
     if (key === "net_weight") return value.toLocaleString("en-US") + " " + String(extraction.net_weight_unit ?? extraction.weight_unit ?? "");
     if (key === "measurement_cbm") return value.toLocaleString("en-US") + " CBM";
     if (key === "declared_value") return value.toLocaleString("en-US") + " " + String(extraction.declared_currency ?? "");
@@ -185,7 +204,7 @@ function severityLabel(value: Discrepancy["severity"]) {
   return "Advisory";
 }
 
-export function DashboardClient({ organizations, shipments, documents, shipmentError, documentError }: Props) {
+export function DashboardClient({ organizations, shipments, documents, shipmentError, documentError, financeEnabled }: Props) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [organizationId, setOrganizationId] = useState(organizations[0]?.id ?? "");
@@ -193,6 +212,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ExtractionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [reviewDocumentId, setReviewDocumentId] = useState<string | null>(null);
 
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -200,7 +220,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
     setResult(null);
 
     if (!file) {
-      setError("Choose a PDF document first.");
+      setError("Choose a shipping document first.");
       return;
     }
     if (!organizationId) {
@@ -208,11 +228,13 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       return;
     }
     if (file.size > 4 * 1024 * 1024) {
-      setError("The selected PDF is larger than 4 MB.");
+      setError("The selected document is larger than 4 MB.");
       return;
     }
-    if (file.type && file.type !== "application/pdf") {
-      setError("Choose a PDF file. Other file types are not accepted.");
+    const allowedMimeTypes = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+    const allowedExtensions = /\.(?:pdf|jpe?g|png|webp)$/i;
+    if ((file.type && !allowedMimeTypes.has(file.type.toLowerCase())) || !allowedExtensions.test(file.name)) {
+      setError("Choose a PDF, JPG, PNG or WEBP shipping document.");
       return;
     }
 
@@ -267,7 +289,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         </section>
 
         <section className="panel">
-          <div className="panel-header"><h2>Document intake</h2><span>PDF / UP TO 4 MB</span></div>
+          <div className="panel-header"><h2>Document intake</h2><span>PDF OR IMAGE / UP TO 4 MB</span></div>
           <form className="upload-panel-body" onSubmit={handleUpload}>
             <label className="field-label" htmlFor="upload-organization">Save to workspace</label>
             <select
@@ -283,12 +305,12 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
             <label className="upload-drop" htmlFor="shipment-pdf">
               <span className="upload-icon">↑</span>
               <strong>{file ? file.name : "Choose a shipping document"}</strong>
-              <span>{file ? formatFileSize(file.size) + " selected" : "PDF only · Bill of Lading, invoice, packing list"}</span>
+              <span>{file ? formatFileSize(file.size) + " selected" : "PDF, JPG, PNG or WEBP · seven freight document types"}</span>
               <input
                 ref={fileInputRef}
                 id="shipment-pdf"
                 type="file"
-                accept="application/pdf,.pdf"
+                accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                 onChange={(event) => {
                   const selected = event.target.files?.[0] ?? null;
                   setFile(selected);
@@ -298,7 +320,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               />
             </label>
             <div className="upload-actions">
-              <span className="upload-note">Files are stored privately. PDF text is parsed locally first. When configured, extracted text may be sent to Groq or OpenRouter for structured extraction. Do not upload customer documents without authorization.</span>
+              <span className="upload-note">Files are stored privately. Searchable PDFs are parsed locally first. Scanned PDFs and images may be sent to the configured vision provider for OCR, and extracted text may be sent to Groq or OpenRouter. Do not upload customer documents without authorization.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
@@ -317,7 +339,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 </div>
                 <div className="extraction-meta">
                   <span>{result.document?.file_name ?? "Uploaded PDF"}</span>
-                  <span>{result.extraction_method === "groq_api" ? "Groq API · GPT-OSS 120B" : result.extraction_method === "openrouter_api" ? "OpenRouter · free model router" : "Local deterministic text rules"}</span>
+                  <span>{result.extraction_method === "groq_api" ? "Groq API · GPT-OSS 120B" : result.extraction_method === "openrouter_api" ? "OpenRouter · model router" : result.extraction_method === "groq_vision_ocr" ? "Groq Vision OCR" : result.extraction_method === "openrouter_vision_ocr" ? "OpenRouter Vision OCR" : "Local deterministic text rules"}</span>
                   {result.shipment?.reference ? <span>Shipment: {result.shipment.reference}</span> : null}
                   {result.shipment?.tracking_number ? <span>Tracking: {result.shipment.tracking_number}</span> : null}
                 </div>
@@ -436,6 +458,9 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                     <td>{document.shipment_id ? "Linked to shipment" : "Not linked"}</td>
                     <td><span className={"status-tag status-tag-" + document.processing_status}>{readableStatus(document.processing_status)}</span></td>
                     <td className="document-review-cell">
+                      {pendingReview ? (
+                        <button type="button" className="button button-secondary review-action-button" onClick={() => setReviewDocumentId(document.id)}>Review fields</button>
+                      ) : null}
                       <span className={"status-tag " + (document.extraction_review_status === "approved"
                         ? "status-tag-processed"
                         : document.extraction_review_status === "rejected"
@@ -475,6 +500,15 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         </div>
         <div className="document-register-footnote">Downloads use short-lived signed links. Access is checked against your authenticated workspace membership.</div>
       </section>
+      {reviewDocumentId ? (
+        <DocumentReviewStudio
+          documentId={reviewDocumentId}
+          onClose={() => setReviewDocumentId(null)}
+          onSaved={() => router.refresh()}
+        />
+      ) : null}
+      <ActiveShipmentsBoard shipments={shipments} />
+      {financeEnabled ? <RevenueProtection organizations={organizations} shipments={shipments} /> : null}
     </>
   );
 }
