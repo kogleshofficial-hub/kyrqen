@@ -54,23 +54,22 @@ function dateTime(value: string): string {
 
 function publicTrackingUrl(token: string): string {
   const canonicalOrigin = "https://kryqen.vercel.app";
-  const previewHost = process.env.VERCEL_ENV === "preview"
-    ? process.env.VERCEL_URL?.trim()
-    : null;
-  const configuredOrigin = previewHost
-    ? "https://" + previewHost
-    : process.env.NEXT_PUBLIC_APP_URL?.trim() || canonicalOrigin;
 
-  try {
-    const origin = new URL(configuredOrigin);
-    const isLoopback = ["localhost", "127.0.0.1", "::1"].includes(origin.hostname);
-    if (origin.protocol !== "https:" && !isLoopback) {
-      return new URL("/track/" + token, canonicalOrigin).toString();
+  if (process.env.VERCEL_ENV === "preview") {
+    const previewHost = process.env.VERCEL_URL?.trim();
+    if (previewHost) {
+      try {
+        const previewOrigin = new URL("https://" + previewHost);
+        if (previewOrigin.protocol === "https:" && previewOrigin.hostname === previewHost) {
+          return new URL("/track/" + token, previewOrigin).toString();
+        }
+      } catch {
+        // Fall through to the canonical production hostname.
+      }
     }
-    return new URL("/track/" + token, origin).toString();
-  } catch {
-    return new URL("/track/" + token, canonicalOrigin).toString();
   }
+
+  return new URL("/track/" + token, canonicalOrigin).toString();
 }
 
 export default async function PublicTrackingPage({
