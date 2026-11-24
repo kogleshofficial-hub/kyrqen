@@ -13,7 +13,7 @@ const scenarios: Array<{
   route: string;
   fields: Array<[string, string]>;
   result: string;
-  resultTone: "verified" | "review";
+  resultTone: "verified" | "mismatch";
 }> = [
   {
     id: "ocean",
@@ -67,7 +67,7 @@ const scenarios: Array<{
       ["Decision", "Operator review required"]
     ],
     result: "A 600 kg difference is flagged for review. Kyrqen does not change either source value or approve the shipment automatically.",
-    resultTone: "review"
+    resultTone: "mismatch"
   }
 ];
 
@@ -151,10 +151,10 @@ export function MarketingWorkbench() {
                   </div>
                 ))}
               </div>
-              <div className={"mt-5 rounded-xl border p-4 " + (activeScenario.resultTone === "verified" ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50")}>
-                <div className={"flex items-center gap-2 text-xs font-bold " + (activeScenario.resultTone === "verified" ? "text-emerald-800" : "text-amber-800")}>
+              <div className={"mt-5 rounded-xl border p-4 " + (activeScenario.resultTone === "verified" ? "border-emerald-200 bg-emerald-50" : "border-[#FECACA] bg-[#FEF2F2]")}>
+                <div className={"flex items-center gap-2 text-xs font-bold " + (activeScenario.resultTone === "verified" ? "text-emerald-800" : "text-[#991B1B]")}>
                   <span className="h-2 w-2 rounded-full bg-current" />
-                  {activeScenario.resultTone === "verified" ? "RULE CHECK COMPLETE" : "RECONCILIATION FINDING"}
+                  {activeScenario.resultTone === "verified" ? "RULE CHECK COMPLETE" : "WEIGHT MISMATCH FOUND"}
                 </div>
                 <p className="mt-2 text-sm leading-6 text-slate-700">{activeScenario.result}</p>
               </div>
