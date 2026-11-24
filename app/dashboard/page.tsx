@@ -19,6 +19,9 @@ type Shipment = {
   destination_port: string | null;
   status: string;
   created_at: string;
+  vessel_eta: string | null;
+  demurrage_deadline: string | null;
+  free_time_days: number;
 };
 type DocumentRecord = {
   id: string;
@@ -59,12 +62,13 @@ export default async function DashboardPage({
   let reviewCount = 0;
   let shipmentError: string | null = null;
   let documentError: string | null = null;
+  let financeEnabled = false;
 
   if (organizationIds.length > 0) {
-    const [shipmentResult, documentResult, reviewResult] = await Promise.all([
+    const [shipmentResult, documentResult, reviewResult, membershipResult] = await Promise.all([
       supabase
         .from("shipments")
-        .select("id, organization_id, reference, tracking_number, carrier, origin_port, destination_port, status, created_at", { count: "exact" })
+        .select("id, organization_id, reference, tracking_number, carrier, origin_port, destination_port, status, created_at, vessel_eta, demurrage_deadline, free_time_days", { count: "exact" })
         .in("organization_id", organizationIds)
         .order("created_at", { ascending: false })
         .limit(30),
@@ -78,7 +82,12 @@ export default async function DashboardPage({
         .from("documents")
         .select("id", { count: "exact", head: true })
         .in("organization_id", organizationIds)
-        .eq("extraction_review_status", "pending")
+        .eq("extraction_review_status", "pending"),
+      supabase
+        .from("organization_members")
+        .select("role")
+        .in("organization_id", organizationIds)
+        .eq("user_id", authData.user.id)
     ]);
 
     if (shipmentResult.error) shipmentError = shipmentResult.error.message;
@@ -91,6 +100,9 @@ export default async function DashboardPage({
     if (reviewResult.error) {
       documentError = documentError ?? "The review queue count could not be loaded.";
     }
+    financeEnabled = (membershipResult.data ?? []).some((membership) =>
+      ["owner", "admin", "finance"].includes(membership.role)
+    );
   }
 
   const params = await searchParams;
@@ -170,6 +182,7 @@ export default async function DashboardPage({
               documents={documents}
               shipmentError={shipmentError}
               documentError={documentError}
+              financeEnabled={financeEnabled}
             />
           </>
         )}
