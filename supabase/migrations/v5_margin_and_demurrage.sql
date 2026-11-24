@@ -192,9 +192,20 @@ begin
   end if;
 
   select
-    pg_catalog.round(pg_catalog.sum(x.quoted_amount), 2),
-    pg_catalog.round(pg_catalog.sum(x.invoiced_amount), 2),
-    pg_catalog.round(pg_catalog.sum(pg_catalog.abs(x.invoiced_amount - x.quoted_amount)), 2),
+    pg_catalog.round(coalesce(
+      pg_catalog.sum(x.quoted_amount) filter (where x.charge_code = 'total_amount'),
+      pg_catalog.sum(x.quoted_amount) filter (where x.charge_code <> 'total_amount')
+    ), 2),
+    pg_catalog.round(coalesce(
+      pg_catalog.sum(x.invoiced_amount) filter (where x.charge_code = 'total_amount'),
+      pg_catalog.sum(x.invoiced_amount) filter (where x.charge_code <> 'total_amount')
+    ), 2),
+    pg_catalog.round(coalesce(
+      pg_catalog.sum(pg_catalog.abs(x.invoiced_amount - x.quoted_amount))
+        filter (where x.charge_code <> 'total_amount'),
+      pg_catalog.sum(pg_catalog.abs(x.invoiced_amount - x.quoted_amount))
+        filter (where x.charge_code = 'total_amount')
+    ), 2),
     pg_catalog.bool_or(pg_catalog.abs(x.invoiced_amount - x.quoted_amount) > 1.00)
   into v_quoted_total, v_invoiced_total, v_discrepancy_total, v_needs_review
   from pg_catalog.jsonb_to_recordset(p_line_items)
