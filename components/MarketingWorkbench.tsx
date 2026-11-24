@@ -222,7 +222,7 @@ export function MarketingWorkbench() {
         <div className="grid gap-4 lg:grid-cols-3">
           <PlanCard name="Starter" price="$0" limit="Up to 25 shipments per month" features={["Single-document extraction", "B/L, CN, invoice and packing list", "ISO 6346 checks for sea containers", "CSV export"]} />
           <PlanCard name="Growth" price="$299" limit="Up to 500 shipments per month" featured features={["Cross-document reconciliation", "White-label client tracking", "Up to 5 team members", "Starter features included"]} />
-          <PlanCard name="Pro" price="$899" limit="Unlimited shipments and team members" features={["Inbound email document intake", "Freight charge variance audit", "HS code suggestions", "Port free-time deadline alerts"]} />
+          <PlanCard name="Pro" price="$899" limit="Unlimited shipments and team members" features={["Inbound email intake at [org]@in.kyrqen.io", "Freight charge variance audit", "HS code suggestions", "Port free-time deadline alerts"]} />
         </div>
         <p className="mt-5 text-center text-xs text-slate-500">Plan entitlements are a product preview. Billing is not enabled by this page.</p>
         <div className="mt-9 flex justify-center">
