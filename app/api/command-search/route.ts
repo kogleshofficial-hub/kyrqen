@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
   }
 
   const rawQuery = request.nextUrl.searchParams.get("q") ?? "";
-  const query = rawQuery.replace(/[^A-Za-z0-9 ._/-]/g, "").trim().slice(0, 80);
+  const query = rawQuery.replace(/[^A-Za-z0-9 .\/-]/g, "").trim().slice(0, 80);
   if (query.length < 2) return response({ shipments: [], documents: [] });
 
   const supabase = await createClient();
