@@ -1052,17 +1052,21 @@ export async function POST(request: Request) {
     }
 
     const extraction = normalizeExtraction(rawExtraction);
-    invalidContainerNumbers = extraction.container_numbers
-      .map((containerNumber) => ({
-        containerNumber,
-        validation: validateISO6346ContainerNumber(containerNumber)
-      }))
-      .filter((item) => !item.validation.valid)
-      .map((item) => ({
-        containerNumber: item.containerNumber,
-        calculatedCheckDigit: item.validation.calculatedCheckDigit ?? -1,
-        suggestedCorrection: item.validation.suggestedCorrection ?? ""
-      }));
+    const hasSeaContainerContext = extraction.document_type === "bill_of_lading"
+      || extraction.transport_mode === "sea";
+    invalidContainerNumbers = hasSeaContainerContext
+      ? extraction.container_numbers
+        .map((containerNumber) => ({
+          containerNumber,
+          validation: validateISO6346ContainerNumber(containerNumber)
+        }))
+        .filter((item) => !item.validation.valid)
+        .map((item) => ({
+          containerNumber: item.containerNumber,
+          calculatedCheckDigit: item.validation.calculatedCheckDigit ?? -1,
+          suggestedCorrection: item.validation.suggestedCorrection ?? ""
+        }))
+      : [];
 
     const shipmentReference = extraction.primary_reference_number
       ?? extraction.bill_of_lading_number
