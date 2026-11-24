@@ -5,7 +5,7 @@ on:
   push:
     branches: [main, release/review-gate-and-product-accuracy, feature/universal-logistics-document-engine]
   pull_request:
-    branches: [main, release/review-gate-and-product-accuracy]
+    branches: [main, release/review-gate-and-product-accuracy, feature/universal-logistics-document-engine]
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
