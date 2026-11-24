@@ -3,9 +3,9 @@ name: Kyrqen Release Verification
 on:
   workflow_dispatch:
   push:
-    branches: [main, release/review-gate-and-product-accuracy, feature/universal-logistics-document-engine]
+    branches: [main, release/review-gate-and-product-accuracy, feature/universal-logistics-document-engine, feature/public-tracking-share-actions, feature/v5-revenue-protection-demurrage]
   pull_request:
-    branches: [main, release/review-gate-and-product-accuracy]
+    branches: [main, release/review-gate-and-product-accuracy, feature/public-tracking-share-actions]
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
