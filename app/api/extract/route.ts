@@ -8,6 +8,8 @@ import { parseFreightPdfDeterministically, renderPdfPagesForVision } from "@/lib
 import { parseFreightDocumentText } from "@/lib/extraction/freightText";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 import type { Json } from "@/types/database.types";
+import { normalizeWeightToKg, validateUniversalDocumentFields } from "@/lib/validators";
+import type { LogisticsGoodsItem, LogisticsWeightUnit } from "@/types/logistics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -82,7 +84,7 @@ const ShipmentExtractionSchema = z.object({
 }).strict();
 
 type ShipmentExtraction = z.infer<typeof ShipmentExtractionSchema>;
-type WeightUnit = "kg" | "lb" | "mt" | "ton";
+type WeightUnit = LogisticsWeightUnit;
 
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, {
@@ -106,14 +108,6 @@ function normalizeWeightUnit(value: string | null): WeightUnit | null {
   return null;
 }
 
-function weightToKg(amount: number | null, unit: WeightUnit | null): number | null {
-  if (amount === null || unit === null) return null;
-  if (unit === "kg") return Number(amount.toFixed(3));
-  if (unit === "lb") return Number((amount * 0.45359237).toFixed(3));
-  if (unit === "mt") return Number((amount * 1000).toFixed(3));
-  // A plain "ton" is ambiguous across jurisdictions; do not guess metric vs short ton.
-  return null;
-}
 
 function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
   const validIncoterms = new Set([
@@ -174,10 +168,10 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     destination_unlocode: destinationLocode && /^[A-Z]{2}[A-Z0-9]{3}$/.test(destinationLocode) ? destinationLocode : null,
     container_numbers: [...new Set(data.container_numbers.map((item) => item.trim().toUpperCase()).filter(Boolean))],
     gross_weight: grossWeight,
-    gross_weight_kg: weightToKg(grossWeight, grossWeightUnit),
+    gross_weight_kg: normalizeWeightToKg(grossWeight, grossWeightUnit),
     weight_unit: grossWeightUnit,
     net_weight: netWeight,
-    net_weight_kg: weightToKg(netWeight, netWeightUnit),
+    net_weight_kg: normalizeWeightToKg(netWeight, netWeightUnit),
     net_weight_unit: netWeightUnit,
     package_count: data.package_count !== null && Number.isSafeInteger(data.package_count) && data.package_count >= 0
       ? data.package_count : null,
@@ -192,14 +186,14 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     declared_currency: cleanText(data.declared_currency)?.toUpperCase().match(/^[A-Z]{3}$/)?.[0] ?? null,
     hs_codes: hsCodes,
     cargo_description: cleanText(data.cargo_description),
-    goods_items: data.goods_items.slice(0, 100).map((item) => ({
+    goods_items: (data.goods_items.slice(0, 100).map((item): LogisticsGoodsItem => ({
       description: cleanText(item.description) ?? "",
       quantity: item.quantity !== null && Number.isFinite(item.quantity) && item.quantity >= 0
         ? item.quantity : null,
       unit: cleanText(item.unit),
       hs_code: cleanText(item.hs_code)?.replace(/[. -]/g, "").match(/^\d{6}(?:\d{2}(?:\d{2})?)?$/)?.[0] ?? null,
       country_of_origin: cleanText(item.country_of_origin)
-    })).filter((item) => item.description.length > 0)
+    })).filter((item) => item.description.length > 0) as LogisticsGoodsItem[]
   };
 }
 
@@ -1058,45 +1052,10 @@ export async function POST(request: Request) {
       ?? extraction.booking_reference
       ?? extraction.shipment_reference
       ?? extraction.tracking_number;
-    const requiredByDocument: Record<string, string[]> = {
-      bill_of_lading: ["primary_reference_number", "shipper", "consignee", "origin_port", "destination_port"],
-      commercial_invoice: ["primary_reference_number", "shipper", "consignee", "declared_value", "declared_currency"],
-      packing_list: ["primary_reference_number", "package_count", "gross_weight", "weight_unit"],
-      customs_declaration: ["primary_reference_number", "shipper", "consignee", "hs_codes"],
-      consignment_note: ["primary_reference_number", "origin_port", "destination_port"],
-      delivery_order: ["primary_reference_number", "origin_port", "destination_port"],
-      air_waybill: ["primary_reference_number", "shipper", "consignee", "origin_port", "destination_port"]
-    };
-    const requiredFields = requiredByDocument[extraction.document_type] ?? ["shipment_reference"];
-    const missingFields: string[] = [];
-    if (extraction.document_type === "other" || extraction.document_type === "unknown") {
-      missingFields.push("document_type_requires_manual_classification");
-    }
-
-    for (const field of requiredFields) {
-      if (field === "shipment_reference" || field === "primary_reference_number") {
-        if (!shipmentReference) missingFields.push("primary_reference_number");
-        continue;
-      }
-
-      const value = extraction[field as keyof ShipmentExtraction];
-      const isEmptyArray = Array.isArray(value) && value.length === 0;
-      if (value === null || value === undefined || value === "" || isEmptyArray) {
-        missingFields.push(field);
-      }
-    }
-    if (["consignment_note", "delivery_order"].includes(extraction.document_type)
-      && extraction.package_count === null && extraction.gross_weight === null) {
-      missingFields.push("package_count_or_gross_weight");
-    }
-    if (!extraction.shipper && !extraction.consignee) {
-      missingFields.push("shipper_or_consignee");
-    }
-    if (invalidContainerNumbers.length > 0) missingFields.push("container_numbers_invalid_check_digit");
-    if (extraction.gross_weight !== null && extraction.net_weight !== null
-      && extraction.net_weight > extraction.gross_weight) {
-      missingFields.push("net_weight_exceeds_gross_weight");
-    }
+    const missingFields = validateUniversalDocumentFields(
+      extraction.document_type,
+      extraction as unknown as Record<string, unknown>
+    );
 
     const normalizedFieldEvidence = buildNormalizedFieldEvidence(
       extraction,
