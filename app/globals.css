@@ -723,3 +723,51 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .hs-review-item p { margin-top: 0.4rem; color: #334155; font-size: 0.8rem; font-weight: 650; }
 .hs-review-item small { display: block; margin-top: 0.35rem; color: #64748b; font-size: 0.7rem; line-height: 1.55; }
 
+
+
+.free-time-editor { position: relative; width: 100%; max-width: 240px; }
+.free-time-editor > summary {
+  width: fit-content;
+  cursor: pointer;
+  color: #64748b;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: #cbd5e1;
+  text-underline-offset: 3px;
+  list-style: none;
+}
+.free-time-editor > summary::-webkit-details-marker { display: none; }
+.free-time-editor-form {
+  display: grid;
+  min-width: 220px;
+  gap: 0.65rem;
+  margin-top: 0.6rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background: #fff;
+  padding: 0.8rem;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 8%);
+}
+.free-time-editor-form label {
+  display: grid;
+  gap: 0.25rem;
+  color: #334155;
+  font-size: 0.67rem;
+  font-weight: 700;
+}
+.free-time-editor-form input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.45rem;
+  background: #fff;
+  padding: 0.5rem;
+  color: #0f172a;
+  font-size: 0.72rem;
+}
+.free-time-editor-form p { color: #64748b; font-size: 0.65rem; line-height: 1.5; }
+.free-time-editor-error { color: #b91c1c; font-size: 0.68rem; line-height: 1.4; }
+.free-time-editor-success { color: #166534; font-size: 0.68rem; font-weight: 700; }
+.free-time-editor-form .button { width: fit-content; min-height: 34px; padding: 0.35rem 0.7rem; font-size: 0.68rem; }
+
