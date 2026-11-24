@@ -899,6 +899,32 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      kyrqen_create_carrier_charge_audit: {
+        Args: {
+          p_shipment_id: string
+          p_quote_document_id: string
+          p_invoice_document_id: string
+          p_currency: string
+          p_quoted_total: number | null
+          p_invoiced_total: number | null
+          p_discrepancy_total: number
+          p_quoted_line_items: Json
+          p_invoiced_line_items: Json
+          p_line_item_variances: Json
+          p_findings: Json
+          p_dispute_email_draft: string
+        }
+        Returns: string
+      }
+      kyrqen_update_shipment_free_time: {
+        Args: {
+          p_shipment_id: string
+          p_vessel_eta: string | null
+          p_free_time_days: number
+          p_demurrage_deadline: string | null
+        }
+        Returns: undefined
+      }
       kyrqen_dashboard_risk_counts: {
         Args: { p_organization_ids: string[] }
         Returns: {
