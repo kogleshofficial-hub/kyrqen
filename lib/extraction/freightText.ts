@@ -147,11 +147,14 @@ const LABEL_ALIASES = {
   consignee: ["Consignee / Importer", "Consignee/Importer", "Consignee", "Importer", "Buyer"],
   notify_party: ["Notify Party", "Also Notify"],
   origin_port: [
-    "Port of Loading", "Port of Load", "Loading Port", "Place of Receipt", "Origin Port"
+    "Port of Loading", "Port of Load", "Loading Port", "Place of Loading",
+    "Place of Receipt", "Place of Taking Over", "Airport of Departure",
+    "Departure Airport", "Origin Port"
   ],
   destination_port: [
     "Port of Discharge", "Discharge Port", "Port of Destination",
-    "Place of Delivery", "Final Destination", "Destination Port"
+    "Place of Delivery", "Final Destination", "Airport of Destination",
+    "Arrival Airport", "Destination Port"
   ],
   origin_unlocode: ["Origin UN/LOCODE", "Port of Loading UN/LOCODE", "UN/LOCODE of Origin"],
   destination_unlocode: ["Destination UN/LOCODE", "Port of Discharge UN/LOCODE", "UN/LOCODE of Destination"],
