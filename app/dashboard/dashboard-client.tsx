@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { reviewDocumentAction } from "@/app/actions";
 import { SplitScreenReviewStudio } from "@/components/SplitScreenReviewStudio";
-import { CommandPalette } from "@/components/CommandPalette";
+import { CommandPalette, type CommandShipmentRecord } from "@/components/CommandPalette";
 import { ActiveShipmentsBoard } from "@/components/ActiveShipmentsBoard";
 import { RevenueProtection } from "@/components/RevenueProtection";
 
@@ -239,6 +239,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
   const [reviewDocumentId, setReviewDocumentId] = useState<string | null>(null);
   const [trackingUrls, setTrackingUrls] = useState<Record<string, string>>({});
   const [trackingNotice, setTrackingNotice] = useState<string | null>(null);
+  const [commandShipment, setCommandShipment] = useState<CommandShipmentRecord | null>(null);
 
   async function ensureTrackingUrl(shipmentId: string): Promise<string> {
     const existing = trackingUrls[shipmentId];
@@ -371,11 +372,40 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
           shipments={shipments}
           documents={documents}
           onOpenDocument={setReviewDocumentId}
+          onOpenShipment={setCommandShipment}
           onUpload={() => fileInputRef.current?.click()}
           onExportCsv={exportShipmentCsv}
         />
       </div>
       {trackingNotice ? <p className="tracking-copy-notice" role="status">{trackingNotice}</p> : null}
+      {commandShipment ? (
+        <div className="command-shipment-overlay" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setCommandShipment(null);
+        }}>
+          <section className="command-shipment-dialog" role="dialog" aria-modal="true" aria-labelledby="command-shipment-title">
+            <div className="command-shipment-heading">
+              <div>
+                <p className="dashboard-radar-eyebrow">WORKSPACE SHIPMENT RECORD</p>
+                <h2 id="command-shipment-title">{commandShipment.reference ?? commandShipment.tracking_number ?? "Shipment"}</h2>
+              </div>
+              <button type="button" className="button button-secondary" onClick={() => setCommandShipment(null)}>Close</button>
+            </div>
+            <div className="command-shipment-grid">
+              <div><small>Carrier</small><strong>{commandShipment.carrier ?? "Not supplied"}</strong></div>
+              <div><small>Consignee</small><strong>{commandShipment.consignee ?? "Not supplied"}</strong></div>
+              <div><small>Route</small><strong>{(commandShipment.origin_port ?? "Origin pending") + " to " + (commandShipment.destination_port ?? "Destination pending")}</strong></div>
+              <div><small>Status</small><strong>{readableStatus(commandShipment.status)}</strong></div>
+              <div><small>B/L or Air Waybill</small><strong>{commandShipment.bill_of_lading_number ?? commandShipment.air_waybill_number ?? "Not supplied"}</strong></div>
+              <div><small>Container or vehicle</small><strong>{commandShipment.container_numbers?.join(", ") ?? commandShipment.vehicle_registration ?? "Not supplied"}</strong></div>
+              <div><small>Free-time deadline</small><strong>{commandShipment.demurrage_deadline ? new Date(commandShipment.demurrage_deadline).toLocaleString() : "Not calculated"}</strong></div>
+            </div>
+            <div className="command-shipment-actions">
+              <button type="button" className="button button-secondary" onClick={() => void copyTrackingLink(commandShipment)}>Issue and copy client link</button>
+              <button type="button" className="button button-secondary" onClick={() => void copyWhatsAppStatus(commandShipment)}>Copy WhatsApp update</button>
+            </div>
+          </section>
+        </div>
+      ) : null}
       <div className="dashboard-grid">
         <section className="panel">
           <div className="panel-header"><h2>Shipment register</h2><span>RECENT RECORDS · {shipments.length} SHOWN</span></div>
