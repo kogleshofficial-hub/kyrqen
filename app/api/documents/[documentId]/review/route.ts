@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database.types";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 import { normalizeWeightToKg, validateUniversalDocumentFields } from "@/lib/validators";
+import type { LogisticsGoodsItem } from "@/types/logistics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,14 @@ const DOCUMENT_TYPES = [
   "other",
   "unknown"
 ] as const;
+
+const GoodsItemSchema = z.object({
+  description: z.string().trim().min(1).max(500),
+  quantity: z.number().finite().nonnegative().nullable(),
+  unit: z.string().trim().max(60).nullable(),
+  hs_code: z.string().trim().max(20).nullable(),
+  country_of_origin: z.string().trim().max(100).nullable()
+}).strict();
 
 const PatchSchema = z.object({
   document_type: z.enum(DOCUMENT_TYPES),
@@ -156,6 +165,17 @@ export async function PATCH(
   const netWeight = numeric(current.net_weight);
   const weightUnit = text(current.weight_unit)?.toLowerCase() ?? null;
   const netWeightUnit = text(current.net_weight_unit)?.toLowerCase() ?? weightUnit;
+  const parsedGoodsItems = z.array(GoodsItemSchema).max(100).safeParse(current.goods_items ?? []);
+  if (!parsedGoodsItems.success) {
+    return json({ error: "One or more goods line items are invalid. Check each description, quantity, unit, HS code and origin." }, 400);
+  }
+  const normalizedGoodsItems: LogisticsGoodsItem[] = parsedGoodsItems.data.map((item) => ({
+    description: item.description,
+    quantity: item.quantity,
+    unit: item.unit,
+    hs_code: item.hs_code,
+    country_of_origin: item.country_of_origin
+  }));
   const normalized: Record<string, unknown> = {
     ...current,
     document_type: parsed.data.document_type,
@@ -184,7 +204,8 @@ export async function PATCH(
     declared_value: numeric(current.declared_value),
     declared_currency: text(current.declared_currency)?.toUpperCase() ?? null,
     incoterms: text(current.incoterms)?.toUpperCase() ?? null,
-    country_of_origin: text(current.country_of_origin)
+    country_of_origin: text(current.country_of_origin),
+    goods_items: normalizedGoodsItems
   };
 
   const validation = validateDraft(parsed.data.document_type, normalized);
