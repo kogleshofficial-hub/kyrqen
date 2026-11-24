@@ -201,25 +201,46 @@ const MAX_PROVIDER_TEXT_CHARS = 24_000;
 
 const ProviderShipmentFieldsSchema = z.object({
   document_type: z.enum([
-    "bill_of_lading",
-    "commercial_invoice",
-    "packing_list",
-    "customs_declaration",
-    "consignment_note",
-    "delivery_order",
-    "air_waybill",
-    "other",
-    "unknown"
+    "bill_of_lading", "commercial_invoice", "packing_list", "customs_declaration",
+    "consignment_note", "delivery_order", "air_waybill", "other", "unknown"
   ]),
+  primary_reference_number: z.string().nullable(),
+  transport_mode: z.enum(["sea", "road", "air", "rail", "unknown"]),
+  shipment_reference: z.string().nullable(),
+  invoice_number: z.string().nullable(),
+  bill_of_lading_number: z.string().nullable(),
+  house_bill_of_lading_number: z.string().nullable(),
+  air_waybill_number: z.string().nullable(),
+  booking_reference: z.string().nullable(),
   tracking_number: z.string().nullable(),
+  vehicle_registration: z.string().nullable(),
+  driver_name: z.string().nullable(),
   carrier: z.string().nullable(),
+  scac: z.string().nullable(),
+  vessel_or_flight_number: z.string().nullable(),
   shipper: z.string().nullable(),
   consignee: z.string().nullable(),
+  notify_party: z.string().nullable(),
   origin_port: z.string().nullable(),
   destination_port: z.string().nullable(),
+  origin_unlocode: z.string().nullable(),
+  destination_unlocode: z.string().nullable(),
   container_numbers: z.array(z.string()).max(100),
   gross_weight: z.number().nullable(),
-  trade_terms: z.string().nullable()
+  weight_unit: z.string().nullable(),
+  net_weight: z.number().nullable(),
+  net_weight_unit: z.string().nullable(),
+  package_count: z.number().nullable(),
+  package_unit: z.string().nullable(),
+  measurement_cbm: z.number().nullable(),
+  incoterms: z.string().nullable(),
+  trade_terms: z.string().nullable(),
+  freight_payment_terms: z.enum(["prepaid", "collect", "third_party"]).nullable(),
+  declared_value: z.number().nullable(),
+  declared_currency: z.string().nullable(),
+  hs_codes: z.array(z.string()).max(100),
+  cargo_description: z.string().nullable(),
+  country_of_origin: z.string().nullable()
 }).strict();
 
 type ProviderShipmentFields = z.infer<typeof ProviderShipmentFieldsSchema>;
@@ -233,6 +254,9 @@ type ProviderConfig = {
 
 type LocalPdfParse = Awaited<ReturnType<typeof parseFreightPdfDeterministically>>;
 
+const nullableString = { anyOf: [{ type: "string" }, { type: "null" }] };
+const nullableNumber = { anyOf: [{ type: "number" }, { type: "null" }] };
+
 const providerJsonSchema = {
   type: "object",
   properties: {
@@ -240,31 +264,58 @@ const providerJsonSchema = {
       type: "string",
       enum: ["bill_of_lading", "commercial_invoice", "packing_list", "customs_declaration", "consignment_note", "delivery_order", "air_waybill", "other", "unknown"]
     },
-    tracking_number: { anyOf: [{ type: "string" }, { type: "null" }] },
-    carrier: { anyOf: [{ type: "string" }, { type: "null" }] },
-    shipper: { anyOf: [{ type: "string" }, { type: "null" }] },
-    consignee: { anyOf: [{ type: "string" }, { type: "null" }] },
-    origin_port: { anyOf: [{ type: "string" }, { type: "null" }] },
-    destination_port: { anyOf: [{ type: "string" }, { type: "null" }] },
+    primary_reference_number: nullableString,
+    transport_mode: { type: "string", enum: ["sea", "road", "air", "rail", "unknown"] },
+    shipment_reference: nullableString,
+    invoice_number: nullableString,
+    bill_of_lading_number: nullableString,
+    house_bill_of_lading_number: nullableString,
+    air_waybill_number: nullableString,
+    booking_reference: nullableString,
+    tracking_number: nullableString,
+    vehicle_registration: nullableString,
+    driver_name: nullableString,
+    carrier: nullableString,
+    scac: nullableString,
+    vessel_or_flight_number: nullableString,
+    shipper: nullableString,
+    consignee: nullableString,
+    notify_party: nullableString,
+    origin_port: nullableString,
+    destination_port: nullableString,
+    origin_unlocode: nullableString,
+    destination_unlocode: nullableString,
     container_numbers: { type: "array", items: { type: "string" }, maxItems: 100 },
-    gross_weight: { anyOf: [{ type: "number" }, { type: "null" }] },
-    trade_terms: { anyOf: [{ type: "string" }, { type: "null" }] }
+    gross_weight: nullableNumber,
+    weight_unit: nullableString,
+    net_weight: nullableNumber,
+    net_weight_unit: nullableString,
+    package_count: nullableNumber,
+    package_unit: nullableString,
+    measurement_cbm: nullableNumber,
+    incoterms: nullableString,
+    trade_terms: nullableString,
+    freight_payment_terms: { anyOf: [{ type: "string", enum: ["prepaid", "collect", "third_party"] }, { type: "null" }] },
+    declared_value: nullableNumber,
+    declared_currency: nullableString,
+    hs_codes: { type: "array", items: { type: "string" }, maxItems: 100 },
+    cargo_description: nullableString,
+    country_of_origin: nullableString
   },
   required: [
-    "document_type",
-    "tracking_number",
-    "carrier",
-    "shipper",
-    "consignee",
-    "origin_port",
-    "destination_port",
-    "container_numbers",
-    "gross_weight",
-    "trade_terms"
+    "document_type", "primary_reference_number", "transport_mode",
+    "shipment_reference", "invoice_number", "bill_of_lading_number",
+    "house_bill_of_lading_number", "air_waybill_number", "booking_reference",
+    "tracking_number", "vehicle_registration", "driver_name", "carrier", "scac",
+    "vessel_or_flight_number", "shipper", "consignee", "notify_party",
+    "origin_port", "destination_port", "origin_unlocode", "destination_unlocode",
+    "container_numbers", "gross_weight", "weight_unit", "net_weight",
+    "net_weight_unit", "package_count", "package_unit", "measurement_cbm",
+    "incoterms", "trade_terms", "freight_payment_terms", "declared_value",
+    "declared_currency", "hs_codes", "cargo_description", "country_of_origin"
   ],
   additionalProperties: false
 };
-
 function getExtractionProviders(): ProviderConfig[] {
   const providers: ProviderConfig[] = [];
   const groqKey = process.env.GROQ_API_KEY?.trim();
