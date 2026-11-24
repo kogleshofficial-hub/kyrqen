@@ -895,6 +895,16 @@ export type Database = {
         Args: { p_decision: string; p_document_id: string }
         Returns: Json
       }
+      update_kyrqen_document_draft: {
+        Args: {
+          p_document_id: string
+          p_document_type: string
+          p_extracted_data: Json
+          p_field_evidence: Json
+          p_missing_fields: string[]
+        }
+        Returns: Json
+      }
     }
     Enums: {
       document_status:
@@ -904,9 +914,12 @@ export type Database = {
         | "needs_review"
         | "failed"
       document_type:
-        | "bill_of_lading"
+        | "consignment_note"
         | "commercial_invoice"
+        | "delivery_order"
         | "packing_list"
+        | "bill_of_lading"
+        | "air_waybill"
         | "customs_declaration"
         | "other"
         | "unknown"
@@ -1053,9 +1066,12 @@ export const Constants = {
         "failed",
       ],
       document_type: [
-        "bill_of_lading",
+        "consignment_note",
         "commercial_invoice",
+        "delivery_order",
         "packing_list",
+        "bill_of_lading",
+        "air_waybill",
         "customs_declaration",
         "other",
         "unknown",
