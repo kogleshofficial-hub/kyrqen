@@ -76,7 +76,8 @@ export async function GET(request: NextRequest) {
     return response({ error: "Shipment search is temporarily unavailable." }, 500);
   }
 
-  const shipmentMap = new Map<string, (typeof shipmentQueries)[number]["data"] extends (infer T)[] | null ? T : never>();
+  type SearchShipmentRow = NonNullable<(typeof shipmentQueries)[number]["data"]>[number];
+  const shipmentMap = new Map<string, SearchShipmentRow>();
   for (const result of shipmentQueries) {
     for (const shipment of result.data ?? []) shipmentMap.set(shipment.id, shipment);
   }
