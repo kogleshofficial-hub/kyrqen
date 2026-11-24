@@ -392,6 +392,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               </tbody>
             </table>
           </div>
+          <p className="charge-audit-note">Free-time display uses the recorded demurrage deadline. If none is set, it estimates from the recorded vessel ETA plus the free-time days. Actual free-time start and expiry depend on the terminal and carrier terms, so confirm the dates against the arrival and discharge record before treating this as a billing deadline.</p>
         </section>
 
         <section className="panel">
