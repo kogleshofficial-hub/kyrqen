@@ -79,6 +79,38 @@ function cleanText(value: unknown): string | null {
     : null;
 }
 
+function sourceRole(data: Record<string, unknown>): string {
+  return [
+    data.document_role,
+    data.document_subtype,
+    data.source_document_type,
+    data.record_type
+  ].filter((item): item is string => typeof item === "string").join(" ").toLowerCase();
+}
+
+function isQuoteDocument(document: {
+  document_type: string;
+  file_name: string;
+  extracted_data: unknown;
+}): boolean {
+  const data = asRecord(document.extracted_data) ?? {};
+  return /quote|booking|rate confirmation|freight offer|booking confirmation/i.test(
+    document.file_name + " " + sourceRole(data)
+  );
+}
+
+function isInvoiceDocument(document: {
+  document_type: string;
+  file_name: string;
+  extracted_data: unknown;
+}): boolean {
+  const data = asRecord(document.extracted_data) ?? {};
+  return document.document_type === "commercial_invoice" ||
+    /carrier invoice|final invoice|invoice|tax invoice/i.test(
+      document.file_name + " " + sourceRole(data)
+    );
+}
+
 function currencyFrom(data: Record<string, unknown>): string | null {
   const candidate = cleanText(data.currency) ?? cleanText(data.declared_currency);
   return candidate?.toUpperCase().match(/^[A-Z]{3}$/)?.[0] ?? null;
@@ -305,6 +337,12 @@ export async function POST(request: Request) {
   const quoteDocument = documents.find((document) => document.id === parsed.data.quoteDocumentId);
   const invoiceDocument = documents.find((document) => document.id === parsed.data.invoiceDocumentId);
   if (!quoteDocument || !invoiceDocument) return json({ error: "The selected documents could not be matched." }, 404);
+  if (!isQuoteDocument(quoteDocument)) {
+    return json({ error: "The selected quote must be identifiable by a quote or booking label in its filename or recorded document role." }, 422);
+  }
+  if (!isInvoiceDocument(invoiceDocument)) {
+    return json({ error: "The selected final invoice must be identified as a commercial invoice or carry an invoice label in its filename or recorded document role." }, 422);
+  }
 
   const quoteData = asRecord(quoteDocument.extracted_data);
   const invoiceData = asRecord(invoiceDocument.extracted_data);
