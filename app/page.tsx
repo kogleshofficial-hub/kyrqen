@@ -40,9 +40,9 @@ export default function HomePage() {
       <section className="hero container">
         <div className="hero-copy">
           <div className="eyebrow"><span className="status-dot" /> FREIGHT DOCUMENT INTELLIGENCE</div>
-          <h1>Freight paperwork.<br /><span>Made operational.</span></h1>
+          <h1>Stop re-typing shipping PDFs by hand.</h1>
           <p className="hero-lede">
-            Turn freight documents into structured shipment drafts. Every extraction stays reviewable; no shipment record is created until an authorized operator approves it.
+            Drop in a Bill of Lading, Consignment Note, commercial invoice, or packing list. Kyrqen pulls out the container numbers, weights, and ports, flags mismatches between documents, and gives your team a clean draft to approve and share with clients.
           </p>
           <div className="hero-actions">
             <Link className="button button-primary button-large" href="/signup">Create your workspace <span aria-hidden="true">↗</span></Link>
@@ -55,15 +55,15 @@ export default function HomePage() {
           <div className="visual-topline"><span>KYRQEN / OPERATIONS</span><span className="visual-live"><i /> WORKSPACE VIEW</span></div>
           <div className="visual-heading"><div><span className="muted-label">DOCUMENT INTELLIGENCE</span><h2>Shipment record</h2></div><span className="visual-pill">REVIEW READY</span></div>
           <div className="route-card">
-            <div className="route-point"><span className="route-kicker">ORIGIN</span><strong>— — —</strong><span>Awaiting document</span></div>
+            <div className="route-point"><span className="route-kicker">ORIGIN</span><strong>Awaiting</strong><span>Awaiting document</span></div>
             <div className="route-track"><span /><span /><span /><span /><span /></div>
-            <div className="route-point route-point-right"><span className="route-kicker">DESTINATION</span><strong>— — —</strong><span>Awaiting document</span></div>
+            <div className="route-point route-point-right"><span className="route-kicker">DESTINATION</span><strong>Awaiting</strong><span>Awaiting document</span></div>
           </div>
           <div className="visual-fields">
             <div><span>Carrier</span><strong>Not yet extracted</strong></div>
             <div><span>Tracking reference</span><strong>Awaiting source file</strong></div>
-            <div><span>Container numbers</span><strong>—</strong></div>
-            <div><span>Trade terms</span><strong>—</strong></div>
+            <div><span>Container numbers</span><strong>Not yet extracted</strong></div>
+            <div><span>Trade terms</span><strong>Not yet extracted</strong></div>
           </div>
           <div className="visual-bottom"><span className="visual-file-icon">PDF</span><div><strong>Start with the source document</strong><small>Upload a file inside your authenticated workspace.</small></div><span className="visual-arrow">↗</span></div>
           <div className="visual-caption">PRODUCT INTERFACE CONCEPT · NO SAMPLE SHIPMENT DATA</div>
@@ -108,7 +108,7 @@ export default function HomePage() {
         <Link className="button button-primary button-large" href="/signup">Create your Kyrqen workspace <span aria-hidden="true">↗</span></Link>
       </section>
 
-      <footer className="site-footer container"><Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link><span>Freight paperwork, made operational.</span><span>© {new Date().getFullYear()} Kyrqen</span></footer>
+      <footer className="site-footer container"><Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link><span>Shipping paperwork, made operational.</span><span>© {new Date().getFullYear()} Kyrqen</span></footer>
     </main>
   );
 }
