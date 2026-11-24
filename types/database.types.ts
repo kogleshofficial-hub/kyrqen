@@ -994,6 +994,10 @@ export type Database = {
         Args: { p_token_hash: string }
         Returns: Json
       }
+      kyrqen_dashboard_free_time_alert_count: {
+        Args: { p_organization_ids: string[] }
+        Returns: number
+      }
       kyrqen_dashboard_risk_counts: {
         Args: { p_organization_ids: string[] }
         Returns: {
