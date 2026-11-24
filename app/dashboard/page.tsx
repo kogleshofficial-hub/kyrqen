@@ -64,7 +64,7 @@ export default async function DashboardPage({
   let documents: DocumentRecord[] = [];
   let shipmentCount = 0;
   let documentCount = 0;
-  let reviewCount = 0;
+  let reviewCount: number | null = null;
   let shipmentError: string | null = null;
   let documentError: string | null = null;
   let financeOrganizations: Organization[] = [];
