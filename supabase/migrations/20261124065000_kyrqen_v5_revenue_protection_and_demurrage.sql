@@ -73,7 +73,7 @@ $document_constraints$;
 create or replace function private.sync_document_customs_review()
 returns trigger
 language plpgsql
-security definer
+security invoker
 set search_path = pg_catalog
 as $function$
 declare
@@ -103,7 +103,7 @@ begin
         then new.extracted_data -> 'customs_review_warnings'
       else '[]'::jsonb
     end
-  ) as item;
+  ) as warning(item);
 
   new.hs_code_suggestions := v_suggestions;
   new.customs_review_warnings := v_warnings;
@@ -221,7 +221,7 @@ with check (
   )
 );
 
-revoke all on public.invoice_audits from public, anon;
+revoke all on public.invoice_audits from public, anon, authenticated;
 grant select, insert, update on public.invoice_audits to authenticated;
 
 commit;
