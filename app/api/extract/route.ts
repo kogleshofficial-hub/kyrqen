@@ -343,6 +343,10 @@ async function extractTextFromImages(
 ): Promise<VisionOcrProviderResult> {
   if (images.length < 1 || images.length > 3) throw new Error("Vision OCR accepts one to three pages per request.");
   if (providers.length === 0) throw new Error("Scanned documents require GROQ_API_KEY or OPENROUTER_API_KEY for vision OCR.");
+  const totalImageBytes = images.reduce((sum, image) => sum + image.bytes.byteLength, 0);
+  if (totalImageBytes > 12 * 1024 * 1024) {
+    throw new Error("The rendered document pages exceed Kyrqen's 12 MB combined OCR image limit. Split the document or upload fewer pages.");
+  }
 
   const errors: string[] = [];
   const ocrSchema = z.object({ transcription: z.string().min(1).max(32_000) }).strict();
