@@ -190,7 +190,7 @@ export default async function DashboardPage({
             <div className="dashboard-metrics">
               <div className="metric-card"><span>Total shipments</span><strong>{shipmentCount.toLocaleString("en-US")}</strong><small>All records visible to your workspaces</small></div>
               <div className="metric-card"><span>Documents stored</span><strong>{documentCount.toLocaleString("en-US")}</strong><small>Latest 20 documents shown below</small></div>
-              <div className="metric-card"><span>Awaiting approval</span><strong>{reviewCount.toLocaleString("en-US")}</strong><small>Documents awaiting an operator decision</small></div>
+              <div className="metric-card"><span>Awaiting approval</span><strong>{reviewCount === null ? "Unavailable" : reviewCount.toLocaleString("en-US")}</strong><small>Documents awaiting an operator decision</small></div>
             </div>
             <DashboardClient
               organizations={organizations}
