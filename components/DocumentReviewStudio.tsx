@@ -48,34 +48,6 @@ const DOCUMENT_TYPES: Array<{ value: DocumentType; label: string }> = [
   { value: "air_waybill", label: "Air Waybill" }
 ];
 
-const STRING_FIELDS: Array<[string, string]> = [
-  ["primary_reference_number", "Primary reference number"],
-  ["shipment_reference", "Shipment reference"],
-  ["bill_of_lading_number", "Master Bill of Lading number"],
-  ["house_bill_of_lading_number", "House Bill of Lading number"],
-  ["air_waybill_number", "Air Waybill number"],
-  ["booking_reference", "Booking reference"],
-  ["tracking_number", "Carrier tracking / waybill number"],
-  ["vehicle_registration", "Vehicle registration / plate"],
-  ["driver_name", "Driver name"],
-  ["carrier", "Carrier / haulier"],
-  ["scac", "SCAC"],
-  ["vessel_or_flight_number", "Vessel / voyage / flight"],
-  ["shipper", "Shipper / consignor"],
-  ["consignee", "Consignee / buyer"],
-  ["notify_party", "Notify party"],
-  ["origin_port", "Origin / place of receipt"],
-  ["destination_port", "Destination / place of delivery"],
-  ["origin_unlocode", "Origin UN/LOCODE"],
-  ["destination_unlocode", "Destination UN/LOCODE"],
-  ["country_of_origin", "Country of origin"],
-  ["cargo_description", "Goods description"],
-  ["incoterms", "Incoterms code"],
-  ["trade_terms", "Printed trade terms"],
-  ["freight_payment_terms", "Freight payment terms"],
-  ["declared_currency", "Invoice currency"]
-];
-
 const NUMBER_FIELDS: Array<[string, string]> = [
   ["gross_weight", "Gross weight (printed unit)"],
   ["net_weight", "Net weight (printed unit)"],
@@ -193,7 +165,9 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
         const record = payload.document as ReviewDocument;
         setDocument(record);
         setDraft(record.extracted_data ?? {});
-        setDocumentType(record.document_type);
+        setDocumentType(DOCUMENT_TYPES.some((type) => type.value === record.document_type)
+          ? record.document_type
+          : "bill_of_lading");
         setMissingFields(record.missing_fields ?? []);
       })
       .catch((cause) => {
