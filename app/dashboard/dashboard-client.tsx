@@ -42,7 +42,7 @@ type Props = {
   documents: DocumentRecord[];
   shipmentError: string | null;
   documentError: string | null;
-  financeEnabled: boolean;
+  financeOrganizations: Organization[];
 };
 
 type ExtractionData = {
@@ -219,7 +219,7 @@ function severityLabel(value: Discrepancy["severity"]) {
   return "Advisory";
 }
 
-export function DashboardClient({ organizations, shipments, documents, shipmentError, documentError, financeEnabled }: Props) {
+export function DashboardClient({ organizations, shipments, documents, shipmentError, documentError, financeOrganizations }: Props) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [organizationId, setOrganizationId] = useState(organizations[0]?.id ?? "");
@@ -524,7 +524,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         />
       ) : null}
       <ActiveShipmentsBoard shipments={shipments} />
-      {financeEnabled ? <RevenueProtection organizations={organizations} shipments={shipments} documents={documents} /> : null}
+      {financeOrganizations.length > 0 ? <RevenueProtection organizations={financeOrganizations} shipments={shipments} documents={documents} /> : null}
     </>
   );
 }
