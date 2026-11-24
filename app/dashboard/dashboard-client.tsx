@@ -133,6 +133,7 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
       ["package_count", "Packages / cartons"],
       ["measurement_cbm", "Volume (CBM)"],
       ["cargo_description", "Cargo description"],
+      ["goods_items", "Extracted goods line items"],
       ["hs_codes", "HS codes"]
     ]
   },
@@ -176,7 +177,20 @@ function classificationLabel(value: unknown) {
 
 function formatValue(value: unknown, key: string, extraction: ExtractionData): string {
   if (value === null || value === undefined || value === "") return "Not found";
-  if (Array.isArray(value)) return value.length > 0 ? value.map(String).join(", ") : "None found";
+  if (Array.isArray(value)) {
+    if (key === "goods_items") {
+      if (value.length === 0) return "None found";
+      return value.slice(0, 20).map((item, index) => {
+        if (!item || typeof item !== "object") return String(index + 1) + ". " + String(item);
+        const record = item as Record<string, unknown>;
+        const detail = [record.description, record.quantity, record.unit, record.hs_code ? "HS " + record.hs_code : null]
+          .filter((entry) => entry !== null && entry !== undefined && entry !== "")
+          .join(" · ");
+        return String(index + 1) + ". " + detail;
+      }).join(" | ");
+    }
+    return value.length > 0 ? value.map(String).join(", ") : "None found";
+  }
   if (typeof value === "number") {
     if (key === "gross_weight") return value.toLocaleString("en-US") + " " + String(extraction.weight_unit ?? "");
     if (key === "gross_weight_kg" || key === "net_weight_kg") return value.toLocaleString("en-US") + " kg";
@@ -510,7 +524,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         />
       ) : null}
       <ActiveShipmentsBoard shipments={shipments} />
-      {financeEnabled ? <RevenueProtection organizations={organizations} shipments={shipments} /> : null}
+      {financeEnabled ? <RevenueProtection organizations={organizations} shipments={shipments} documents={documents} /> : null}
     </>
   );
 }
