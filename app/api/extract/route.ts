@@ -765,7 +765,7 @@ export async function POST(request: Request) {
     }
 
     let rawExtraction: ShipmentExtraction;
-    let extractionMethod: "groq_api" | "openrouter_api" | "deterministic_pdf_text" = "deterministic_pdf_text";
+    let extractionMethod: "groq_api" | "openrouter_api" | "deterministic_pdf_text" | "groq_vision_ocr" | "openrouter_vision_ocr" = "deterministic_pdf_text";
     let extractionWarnings: string[] = [];
     let fieldEvidence: Record<string, unknown> = {};
     let invalidContainerNumbers: Array<{
