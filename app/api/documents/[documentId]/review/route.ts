@@ -90,7 +90,7 @@ export async function GET(
 
   const { data: document, error } = await supabase
     .from("documents")
-    .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, extracted_data, field_evidence, missing_fields, file_name, content_type")
+    .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, extracted_data, field_evidence, missing_fields, file_name, content_type, sha256")
     .eq("id", documentId)
     .maybeSingle();
 
