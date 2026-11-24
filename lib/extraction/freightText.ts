@@ -99,6 +99,7 @@ const SECTION_HEADINGS = new Set([
 ]);
 
 const LABEL_ALIASES = {
+  transport_mode: ["Transport Mode", "Mode of Transport", "Shipment Mode", "Shipping Mode"],
   shipment_reference: [
     "Shipment Reference", "Shipment Ref", "Job Reference", "Job No",
     "File Reference", "File No", "Consignment Reference", "Consignment Note Number",
@@ -405,6 +406,7 @@ export function parseFreightDocumentText(text: string, fileName = ""): FreightTe
   const classification = classifyDocument(lines, fileName);
 
   const shipmentReference = readAndRecord(lines, "shipment_reference", evidence);
+  const transportModeRaw = readAndRecord(lines, "transport_mode", evidence);
   const invoiceNumber = readAndRecord(lines, "invoice_number", evidence);
   const airWaybill = readAndRecord(lines, "air_waybill_number", evidence);
   const vehicleRegistration = readAndRecord(lines, "vehicle_registration", evidence);
@@ -452,17 +454,26 @@ export function parseFreightDocumentText(text: string, fileName = ""): FreightTe
   const destinationLocode = destinationLocodeRaw?.replace(/\s+/g, "").toUpperCase() ?? null;
 
   const primaryReference = billOfLading ?? houseBill ?? airWaybill ?? invoiceNumber ?? booking ?? shipmentReference ?? tracking;
-  const mode: FreightTextExtraction["transport_mode"] = classification.type === "bill_of_lading"
-    ? "sea"
-    : classification.type === "consignment_note" || classification.type === "delivery_order"
-      ? "road"
-      : classification.type === "air_waybill"
-        ? "air"
-        : /\b(?:rail|wagon|railway)\b/i.test(text)
-          ? "rail"
-          : /\b(?:vessel|ocean freight|port of loading|port of discharge)\b/i.test(text)
-            ? "sea"
+  const modeText = transportModeRaw?.toUpperCase() ?? "";
+  const labelledMode: FreightTextExtraction["transport_mode"] =
+    /\b(?:ROAD|TRUCK|LORRY|CMR)\b/.test(modeText) ? "road"
+      : /\b(?:AIR|AIRFREIGHT|AIR FREIGHT)\b/.test(modeText) ? "air"
+        : /\b(?:SEA|OCEAN|VESSEL|MARITIME)\b/.test(modeText) ? "sea"
+          : /\b(?:RAIL|RAILWAY|TRAIN)\b/.test(modeText) ? "rail"
             : "unknown";
+  const mode: FreightTextExtraction["transport_mode"] = labelledMode !== "unknown"
+    ? labelledMode
+    : classification.type === "bill_of_lading"
+      ? "sea"
+      : classification.type === "consignment_note" || classification.type === "delivery_order"
+        ? "road"
+        : classification.type === "air_waybill"
+          ? "air"
+          : /\b(?:rail|wagon|railway)\b/i.test(text)
+            ? "rail"
+            : /\b(?:vessel|ocean freight|port of loading|port of discharge)\b/i.test(text)
+              ? "sea"
+              : "unknown";
 
   const extraction: FreightTextExtraction = {
     document_type: classification.type,
