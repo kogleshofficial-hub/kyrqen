@@ -75,7 +75,7 @@ type ExtractionResult = {
   shipment?: { id: string; tracking_number: string | null; reference: string | null } | null;
   extraction?: ExtractionData;
   field_evidence?: Record<string, FieldEvidence>;
-  extraction_method?: "groq_api" | "openrouter_api" | "deterministic_pdf_text" | "groq_vision_ocr" | "openrouter_vision_ocr";
+  extraction_method?: "groq_api" | "openrouter_api" | "deterministic_pdf_text" | "groq_vision_ocr" | "openrouter_vision_ocr" | "manual_review_required";
   extraction_warnings?: string[];
   invalid_container_numbers?: Array<{
     containerNumber: string;
@@ -340,7 +340,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 </div>
                 <div className="extraction-meta">
                   <span>{result.document?.file_name ?? "Uploaded PDF"}</span>
-                  <span>{result.extraction_method === "groq_api" ? "Groq API · GPT-OSS 120B" : result.extraction_method === "openrouter_api" ? "OpenRouter · model router" : result.extraction_method === "groq_vision_ocr" ? "Groq Vision OCR" : result.extraction_method === "openrouter_vision_ocr" ? "OpenRouter Vision OCR" : "Local deterministic text rules"}</span>
+                  <span>{result.extraction_method === "groq_api" ? "Groq API · GPT-OSS 120B" : result.extraction_method === "openrouter_api" ? "OpenRouter · model router" : result.extraction_method === "groq_vision_ocr" ? "Groq Vision OCR" : result.extraction_method === "openrouter_vision_ocr" ? "OpenRouter Vision OCR" : result.extraction_method === "manual_review_required" ? "Manual review · no OCR provider" : "Local deterministic text rules"}</span>
                   {result.shipment?.reference ? <span>Shipment: {result.shipment.reference}</span> : null}
                   {result.shipment?.tracking_number ? <span>Tracking: {result.shipment.tracking_number}</span> : null}
                 </div>
