@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { TrackingShareButton } from "@/components/tracking-share-button";
 import { DocumentReviewStudio } from "@/components/DocumentReviewStudio";
+import { hasSupportedDocumentExtension } from "@/lib/documents/fileTypes";
 
 type Organization = { id: string; name: string; slug: string };
 type Shipment = {
@@ -239,8 +240,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       setError("The selected document is larger than 4 MB.");
       return;
     }
-    const acceptedExtensions = /\\.(?:pdf|jpe?g|png|webp)$/i;
-    if (!acceptedExtensions.test(file.name)) {
+    if (!hasSupportedDocumentExtension(file.name)) {
       setError("Choose a PDF, JPG, JPEG, PNG, or WEBP file.");
       return;
     }
