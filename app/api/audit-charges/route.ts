@@ -212,15 +212,25 @@ export async function POST(request: Request) {
     ? makeDisputeDraft(shipmentReference, currency, completeItems)
     : null;
 
-  const { data: auditId, error: auditError } = await supabase.rpc("create_invoice_charge_audit", {
+  const rpcArgs: {
+    p_organization_id: string;
+    p_currency: string;
+    p_line_items: Json;
+    p_dispute_email_draft?: string;
+    p_shipment_id?: string;
+    p_quote_document_id?: string;
+    p_invoice_document_id?: string;
+  } = {
     p_organization_id: organizationId,
     p_currency: currency,
-    p_line_items: findings as unknown as Json,
-    p_dispute_email_draft: disputeEmailDraft,
-    p_shipment_id: input.shipment_id ?? null,
-    p_quote_document_id: input.quote_document_id ?? null,
-    p_invoice_document_id: input.invoice_document_id ?? null
-  });
+    p_line_items: findings as unknown as Json
+  };
+  if (disputeEmailDraft) rpcArgs.p_dispute_email_draft = disputeEmailDraft;
+  if (input.shipment_id) rpcArgs.p_shipment_id = input.shipment_id;
+  if (input.quote_document_id) rpcArgs.p_quote_document_id = input.quote_document_id;
+  if (input.invoice_document_id) rpcArgs.p_invoice_document_id = input.invoice_document_id;
+
+  const { data: auditId, error: auditError } = await supabase.rpc("create_invoice_charge_audit", rpcArgs);
 
   if (auditError || !auditId) {
     console.error("[Kyrqen] Charge audit could not be saved:", auditError?.code ?? "no_id");
