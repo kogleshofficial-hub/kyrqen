@@ -8,7 +8,7 @@ import { parseFreightPdfDeterministically, renderPdfPagesForVision } from "@/lib
 import { parseFreightDocumentText } from "@/lib/extraction/freightText";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 import type { Json } from "@/types/database.types";
-import { normalizeWeightToKg, validateUniversalDocumentFields } from "@/lib/validators";
+import { normalizeWeightToKg, shouldValidateISO6346, validateUniversalDocumentFields } from "@/lib/validators";
 import type { LogisticsGoodsItem, LogisticsWeightUnit } from "@/types/logistics";
 
 export const runtime = "nodejs";
@@ -1052,8 +1052,10 @@ export async function POST(request: Request) {
     }
 
     const extraction = normalizeExtraction(rawExtraction);
-    const hasSeaContainerContext = extraction.document_type === "bill_of_lading"
-      || extraction.transport_mode === "sea";
+    const hasSeaContainerContext = shouldValidateISO6346(
+      extraction.document_type,
+      extraction as unknown as Record<string, unknown>
+    );
     invalidContainerNumbers = hasSeaContainerContext
       ? extraction.container_numbers
         .map((containerNumber) => ({
