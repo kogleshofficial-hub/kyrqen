@@ -858,6 +858,18 @@ export type Database = {
         }
         Returns: Json
       }
+      create_invoice_charge_audit: {
+        Args: {
+          p_currency: string
+          p_dispute_email_draft?: string | null
+          p_invoice_document_id?: string | null
+          p_line_items: Json
+          p_organization_id: string
+          p_quote_document_id?: string | null
+          p_shipment_id?: string | null
+        }
+        Returns: string
+      }
     }
     Enums: {
       document_status:
