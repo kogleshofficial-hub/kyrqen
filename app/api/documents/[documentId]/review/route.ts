@@ -149,6 +149,8 @@ export async function PATCH(
   const { documentId } = await params;
   if (!UUID_PATTERN.test(documentId)) return json({ error: "Document not found." }, 404);
   if (request.headers.get("x-kyrqen-request") !== "1") return json({ error: "Request verification failed." }, 403);
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (contentLength > 160 * 1024) return json({ error: "Review request is too large." }, 413);
 
   const origin = request.headers.get("origin");
   const configuredOrigin = process.env.NEXT_PUBLIC_APP_URL;
