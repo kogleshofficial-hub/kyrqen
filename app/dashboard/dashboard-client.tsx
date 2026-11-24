@@ -503,6 +503,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       </section>
       {reviewDocumentId ? (
         <DocumentReviewStudio
+          key={reviewDocumentId}
           documentId={reviewDocumentId}
           onClose={() => setReviewDocumentId(null)}
           onSaved={() => router.refresh()}
