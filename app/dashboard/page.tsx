@@ -72,7 +72,6 @@ export default async function DashboardPage({
   let freeTimeAlertCount: number | null = null;
 
   if (organizationIds.length > 0) {
-    const alertCutoff = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
     const [shipmentResult, documentResult, reviewResult, membershipResult, riskResult, freeTimeResult] = await Promise.all([
       supabase
         .from("shipments")
@@ -97,14 +96,9 @@ export default async function DashboardPage({
         .in("organization_id", organizationIds)
         .eq("user_id", authData.user.id),
       supabase.rpc("kyrqen_dashboard_risk_counts", { p_organization_ids: organizationIds }),
-      supabase
-        .from("shipments")
-        .select("id", { count: "exact", head: true })
-        .in("organization_id", organizationIds)
-        .in("status", ["in_transit", "arrived"])
-        .not("demurrage_deadline", "is", null)
-        .gte("demurrage_deadline", new Date().toISOString())
-        .lte("demurrage_deadline", alertCutoff)
+      supabase.rpc("kyrqen_dashboard_free_time_alert_count", {
+        p_organization_ids: organizationIds
+      })
     ]);
 
     if (shipmentResult.error) shipmentError = shipmentResult.error.message;
@@ -115,7 +109,7 @@ export default async function DashboardPage({
     documentCount = documentResult.count ?? documents.length;
     reviewCount = reviewResult.error ? null : reviewResult.count ?? 0;
     mismatchCount = riskResult.error ? null : riskResult.data?.[0]?.open_cross_document_findings ?? 0;
-    freeTimeAlertCount = freeTimeResult.error ? null : freeTimeResult.count ?? 0;
+    freeTimeAlertCount = freeTimeResult.error ? null : freeTimeResult.data ?? 0;
     if (reviewResult.error) {
       documentError = documentError ?? "The review queue count could not be loaded.";
     }
