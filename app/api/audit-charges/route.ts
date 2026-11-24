@@ -171,7 +171,6 @@ function varianceRows(quoteItems: ChargeItem[], invoiceItems: ChargeItem[]): Cha
   const quoteMap = new Map(quoteItems.map((item) => [item.code, item]));
   const invoiceMap = new Map(invoiceItems.map((item) => [item.code, item]));
   return CHARGE_CODES.flatMap((code) => {
-    if (code === "total_amount") return [];
     const quote = quoteMap.get(code);
     const invoice = invoiceMap.get(code);
     if (!quote || !invoice) return [];
@@ -198,13 +197,23 @@ function disputeEmail(input: {
   totalVariance: number;
 }): string {
   const subject = "Query on carrier invoice " + input.invoiceReference;
-  const rows = input.findings
-    .filter((item) => item.direction === "overbilled" && item.exceeds_one_unit)
+  const componentRows = input.findings
+    .filter((item) => item.code !== "total_amount" && item.direction === "overbilled" && item.exceeds_one_unit)
     .map((item) =>
       item.label + ": quoted " + input.currency + " " + item.quoted_amount.toFixed(2) +
       ", invoiced " + input.currency + " " + item.invoiced_amount.toFixed(2) +
       ", difference " + input.currency + " " + item.variance_amount.toFixed(2)
     );
+  const totalFinding = input.findings.find((item) =>
+    item.code === "total_amount" && item.direction === "overbilled" && item.exceeds_one_unit
+  );
+  const rows = componentRows.length > 0
+    ? componentRows
+    : totalFinding
+      ? ["Invoice total: quoted " + input.currency + " " + totalFinding.quoted_amount.toFixed(2) +
+        ", invoiced " + input.currency + " " + totalFinding.invoiced_amount.toFixed(2) +
+        ", difference " + input.currency + " " + totalFinding.variance_amount.toFixed(2)]
+      : [];
 
   const greeting = input.carrier ? "Hello " + input.carrier + " billing team," : "Hello Billing Team,";
   const body = rows.length > 0
@@ -317,13 +326,21 @@ export async function POST(request: Request) {
   if (quoteCurrency !== invoiceCurrency) {
     return json({ error: "The quote and invoice use different currencies. Convert neither automatically; confirm the contractual billing currency first." }, 422);
   }
+  if ([...quoteItems, ...invoiceItems].some((item) => item.currency && item.currency !== quoteCurrency)) {
+    return json({ error: "One or more charge lines use a different currency from the document. Resolve the source currency before comparing amounts." }, 422);
+  }
 
   const quotedTotal = totalFor(quoteItems);
   const invoicedTotal = totalFor(invoiceItems);
   const variances = varianceRows(quoteItems, invoiceItems);
-  const positiveOverchargeCents = variances
-    .filter((item) => item.direction === "overbilled" && item.exceeds_one_unit)
+  const componentOverchargeCents = variances
+    .filter((item) => item.code !== "total_amount" && item.direction === "overbilled" && item.exceeds_one_unit)
     .reduce((sum, item) => sum + Math.round(item.variance_amount * 100), 0);
+  const totalOverchargeCents = variances.find((item) => item.code === "total_amount")?.direction === "overbilled" &&
+      (variances.find((item) => item.code === "total_amount")?.exceeds_one_unit ?? false)
+    ? Math.round((variances.find((item) => item.code === "total_amount")?.variance_amount ?? 0) * 100)
+    : 0;
+  const positiveOverchargeCents = componentOverchargeCents > 0 ? componentOverchargeCents : totalOverchargeCents;
   const positiveOverchargeTotal = Number((positiveOverchargeCents / 100).toFixed(2));
   const invoiceReference = cleanText(invoiceData.primary_reference_number)
     ?? cleanText(invoiceData.bill_of_lading_number)
