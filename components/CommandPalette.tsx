@@ -125,7 +125,9 @@ export function CommandPalette({
 
     const shipmentMap = new Map<string, CommandShipmentRecord>();
     for (const shipment of shipments) shipmentMap.set(shipment.id, shipment);
-    for (const shipment of remoteShipments) shipmentMap.set(shipment.id, shipment);
+    if (search.length >= 2) {
+      for (const shipment of remoteShipments) shipmentMap.set(shipment.id, shipment);
+    }
     const shipmentItems = [...shipmentMap.values()].map((shipment): CommandItem => ({
       id: "shipment-" + shipment.id,
       label: shipment.reference ?? shipment.tracking_number ?? shipment.bill_of_lading_number ?? "Shipment without reference",
@@ -143,7 +145,9 @@ export function CommandPalette({
 
     const documentMap = new Map<string, DocumentRecord>();
     for (const record of documents) documentMap.set(record.id, record);
-    for (const record of remoteDocuments) documentMap.set(record.id, record);
+    if (search.length >= 2) {
+      for (const record of remoteDocuments) documentMap.set(record.id, record);
+    }
     const documentItems = [...documentMap.values()].map((record): CommandItem => ({
       id: "document-" + record.id,
       label: record.file_name,
@@ -211,6 +215,9 @@ export function CommandPalette({
                 onChange={(event) => {
                   setQuery(event.target.value);
                   setActiveIndex(0);
+                  setRemoteShipments([]);
+                  setRemoteDocuments([]);
+                  setRemoteError(null);
                 }}
                 placeholder="Search B/L, CN, container, consignee or file"
                 aria-label="Search operations"
