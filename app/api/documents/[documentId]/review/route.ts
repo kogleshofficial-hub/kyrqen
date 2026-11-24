@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import type { Json } from "@/types/database.types";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 
 export const runtime = "nodejs";
@@ -240,8 +241,8 @@ export async function PATCH(
     .from("documents")
     .update({
       document_type: parsed.data.document_type,
-      extracted_data: normalized,
-      field_evidence: fieldEvidence,
+      extracted_data: normalized as unknown as Json,
+      field_evidence: fieldEvidence as unknown as Json,
       missing_fields: validation.missing_fields,
       processing_status: processingStatus
     })
