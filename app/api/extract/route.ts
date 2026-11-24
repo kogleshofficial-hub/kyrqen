@@ -1033,6 +1033,9 @@ export async function POST(request: Request) {
     };
     const requiredFields = requiredByDocument[extraction.document_type] ?? ["shipment_reference"];
     const missingFields: string[] = [];
+    if (extraction.document_type === "other" || extraction.document_type === "unknown") {
+      missingFields.push("document_type_requires_manual_classification");
+    }
 
     for (const field of requiredFields) {
       if (field === "shipment_reference" || field === "primary_reference_number") {
