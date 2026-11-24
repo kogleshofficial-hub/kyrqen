@@ -18,18 +18,18 @@ export type ChargeLineItem = {
 };
 
 const CHARGE_PATTERNS: ReadonlyArray<{ code: ChargeCode; label: string; pattern: RegExp }> = [
-  { code: "baf_fuel_surcharge", label: "BAF / fuel surcharge", pattern: /\\b(?:baf|bunker adjustment|fuel surcharge|fuel adjustment)\\b/i },
-  { code: "thc_terminal_handling", label: "THC / terminal handling", pattern: /\\b(?:thc|terminal handling|terminal charge)\\b/i },
-  { code: "documentation_fee", label: "Documentation fee", pattern: /\\b(?:documentation fee|document fee|doc fee|bill of lading fee|b\\/?l fee)\\b/i },
-  { code: "detention_demurrage", label: "Detention / demurrage", pattern: /\\b(?:detention|demurrage|per diem|container storage)\\b/i },
-  { code: "base_ocean_freight", label: "Base ocean freight", pattern: /\\b(?:base ocean freight|ocean freight|basic freight|sea freight|freight charge)\\b/i },
-  { code: "total_amount", label: "Total amount", pattern: /\\b(?:grand total|total amount due|invoice total|total charges|amount due|total payable|total)\\b/i }
+  { code: "baf_fuel_surcharge", label: "BAF / fuel surcharge", pattern: /\b(?:baf|bunker adjustment|fuel surcharge|fuel adjustment)\b/i },
+  { code: "thc_terminal_handling", label: "THC / terminal handling", pattern: /\b(?:thc|terminal handling|terminal charge)\b/i },
+  { code: "documentation_fee", label: "Documentation fee", pattern: /\b(?:documentation fee|document fee|doc fee|bill of lading fee|b\/?l fee)\b/i },
+  { code: "detention_demurrage", label: "Detention / demurrage", pattern: /\b(?:detention|demurrage|per diem|container storage)\b/i },
+  { code: "base_ocean_freight", label: "Base ocean freight", pattern: /\b(?:base ocean freight|ocean freight|basic freight|sea freight|freight charge)\b/i },
+  { code: "total_amount", label: "Total amount", pattern: /\b(?:grand total|total amount due|invoice total|total charges|amount due|total payable|total)\b/i }
 ];
 
-const CURRENCY_PATTERN = /\\b(AED|AUD|CAD|CHF|CNY|EUR|GBP|HKD|IDR|INR|JPY|KRW|MYR|NZD|PHP|SGD|THB|TWD|USD|VND)\\b/i;
+const CURRENCY_PATTERN = /\b(AED|AUD|CAD|CHF|CNY|EUR|GBP|HKD|IDR|INR|JPY|KRW|MYR|NZD|PHP|SGD|THB|TWD|USD|VND)\b/i;
 
 function parseAmount(line: string): number | null {
-  const tokens = line.match(/(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,2})?/g);
+  const tokens = line.match(/(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?/g);
   if (!tokens?.length) return null;
   const raw = tokens[tokens.length - 1].replace(/,/g, "");
   const parsed = Number(raw);
@@ -43,8 +43,8 @@ export function extractCarrierChargeLineItems(
   const items = new Map<ChargeCode, ChargeLineItem>();
   const normalizedFallback = fallbackCurrency?.toUpperCase().match(/^[A-Z]{3}$/)?.[0] ?? null;
 
-  for (const rawLine of sourceText.split(/\\r?\\n/)) {
-    const line = rawLine.replace(/\\s+/g, " ").trim();
+  for (const rawLine of sourceText.split(/\r?\n/)) {
+    const line = rawLine.replace(/\s+/g, " ").trim();
     if (line.length < 4) continue;
     const match = CHARGE_PATTERNS.find((candidate) => candidate.pattern.test(line));
     if (!match || items.has(match.code)) continue;
