@@ -432,7 +432,7 @@ function hsSuggestionsFrom(value: unknown): HsSuggestionView[] {
   return value.flatMap((candidate) => {
     if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return [];
     const item = candidate as Record<string, unknown>;
-    if (typeof item.hs_code !== "string" || !/^\\d{6}$/.test(item.hs_code)) return [];
+    if (typeof item.hs_code !== "string" || !/^[0-9]{6}$/.test(item.hs_code)) return [];
     return [{
       goods_description: typeof item.goods_description === "string" ? item.goods_description : "Goods description not recorded",
       hs_code: item.hs_code,
