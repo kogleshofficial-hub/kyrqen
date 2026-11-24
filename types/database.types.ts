@@ -648,6 +648,11 @@ export type Database = {
           demurrage_deadline: string | null
           free_time_days: number
           vessel_eta: string | null
+          transport_mode: string | null
+          air_waybill_number: string | null
+          vehicle_registration: string | null
+          driver_name: string | null
+          country_of_origin: string | null
           destination_port: string | null
           destination_unlocode: string | null
           estimated_demurrage_daily_rate: number | null
@@ -698,6 +703,11 @@ export type Database = {
           demurrage_deadline?: string | null
           free_time_days?: number
           vessel_eta?: string | null
+          transport_mode?: string | null
+          air_waybill_number?: string | null
+          vehicle_registration?: string | null
+          driver_name?: string | null
+          country_of_origin?: string | null
           destination_port?: string | null
           destination_unlocode?: string | null
           estimated_demurrage_daily_rate?: number | null
@@ -748,6 +758,11 @@ export type Database = {
           demurrage_deadline?: string | null
           free_time_days?: number
           vessel_eta?: string | null
+          transport_mode?: string | null
+          air_waybill_number?: string | null
+          vehicle_registration?: string | null
+          driver_name?: string | null
+          country_of_origin?: string | null
           destination_port?: string | null
           destination_unlocode?: string | null
           estimated_demurrage_daily_rate?: number | null
