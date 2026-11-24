@@ -24,71 +24,71 @@ type HsRule = {
 
 const HS_RULES: readonly HsRule[] = [
   {
-    pattern: /\\b(smart ?phones?|mobile phones?)\\b/i,
+    pattern: /\b(smart ?phones?|mobile phones?)\b/i,
     hsCode: "851713",
     confidenceScore: 92,
     rationale: "The description expressly identifies smartphones. Confirm the product is a smartphone rather than another telephone device."
   },
   {
-    pattern: /\\b(portable computers?|laptops?|notebooks computers?)\\b/i,
+    pattern: /\b(portable computers?|laptops?|notebooks computers?)\b/i,
     hsCode: "847130",
     confidenceScore: 88,
     rationale: "The description identifies a portable automatic data-processing machine. Confirm its configuration and principal function."
   },
   {
-    pattern: /\\b(lithium[ -]?ion batteries|lithium[ -]?ion accumulators?)\\b/i,
+    pattern: /\b(lithium[ -]?ion batteries|lithium[ -]?ion accumulators?)\b/i,
     hsCode: "850760",
     confidenceScore: 90,
     rationale: "The description expressly identifies lithium-ion accumulators. Confirm whether the goods are cells, batteries or parts and review dangerous-goods requirements."
   },
   {
-    pattern: /\\b(photovoltaic modules?|solar panels?)\\b/i,
+    pattern: /\b(photovoltaic modules?|solar panels?)\b/i,
     hsCode: "854143",
     confidenceScore: 86,
     rationale: "The description identifies photovoltaic cells assembled in modules or panels. Verify the product construction and current national tariff subdivision."
   },
   {
-    pattern: /\\b(led lamps?|led light bulbs?)\\b/i,
+    pattern: /\b(led lamps?|led light bulbs?)\b/i,
     hsCode: "853952",
     confidenceScore: 87,
     rationale: "The description identifies LED lamps. Check the lamp type and whether the goods are lamps, luminaires or parts."
   },
   {
-    pattern: /\\b(printed books?|bound books?)\\b/i,
+    pattern: /\b(printed books?|bound books?)\b/i,
     hsCode: "490199",
     confidenceScore: 80,
     rationale: "The description indicates printed books. Confirm the printed matter is not a dictionary, religious book, brochure or another separately classified item."
   },
   {
-    pattern: /\\b(knitted cotton t[ -]?shirts?|cotton t[ -]?shirts?)\\b/i,
+    pattern: /\b(knitted cotton t[ -]?shirts?|cotton t[ -]?shirts?)\b/i,
     hsCode: "610910",
     confidenceScore: 78,
     rationale: "The description suggests knitted or crocheted cotton T-shirts. Confirm knit construction, garment type, fibre composition and applicable gender/size tariff notes."
   },
   {
-    pattern: /\\b(milled rice|semi[ -]?milled rice|wholly milled rice)\\b/i,
+    pattern: /\b(milled rice|semi[ -]?milled rice|wholly milled rice)\b/i,
     hsCode: "100630",
     confidenceScore: 82,
     rationale: "The description identifies milled rice. Confirm whether the goods are husked, semi-milled, wholly milled or broken rice before accepting the heading."
   }
 ];
 
-const DANGEROUS_GOODS_TERMS = /\\b(lithium|lithium[ -]?ion|UN ?\d{4}|dangerous goods|hazardous cargo|class ?[1-9]|flammable|corrosive|oxidizing|compressed gas|dry ice|magnetized material)\\b/i;
+const DANGEROUS_GOODS_TERMS = /\b(lithium|lithium[ -]?ion|UN ?\d{4}|dangerous goods|hazardous cargo|class ?[1-9]|flammable|corrosive|oxidizing|compressed gas|dry ice|magnetized material)\b/i;
 
 function cleanDescription(value: string): string {
-  return value.replace(/\\s+/g, " ").trim().slice(0, 500);
+  return value.replace(/\s+/g, " ").trim().slice(0, 500);
 }
 
 export function extractGoodsDescriptions(
   sourceText: string,
   fallbackDescription: string | null = null
 ): Array<{ description: string; source_snippet: string | null }> {
-  const lines = sourceText.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
+  const lines = sourceText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const rows: Array<{ description: string; source_snippet: string | null }> = [];
   const seen = new Set<string>();
 
   const add = (raw: string, sourceSnippet: string | null): void => {
-    const description = cleanDescription(raw.replace(/^[-•*\\d.)\\s]+/, ""));
+    const description = cleanDescription(raw.replace(/^[-•*\d.)\s]+/, ""));
     const key = description.toLowerCase();
     if (description.length < 5 || description.length > 500 || seen.has(key)) return;
     if (/^(description|goods description|commodity|item description|total|subtotal|quantity|qty|unit price|amount|hs code)$/i.test(description)) return;
@@ -99,15 +99,15 @@ export function extractGoodsDescriptions(
   let inGoodsSection = false;
   let sectionRows = 0;
   for (const line of lines) {
-    if (/\\b(description of goods|goods description|commodity description|description|commodity)\\b/i.test(line)) {
+    if (/\b(description of goods|goods description|commodity description|description|commodity)\b/i.test(line)) {
       inGoodsSection = true;
       sectionRows = 0;
-      const afterLabel = line.replace(/^.*?\\b(?:description of goods|goods description|commodity description|description|commodity)\\b\\s*[:#-]?\\s*/i, "");
+      const afterLabel = line.replace(/^.*?\b(?:description of goods|goods description|commodity description|description|commodity)\b\s*[:#-]?\s*/i, "");
       if (afterLabel.length >= 5 && !/^(of goods|code|qty|quantity)$/i.test(afterLabel)) add(afterLabel, line);
       continue;
     }
     if (inGoodsSection) {
-      if (/\\b(total|subtotal|invoice total|gross weight|net weight|incoterms|country of origin)\\b/i.test(line)) {
+      if (/\b(total|subtotal|invoice total|gross weight|net weight|incoterms|country of origin)\b/i.test(line)) {
         inGoodsSection = false;
       } else if (sectionRows < 20 && /[a-z]{3,}/i.test(line)) {
         add(line, line);
@@ -117,7 +117,7 @@ export function extractGoodsDescriptions(
   }
 
   if (rows.length === 0 && fallbackDescription) {
-    for (const item of fallbackDescription.split(/[;|\\n]+/).map((part) => part.trim()).filter(Boolean)) {
+    for (const item of fallbackDescription.split(/[;|\n]+/).map((part) => part.trim()).filter(Boolean)) {
       add(item, null);
     }
   }
@@ -168,7 +168,7 @@ export function buildCustomsReviewWarnings(input: {
       message: "The source contains a dangerous-goods or battery keyword. Confirm the exact product, UN number, transport mode, packing instruction and carrier acceptance before shipping."
     });
   }
-  if (!/\\b(country of origin|made in|origin of goods|country of manufacture)\\b/i.test(source)) {
+  if (!/\b(country of origin|made in|origin of goods|country of manufacture)\b/i.test(source)) {
     warnings.push({
       code: "missing_country_of_origin",
       severity: "warning",
