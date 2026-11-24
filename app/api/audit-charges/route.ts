@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import type { Json } from "@/types/database.types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,7 +58,10 @@ function makeDisputeDraft(
   currency: string,
   items: Array<{ charge_code: string; quoted_amount: number; invoiced_amount: number }>
 ) {
-  const overcharges = items.filter((item) => item.invoiced_amount - item.quoted_amount > 1);
+  const overcharges = items.filter((item) =>
+    item.charge_code !== "total_amount" &&
+    item.invoiced_amount - item.quoted_amount > 1
+  );
   const subjectRef = reference ? " for shipment " + reference : "";
   const lines = overcharges.map((item) => {
     const difference = item.invoiced_amount - item.quoted_amount;
@@ -211,7 +215,7 @@ export async function POST(request: Request) {
   const { data: auditId, error: auditError } = await supabase.rpc("create_invoice_charge_audit", {
     p_organization_id: organizationId,
     p_currency: currency,
-    p_line_items: findings,
+    p_line_items: findings as unknown as Json,
     p_dispute_email_draft: disputeEmailDraft,
     p_shipment_id: input.shipment_id ?? null,
     p_quote_document_id: input.quote_document_id ?? null,
