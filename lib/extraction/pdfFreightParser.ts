@@ -1,4 +1,4 @@
-import { extractText, getDocumentProxy, renderPageAsImage } from "unpdf";
+import { definePDFJSModule, extractText, getDocumentProxy, renderPageAsImage } from "unpdf";
 import { parseFreightDocumentText } from "@/lib/extraction/freightText";
 
 const MAX_PDF_PAGES = 40;
@@ -48,7 +48,7 @@ export async function parseFreightPdfDeterministically(
 
 export type VisionPageImage = {
   pageNumber: number;
-  mimeType: "image/jpeg";
+  mimeType: "image/png";
   bytes: Uint8Array;
 };
 
@@ -61,6 +61,9 @@ export async function renderPdfPagesForVision(
   pdfBytes: Uint8Array,
   pageCount: number
 ): Promise<VisionPageImage[]> {
+  // The Node legacy build is required for canvas-backed rendering. Configure it
+  // before creating any PDF.js document proxy in this request.
+  await definePDFJSModule(() => import("pdfjs-dist/legacy/build/pdf.mjs"));
   const pdf = await getDocumentProxy(pdfBytes, {
     maxImageSize: MAX_IMAGE_PIXELS,
     isOffscreenCanvasSupported: false,
@@ -75,9 +78,7 @@ export async function renderPdfPagesForVision(
   for (let pageNumber = 1; pageNumber <= count; pageNumber += 1) {
     const rendered = await renderPageAsImage(pdf, pageNumber, {
       canvasImport: () => import("@napi-rs/canvas"),
-      width: 1600,
-      format: "jpeg",
-      quality: 0.82
+      width: 1600
     });
     if (typeof rendered === "string") {
       throw new Error("PDF_RENDER_FAILED: Kyrqen could not render a PDF page for OCR.");
@@ -87,8 +88,8 @@ export async function renderPdfPagesForVision(
     }
     pages.push({
       pageNumber,
-      mimeType: "image/jpeg",
-      bytes: rendered
+      mimeType: "image/png",
+      bytes: new Uint8Array(rendered)
     });
   }
   return pages;
