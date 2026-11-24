@@ -98,10 +98,6 @@ export function CommandPalette({
     return allItems.filter((item) => normalize(item.label + " " + item.detail).includes(search)).slice(0, 18);
   }, [documents, query, shipments]);
 
-  useEffect(() => {
-    setActiveIndex(0);
-  }, [query]);
-
   function execute(item: CommandItem | undefined) {
     if (!item) return;
     setOpen(false);
@@ -150,7 +146,10 @@ export function CommandPalette({
               <input
                 autoFocus
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setActiveIndex(0);
+                }}
                 placeholder="Search B/L, CN, container, consignee or file"
                 aria-label="Search operations"
               />
