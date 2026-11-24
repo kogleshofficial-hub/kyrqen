@@ -146,7 +146,7 @@ export default async function PublicTrackingPage({
           <div className="px-5 py-6 sm:px-7 sm:py-8">
             <div className="mb-5 flex items-center justify-between gap-3">
               <h2 className="text-base font-semibold">Shipment milestones</h2>
-              <span className="font-mono text-[9px] text-slate-500">{events.length} VERIFIED UPDATE{events.length === 1 ? "" : "S"}</span>
+              <span className="font-mono text-[9px] text-slate-500">{events.length} RECORDED UPDATE{events.length === 1 ? "" : "S"}</span>
             </div>
             <ol className="space-y-0">
               {milestones.map(([code, label], index) => {
@@ -172,7 +172,7 @@ export default async function PublicTrackingPage({
           </div>
 
           <div className="border-t border-slate-200 bg-slate-50 px-5 py-4 text-[10px] leading-5 text-slate-500 sm:px-7">
-            This tracking page shows only approved shipment references and verified milestone events shared by the freight operator. Commercial amounts, internal notes and workspace records are not displayed. Times are shown in UTC.
+            This tracking page shows only approved shipment references and recorded milestone events shared by the freight operator. Commercial amounts, internal notes and workspace records are not displayed. Times are shown in UTC.
           </div>
         </section>
         <p className="mt-5 text-center text-[10px] text-slate-400">Tracking data last refreshed from the shipment record. Updated {dateLabel(shipment.updated_at)}.</p>
