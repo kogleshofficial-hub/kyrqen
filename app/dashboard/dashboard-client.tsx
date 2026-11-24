@@ -259,7 +259,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
     try {
       const url = await ensureTrackingUrl(shipment.id);
       await navigator.clipboard.writeText(url);
-      setTrackingNotice("Client tracking link copied for " + (shipment.reference ?? shipment.id) + ".");
+      setTrackingNotice("Client tracking link issued and copied for " + (shipment.reference ?? shipment.id) + ". Issuing a replacement link disables the previous link.");
     } catch (cause) {
       setTrackingNotice(cause instanceof Error ? cause.message : "The tracking link could not be copied.");
     }
@@ -401,6 +401,28 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="shipment-mobile-list">
+            {shipments.length === 0 ? (
+              <p className="shipment-mobile-empty">No shipment records yet. Upload a source document to create or link a shipment record.</p>
+            ) : shipments.map((shipment) => (
+              <article className="shipment-mobile-card" key={"mobile-" + shipment.id}>
+                <div className="shipment-mobile-top">
+                  <strong>{shipment.reference ?? shipment.tracking_number ?? "Needs reference"}</strong>
+                  <span className="status-tag">{readableStatus(shipment.status)}</span>
+                </div>
+                <p>{shipment.carrier ?? "Carrier not supplied"}{shipment.tracking_number ? " · " + shipment.tracking_number : ""}</p>
+                <div className="shipment-mobile-route">
+                  <span>{shipment.origin_port ?? "Origin not supplied"}</span>
+                  <span aria-hidden="true">to</span>
+                  <span>{shipment.destination_port ?? "Destination not supplied"}</span>
+                </div>
+                <div className="shipment-mobile-actions">
+                  <button type="button" className="button button-secondary" onClick={() => void copyTrackingLink(shipment)}>Copy client tracking link</button>
+                  <button type="button" className="button button-secondary" onClick={() => void copyWhatsAppStatus(shipment)}>Copy WhatsApp update</button>
+                </div>
+              </article>
+            ))}
           </div>
         </section>
 
