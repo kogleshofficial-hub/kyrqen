@@ -23,6 +23,19 @@ export async function POST(request: Request) {
   if (request.headers.get("x-kyrqen-request") !== "1") {
     return json({ error: "Request verification failed." }, 403);
   }
+  const origin = request.headers.get("origin");
+  const appOrigin = process.env.NEXT_PUBLIC_APP_URL;
+  if (origin && appOrigin) {
+    try {
+      if (new URL(origin).origin !== new URL(appOrigin).origin) {
+        return json({ error: "Cross-origin requests are not accepted." }, 403);
+      }
+    } catch {
+      return json({ error: "Invalid request origin." }, 403);
+    }
+  }
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (contentLength > 16 * 1024) return json({ error: "Free-time request is too large." }, 413);
 
   let body: unknown;
   try { body = await request.json(); }
