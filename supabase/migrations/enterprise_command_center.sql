@@ -282,16 +282,16 @@ begin
   elsif new.document_type = 'commercial_invoice' and (
     nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
     or nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
-    or pg_catalog.jsonb_typeof(v_data -> 'declared_value') <> 'number'
+    or pg_catalog.jsonb_typeof(v_data -> 'declared_value') is distinct from 'number'
     or (v_data ->> 'declared_value')::numeric < 0
     or coalesce(v_data ->> 'declared_currency', '') !~ '^[A-Z]{3}$'
   ) then
     raise exception using errcode = '55000', message = 'Commercial Invoice party, amount or currency fields are incomplete.';
   elsif new.document_type = 'packing_list' and (
-    pg_catalog.jsonb_typeof(v_data -> 'package_count') <> 'number'
+    pg_catalog.jsonb_typeof(v_data -> 'package_count') is distinct from 'number'
     or (v_data ->> 'package_count')::numeric < 0
     or pg_catalog.trunc((v_data ->> 'package_count')::numeric) <> (v_data ->> 'package_count')::numeric
-    or pg_catalog.jsonb_typeof(v_data -> 'gross_weight') <> 'number'
+    or pg_catalog.jsonb_typeof(v_data -> 'gross_weight') is distinct from 'number'
     or (v_data ->> 'gross_weight')::numeric <= 0
     or coalesce(v_data ->> 'weight_unit', '') not in ('kg', 'lb', 'mt', 'ton')
   ) then
@@ -299,8 +299,12 @@ begin
   elsif new.document_type = 'customs_declaration' and (
     nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
     or nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
-    or pg_catalog.jsonb_typeof(v_data -> 'hs_codes') <> 'array'
-    or pg_catalog.jsonb_array_length(v_data -> 'hs_codes') = 0
+    or pg_catalog.jsonb_typeof(v_data -> 'hs_codes') is distinct from 'array'
+    or case
+      when pg_catalog.jsonb_typeof(v_data -> 'hs_codes') = 'array'
+        then pg_catalog.jsonb_array_length(v_data -> 'hs_codes') = 0
+      else true
+    end
   ) then
     raise exception using errcode = '55000', message = 'Customs Declaration party or HS code fields are incomplete.';
   elsif new.document_type not in (
@@ -342,7 +346,7 @@ begin
     for v_container in
       select pg_catalog.jsonb_array_elements_text(v_data -> 'container_numbers')
     loop
-      if not private.kyrqen_iso6346_valid(v_container) then
+      if v_container is null or not private.kyrqen_iso6346_valid(v_container) then
         raise exception using errcode = '55000', message = 'A sea-container identifier failed ISO 6346 check-digit validation.';
       end if;
     end loop;
