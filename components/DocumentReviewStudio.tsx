@@ -62,7 +62,7 @@ const ARRAY_FIELDS: Array<[string, string]> = [
 
 const FIELD_SECTIONS: Array<{ title: string; fields: Array<[string, string]> }> = [
   {
-    title: "References and transport",
+    title: "Document and references",
     fields: [
       ["primary_reference_number", "Primary reference number"],
       ["transport_mode", "Transport mode"],
@@ -72,34 +72,29 @@ const FIELD_SECTIONS: Array<{ title: string; fields: Array<[string, string]> }> 
       ["air_waybill_number", "Air Waybill number"],
       ["invoice_number", "Invoice number"],
       ["booking_reference", "Booking reference"],
-      ["tracking_number", "Carrier tracking / waybill number"]
+      ["tracking_number", "Carrier tracking or waybill number"]
     ]
   },
   {
     title: "Parties and routing",
     fields: [
-      ["shipper", "Shipper / consignor"],
-      ["consignee", "Consignee / buyer"],
+      ["shipper", "Shipper or consignor"],
+      ["consignee", "Consignee or buyer"],
       ["notify_party", "Notify party"],
-      ["carrier", "Carrier / haulier"],
+      ["carrier", "Carrier or haulier"],
       ["scac", "SCAC"],
-      ["origin_port", "Origin / place of receipt"],
-      ["destination_port", "Destination / place of delivery"],
+      ["origin_port", "Origin or place of receipt"],
+      ["destination_port", "Destination or place of delivery"],
       ["origin_unlocode", "Origin UN/LOCODE"],
       ["destination_unlocode", "Destination UN/LOCODE"]
     ]
   },
   {
-    title: "Road and air details",
+    title: "Equipment and cargo",
     fields: [
-      ["vehicle_registration", "Vehicle registration / plate"],
+      ["vehicle_registration", "Vehicle registration or plate"],
       ["driver_name", "Driver name"],
-      ["vessel_or_flight_number", "Vessel / voyage / flight"]
-    ]
-  },
-  {
-    title: "Cargo and weights",
-    fields: [
+      ["vessel_or_flight_number", "Vessel, voyage or flight"],
       ["container_numbers", "Container numbers"],
       ["package_count", "Package count"],
       ["package_unit", "Package unit"],
@@ -107,20 +102,20 @@ const FIELD_SECTIONS: Array<{ title: string; fields: Array<[string, string]> }> 
       ["weight_unit", "Gross-weight unit"],
       ["net_weight", "Net weight"],
       ["net_weight_unit", "Net-weight unit"],
-      ["measurement_cbm", "Volume (CBM)"],
-      ["cargo_description", "Goods description"],
-      ["hs_codes", "Printed HS codes"],
-      ["country_of_origin", "Country of origin"]
+      ["measurement_cbm", "Volume in CBM"],
+      ["cargo_description", "Goods description"]
     ]
   },
   {
-    title: "Commercial terms",
+    title: "Commercial and HS codes",
     fields: [
-      ["declared_value", "Invoice / declared amount"],
+      ["declared_value", "Invoice or declared amount"],
       ["declared_currency", "Invoice currency"],
       ["incoterms", "Incoterms code"],
       ["trade_terms", "Printed trade terms"],
-      ["freight_payment_terms", "Freight payment terms"]
+      ["freight_payment_terms", "Freight payment terms"],
+      ["hs_codes", "Printed HS codes"],
+      ["country_of_origin", "Country of origin"]
     ]
   }
 ];
@@ -409,12 +404,12 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
                 </select>
               </label>
               {FIELD_SECTIONS.map((section) => (
-                <section className="review-editor-section" key={section.title}>
-                  <h3>{section.title}</h3>
+                <details className="review-editor-section review-collapsible-section" key={section.title}>
+                  <summary>{section.title}<span>Show or hide fields</span></summary>
                   <div className="review-editor-grid">
                     {section.fields.map(([key, label]) => renderField(key, label))}
                   </div>
-                </section>
+                </details>
               ))}
               <section className="review-editor-section review-goods-items">
                 <div className="review-goods-heading">
