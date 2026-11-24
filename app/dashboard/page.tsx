@@ -22,6 +22,11 @@ type Shipment = {
   vessel_eta: string | null;
   demurrage_deadline: string | null;
   free_time_days: number;
+  consignee: string | null;
+  bill_of_lading_number: string | null;
+  air_waybill_number: string | null;
+  vehicle_registration: string | null;
+  container_numbers: string[];
 };
 type DocumentRecord = {
   id: string;
@@ -63,12 +68,15 @@ export default async function DashboardPage({
   let shipmentError: string | null = null;
   let documentError: string | null = null;
   let financeOrganizations: Organization[] = [];
+  let mismatchCount = 0;
+  let freeTimeAlertCount = 0;
 
   if (organizationIds.length > 0) {
-    const [shipmentResult, documentResult, reviewResult, membershipResult] = await Promise.all([
+    const alertCutoff = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+    const [shipmentResult, documentResult, reviewResult, membershipResult, riskResult, freeTimeResult] = await Promise.all([
       supabase
         .from("shipments")
-        .select("id, organization_id, reference, tracking_number, carrier, origin_port, destination_port, status, created_at, vessel_eta, demurrage_deadline, free_time_days", { count: "exact" })
+         .select("id, organization_id, reference, tracking_number, carrier, consignee, bill_of_lading_number, air_waybill_number, vehicle_registration, container_numbers, origin_port, destination_port, status, created_at, vessel_eta, demurrage_deadline, free_time_days", { count: "exact" })
         .in("organization_id", organizationIds)
         .order("created_at", { ascending: false })
         .limit(30),
@@ -87,7 +95,15 @@ export default async function DashboardPage({
         .from("organization_members")
         .select("organization_id, role")
         .in("organization_id", organizationIds)
-        .eq("user_id", authData.user.id)
+        .eq("user_id", authData.user.id),
+      supabase.rpc("kyrqen_dashboard_risk_counts", { p_organization_ids: organizationIds }),
+      supabase
+        .from("shipments")
+        .select("id", { count: "exact", head: true })
+        .in("organization_id", organizationIds)
+        .in("status", ["in_transit", "arrived"])
+        .not("demurrage_deadline", "is", null)
+        .lte("demurrage_deadline", alertCutoff)
     ]);
 
     if (shipmentResult.error) shipmentError = shipmentResult.error.message;
@@ -97,6 +113,8 @@ export default async function DashboardPage({
     shipmentCount = shipmentResult.count ?? shipments.length;
     documentCount = documentResult.count ?? documents.length;
     reviewCount = reviewResult.count ?? 0;
+    mismatchCount = riskResult.data?.[0]?.open_cross_document_findings ?? 0;
+    freeTimeAlertCount = freeTimeResult.count ?? 0;
     if (reviewResult.error) {
       documentError = documentError ?? "The review queue count could not be loaded.";
     }
@@ -186,6 +204,9 @@ export default async function DashboardPage({
               shipmentError={shipmentError}
               documentError={documentError}
               financeOrganizations={financeOrganizations}
+              needsReviewCount={reviewCount}
+              mismatchCount={mismatchCount}
+              freeTimeAlertCount={freeTimeAlertCount}
             />
           </>
         )}
