@@ -68,7 +68,7 @@ create or replace function public.sync_document_transport_metadata()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $$
 begin
   if new.shipment_id is not null
      and (
@@ -86,7 +86,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists documents_sync_transport_metadata on public.documents;
 create trigger documents_sync_transport_metadata
