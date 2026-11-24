@@ -1,4 +1,4 @@
-import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import { validateISO6346ContainerNumber } from "./compliance/iso6346.ts";
 
 function nonEmptyText(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
