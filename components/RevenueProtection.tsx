@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 
 type Organization = { id: string; name: string };
 type Shipment = { id: string; organization_id: string; reference: string | null; tracking_number: string | null };
+type SourceDocument = { id: string; organization_id: string; document_type: string; file_name: string };
 
 const CHARGES = [
   ["base_ocean_freight", "Base ocean freight"],
@@ -58,14 +59,18 @@ function money(value: number, currency: string) {
 
 export function RevenueProtection({
   organizations,
-  shipments
+  shipments,
+  documents
 }: {
   organizations: Organization[];
   shipments: Shipment[];
+  documents: SourceDocument[];
 }) {
   const [organizationId, setOrganizationId] = useState(organizations[0]?.id ?? "");
   const [currency, setCurrency] = useState("USD");
   const [shipmentId, setShipmentId] = useState("");
+  const [quoteDocumentId, setQuoteDocumentId] = useState("");
+  const [invoiceDocumentId, setInvoiceDocumentId] = useState("");
   const [rows, setRows] = useState<AmountRow[]>(CHARGES.map(() => ({ quoted: "", invoiced: "" })));
   const [auditResult, setAuditResult] = useState<AuditResult | null>(null);
   const [auditBusy, setAuditBusy] = useState(false);
@@ -73,6 +78,7 @@ export function RevenueProtection({
   const [copied, setCopied] = useState(false);
 
   const [goodsText, setGoodsText] = useState("");
+  const [goodsDocumentId, setGoodsDocumentId] = useState("");
   const [countryOfOrigin, setCountryOfOrigin] = useState("");
   const [incoterms, setIncoterms] = useState("");
   const [grossWeight, setGrossWeight] = useState("");
@@ -82,6 +88,10 @@ export function RevenueProtection({
   const [classResult, setClassResult] = useState<ClassificationResult | null>(null);
 
   const visibleShipments = shipments.filter((shipment) => shipment.organization_id === organizationId);
+  const visibleDocuments = documents.filter((document) => document.organization_id === organizationId);
+  const invoiceAndPackingDocuments = visibleDocuments.filter((document) =>
+    ["commercial_invoice", "packing_list"].includes(document.document_type)
+  );
 
   function updateRow(index: number, key: keyof AmountRow, value: string) {
     setRows((previous) => previous.map((row, rowIndex) =>
@@ -136,6 +146,8 @@ export function RevenueProtection({
         body: JSON.stringify({
           organization_id: organizationId,
           shipment_id: shipmentId || null,
+          quote_document_id: quoteDocumentId || null,
+          invoice_document_id: invoiceDocumentId || null,
           currency: currency.toUpperCase(),
           line_items: lineItems
         })
@@ -159,8 +171,8 @@ export function RevenueProtection({
       return;
     }
     const descriptions = goodsText.split("\n").map((value) => value.trim()).filter(Boolean);
-    if (descriptions.length === 0 || descriptions.length > 20) {
-      setClassError("Enter between one and twenty goods descriptions, one per line.");
+    if (!goodsDocumentId && (descriptions.length === 0 || descriptions.length > 20)) {
+      setClassError("Select an invoice or packing list, or enter between one and twenty goods descriptions.");
       return;
     }
     if (descriptions.some((description) => description.length < 4 || description.length > 500)) {
@@ -175,6 +187,7 @@ export function RevenueProtection({
         headers: { "Content-Type": "application/json", "x-kyrqen-request": "1" },
         body: JSON.stringify({
           organization_id: organizationId,
+          document_id: goodsDocumentId || null,
           items: descriptions.map((description) => ({
             description,
             country_of_origin: countryOfOrigin.trim() || null
@@ -212,6 +225,9 @@ export function RevenueProtection({
         <select id="revenue-organization" className="upload-select" value={organizationId} onChange={(event) => {
           setOrganizationId(event.target.value);
           setShipmentId("");
+          setQuoteDocumentId("");
+          setInvoiceDocumentId("");
+          setGoodsDocumentId("");
           setAuditResult(null);
           setClassResult(null);
         }}>
@@ -223,8 +239,22 @@ export function RevenueProtection({
         <section className="revenue-tool">
           <div className="eyebrow">01 / QUOTE-TO-INVOICE CHECK</div>
           <h3>Find freight charge variances</h3>
-          <p>Compare the quoted and invoiced values by charge code. Differences greater than 1.00 currency unit are flagged for review.</p>
+          <p>Enter the quote and final-invoice values by charge code. Link the original source documents to the saved audit; amounts are operator-entered in this release. Differences greater than 1.00 currency unit are flagged for review.</p>
           <form onSubmit={createAudit}>
+            <div className="revenue-form-row revenue-source-row">
+              <label>Quote source document
+                <select value={quoteDocumentId} onChange={(event) => setQuoteDocumentId(event.target.value)}>
+                  <option value="">No source linked</option>
+                  {visibleDocuments.map((document) => <option key={document.id} value={document.id}>{document.file_name}</option>)}
+                </select>
+              </label>
+              <label>Final invoice source document
+                <select value={invoiceDocumentId} onChange={(event) => setInvoiceDocumentId(event.target.value)}>
+                  <option value="">No source linked</option>
+                  {visibleDocuments.map((document) => <option key={document.id} value={document.id}>{document.file_name}</option>)}
+                </select>
+              </label>
+            </div>
             <div className="revenue-form-row">
               <label>Currency
                 <input value={currency} maxLength={3} onChange={(event) => setCurrency(event.target.value.toUpperCase())} placeholder="USD" />
@@ -282,11 +312,19 @@ export function RevenueProtection({
         <section className="revenue-tool">
           <div className="eyebrow">02 / GOODS CLASSIFICATION SCREEN</div>
           <h3>Review suggested HS codes</h3>
-          <p>Screen goods descriptions from an invoice or packing list. Suggestions remain advisory and must be checked against the destination tariff schedule.</p>
+          <p>Use extracted line descriptions from a saved commercial invoice or packing list, or enter them manually. Suggestions remain advisory and must be checked against the destination tariff schedule.</p>
           <form onSubmit={classifyGoods}>
-            <label className="revenue-block-label">Goods descriptions, one per line
-              <textarea rows={5} value={goodsText} onChange={(event) => setGoodsText(event.target.value)} placeholder={"Example: stainless steel kitchen sink\nExample: cotton knitted T-shirts"} />
+            <label className="revenue-block-label">Use extracted goods from a source document (optional)
+              <select value={goodsDocumentId} onChange={(event) => setGoodsDocumentId(event.target.value)}>
+                <option value="">Enter descriptions manually</option>
+                {invoiceAndPackingDocuments.map((document) => <option key={document.id} value={document.id}>{document.file_name} · {document.document_type.replaceAll("_", " ")}</option>)}
+              </select>
             </label>
+            <label className="revenue-block-label">Goods descriptions, one per line
+              <textarea rows={5} value={goodsText} onChange={(event) => setGoodsText(event.target.value)} placeholder={"Example: stainless steel kitchen sink\nExample: cotton knitted T-shirts"} disabled={Boolean(goodsDocumentId)} />
+            </label>
+            <label className="revenue-block-label">Original goods descriptions, one per line
+              <textarea rows={5} value={goodsText} onChange={(event) => setGoodsText(event.target.value)} placeholder={"Example: stainless steel kitchen sink\nExample: cotton knitted T-shirts"} />
             <div className="revenue-form-row">
               <label>Country of origin
                 <input value={countryOfOrigin} onChange={(event) => setCountryOfOrigin(event.target.value)} placeholder="Enter country" />
