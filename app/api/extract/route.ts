@@ -53,8 +53,10 @@ const ShipmentExtractionSchema = z.object({
   destination_unlocode: z.string().nullable(),
   container_numbers: z.array(z.string()).max(100),
   gross_weight: z.number().nullable(),
+  gross_weight_kg: z.number().nullable(),
   weight_unit: z.string().nullable(),
   net_weight: z.number().nullable(),
+  net_weight_kg: z.number().nullable(),
   net_weight_unit: z.string().nullable(),
   package_count: z.number().nullable(),
   package_unit: z.string().nullable(),
@@ -93,11 +95,31 @@ function normalizeWeightUnit(value: string | null): WeightUnit | null {
   return null;
 }
 
+function weightToKg(amount: number | null, unit: WeightUnit | null): number | null {
+  if (amount === null || unit === null) return null;
+  if (unit === "kg") return Number(amount.toFixed(3));
+  if (unit === "lb") return Number((amount * 0.45359237).toFixed(3));
+  if (unit === "mt") return Number((amount * 1000).toFixed(3));
+  // A plain "ton" is ambiguous across jurisdictions; do not guess metric vs short ton.
+  return null;
+}
+
 function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
   const validIncoterms = new Set([
     "EXW", "FCA", "FAS", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"
   ]);
   const tradeTerms = cleanText(data.trade_terms) ?? cleanText(data.incoterms);
+  const grossWeight = data.gross_weight !== null && Number.isFinite(data.gross_weight) && data.gross_weight > 0
+    ? data.gross_weight : null;
+  const grossWeightUnit = normalizeWeightUnit(data.weight_unit);
+  const netWeight = data.net_weight !== null && Number.isFinite(data.net_weight) && data.net_weight > 0
+    ? data.net_weight : null;
+  const netWeightUnit = normalizeWeightUnit(data.net_weight_unit);
+  const transportMode = data.transport_mode !== "unknown"
+    ? data.transport_mode
+    : data.document_type === "bill_of_lading" ? "sea"
+      : data.document_type === "consignment_note" || data.document_type === "delivery_order" ? "road"
+        : data.document_type === "air_waybill" ? "air" : "unknown";
   const incotermMatch = tradeTerms?.toUpperCase().match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/);
   const incotermCandidate = incotermMatch?.[1] ?? null;
   const scacCandidate = cleanText(data.scac)?.replace(/\s+/g, "").toUpperCase() ?? null;
@@ -117,7 +139,7 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
       ?? cleanText(data.booking_reference)
       ?? cleanText(data.shipment_reference)
       ?? cleanText(data.tracking_number),
-    transport_mode: data.transport_mode,
+    transport_mode: transportMode,
     air_waybill_number: cleanText(data.air_waybill_number)?.toUpperCase() ?? null,
     vehicle_registration: cleanText(data.vehicle_registration)?.toUpperCase() ?? null,
     driver_name: cleanText(data.driver_name),
@@ -138,12 +160,12 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     origin_unlocode: originLocode && /^[A-Z]{2}[A-Z0-9]{3}$/.test(originLocode) ? originLocode : null,
     destination_unlocode: destinationLocode && /^[A-Z]{2}[A-Z0-9]{3}$/.test(destinationLocode) ? destinationLocode : null,
     container_numbers: [...new Set(data.container_numbers.map((item) => item.trim().toUpperCase()).filter(Boolean))],
-    gross_weight: data.gross_weight !== null && Number.isFinite(data.gross_weight) && data.gross_weight > 0
-      ? data.gross_weight : null,
-    weight_unit: normalizeWeightUnit(data.weight_unit),
-    net_weight: data.net_weight !== null && Number.isFinite(data.net_weight) && data.net_weight > 0
-      ? data.net_weight : null,
-    net_weight_unit: normalizeWeightUnit(data.net_weight_unit),
+    gross_weight: grossWeight,
+    gross_weight_kg: weightToKg(grossWeight, grossWeightUnit),
+    weight_unit: grossWeightUnit,
+    net_weight: netWeight,
+    net_weight_kg: weightToKg(netWeight, netWeightUnit),
+    net_weight_unit: netWeightUnit,
     package_count: data.package_count !== null && Number.isSafeInteger(data.package_count) && data.package_count >= 0
       ? data.package_count : null,
     package_unit: cleanText(data.package_unit)?.toLowerCase() ?? null,
@@ -576,15 +598,32 @@ function buildNormalizedFieldEvidence(
 ): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const [field, value] of Object.entries(extraction)) {
-    const source = originalEvidence[field] as {
+    let source = originalEvidence[field] as {
       source_line?: string;
       matched_label?: string;
       line_number?: number;
       method?: string;
     } | undefined;
+    if (field === "primary_reference_number" && !source) {
+      const sourceKeys = [
+        "bill_of_lading_number",
+        "house_bill_of_lading_number",
+        "air_waybill_number",
+        "booking_reference",
+        "shipment_reference",
+        "tracking_number"
+      ];
+      for (const key of sourceKeys) {
+        const candidate = originalEvidence[key] as typeof source;
+        if (candidate) {
+          source = candidate;
+          break;
+        }
+      }
+    }
     result[field] = {
       value,
-      confidence: source?.method === "explicit_label" ? 0.95 : null,
+      confidence: source?.method === "explicit_label" ? 0.9 : null,
       confidence_basis: source?.method === "explicit_label"
         ? "heuristic_explicit_label_match_not_calibrated"
         : null,
