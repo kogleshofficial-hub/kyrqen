@@ -15,7 +15,9 @@ const DOCUMENT_TYPES = [
   "customs_declaration",
   "consignment_note",
   "delivery_order",
-  "air_waybill"
+  "air_waybill",
+  "other",
+  "unknown"
 ] as const;
 
 const PatchSchema = z.object({
