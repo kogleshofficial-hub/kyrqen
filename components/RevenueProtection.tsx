@@ -91,6 +91,7 @@ export function RevenueProtection({
 
   const visibleShipments = shipments.filter((shipment) => shipment.organization_id === organizationId);
   const visibleDocuments = documents.filter((document) => document.organization_id === organizationId);
+  const invoiceDocuments = visibleDocuments.filter((document) => document.document_type === "commercial_invoice");
   const invoiceAndPackingDocuments = visibleDocuments.filter((document) =>
     ["commercial_invoice", "packing_list"].includes(document.document_type)
   );
@@ -111,7 +112,7 @@ export function RevenueProtection({
       return;
     }
     if (!/^[A-Za-z]{3}$/.test(currency)) {
-      setAuditError("Enter a three-letter ISO currency code.");
+      setAuditError("Enter a three-letter currency code.");
       return;
     }
 
@@ -247,7 +248,7 @@ export function RevenueProtection({
               <label>Quote source document
                 <select value={quoteDocumentId} onChange={(event) => setQuoteDocumentId(event.target.value)}>
                   <option value="">No source linked</option>
-                  {visibleDocuments.map((document) => <option key={document.id} value={document.id}>{document.file_name}</option>)}
+                  {invoiceDocuments.map((document) => <option key={document.id} value={document.id}>{document.file_name}</option>)}
                 </select>
               </label>
               <label>Final invoice source document
