@@ -41,12 +41,12 @@ const LABELS: Record<ChargeCode, string> = {
 };
 
 const ALIASES: ReadonlyArray<{ code: ChargeCode; pattern: RegExp }> = [
-  { code: "baf_fuel_surcharge", pattern: /\\b(baf|bunker|fuel|fuel surcharge)\\b/i },
-  { code: "thc_terminal_handling", pattern: /\\b(thc|terminal handling|terminal charge)\\b/i },
-  { code: "documentation_fee", pattern: /\\b(documentation|document fee|doc fee|b\\/?l fee)\\b/i },
-  { code: "detention_demurrage", pattern: /\\b(detention|demurrage|per diem|storage)\\b/i },
-  { code: "base_ocean_freight", pattern: /\\b(base ocean|ocean freight|basic freight|sea freight|freight charge)\\b/i },
-  { code: "total_amount", pattern: /\\b(grand total|total amount|invoice total|total charges|amount due|total payable|total)\\b/i }
+  { code: "baf_fuel_surcharge", pattern: /\b(baf|bunker|fuel|fuel surcharge)\b/i },
+  { code: "thc_terminal_handling", pattern: /\b(thc|terminal handling|terminal charge)\b/i },
+  { code: "documentation_fee", pattern: /\b(documentation|document fee|doc fee|b\/?l fee)\b/i },
+  { code: "detention_demurrage", pattern: /\b(detention|demurrage|per diem|storage)\b/i },
+  { code: "base_ocean_freight", pattern: /\b(base ocean|ocean freight|basic freight|sea freight|freight charge)\b/i },
+  { code: "total_amount", pattern: /\b(grand total|total amount|invoice total|total charges|amount due|total payable|total)\b/i }
 ];
 
 function json(data: unknown, status = 200) {
@@ -220,7 +220,7 @@ function disputeEmail(input: {
         "Could you please check these lines and confirm the basis for the differences, or issue a corrected invoice if they were billed in error?",
         "",
         "Regards,"
-      ].join("\\n")
+      ].join("\n")
     : [
         greeting,
         "",
@@ -229,9 +229,9 @@ function disputeEmail(input: {
         "Please confirm the invoice is final and that no additional charges remain to be billed.",
         "",
         "Regards,"
-      ].join("\\n");
+      ].join("\n");
 
-  return "Subject: " + subject + "\\n\\n" + body;
+  return "Subject: " + subject + "\n\n" + body;
 }
 
 export async function POST(request: Request) {
