@@ -228,10 +228,6 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
 
   async function approveDraft() {
     if (saving) return;
-    if (document?.processing_status !== "processed") {
-      setError("This source is not in a processed state. Resolve extraction or OCR issues before approval.");
-      return;
-    }
     const ready = await saveDraft();
     if (!ready) return;
     approvalFormRef.current?.requestSubmit();
@@ -471,7 +467,7 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
               <button type="button" className="button button-secondary" onClick={saveDraft} disabled={saving}>
                 {saving ? "Saving draft..." : "Save draft"}
               </button>
-              <button type="button" className="button button-primary" onClick={approveDraft} disabled={saving || document?.processing_status !== "processed"}>
+              <button type="button" className="button button-primary" onClick={approveDraft} disabled={saving}>
                 {saving ? "Saving..." : "Approve & write shipment"}
               </button>
               <form ref={approvalFormRef} action={reviewDocumentAction} className="review-hidden-form">
