@@ -191,7 +191,15 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
       ? data.declared_value : null,
     declared_currency: cleanText(data.declared_currency)?.toUpperCase().match(/^[A-Z]{3}$/)?.[0] ?? null,
     hs_codes: hsCodes,
-    cargo_description: cleanText(data.cargo_description)
+    cargo_description: cleanText(data.cargo_description),
+    goods_items: data.goods_items.slice(0, 100).map((item) => ({
+      description: cleanText(item.description) ?? "",
+      quantity: item.quantity !== null && Number.isFinite(item.quantity) && item.quantity >= 0
+        ? item.quantity : null,
+      unit: cleanText(item.unit),
+      hs_code: cleanText(item.hs_code)?.replace(/[. -]/g, "").match(/^\d{6}(?:\d{2}(?:\d{2})?)?$/)?.[0] ?? null,
+      country_of_origin: cleanText(item.country_of_origin)
+    })).filter((item) => item.description.length > 0)
   };
 }
 
@@ -249,7 +257,8 @@ const ProviderShipmentFieldsSchema = z.object({
   declared_currency: z.string().nullable(),
   hs_codes: z.array(z.string()).max(100),
   cargo_description: z.string().nullable(),
-  country_of_origin: z.string().nullable()
+  country_of_origin: z.string().nullable(),
+  goods_items: z.array(GoodsItemSchema).max(100)
 }).strict();
 
 type ProviderShipmentFields = z.infer<typeof ProviderShipmentFieldsSchema>;
@@ -337,7 +346,7 @@ const providerJsonSchema = {
     "container_numbers", "gross_weight", "weight_unit", "net_weight",
     "net_weight_unit", "package_count", "package_unit", "measurement_cbm",
     "incoterms", "trade_terms", "freight_payment_terms", "declared_value",
-    "declared_currency", "hs_codes", "cargo_description", "country_of_origin"
+    "declared_currency", "hs_codes", "cargo_description", "country_of_origin", "goods_items"
   ],
   additionalProperties: false
 };
@@ -625,6 +634,7 @@ async function extractShipmentFieldsWithProvider(
     "Only return container numbers printed in the document. Do not calculate, correct or invent container identifiers.",
     "Return weight amounts separately from their printed units. Preserve the unit exactly enough to identify kg, lb, mt or ton.",
     "Preserve the original document currency, package unit, Incoterms wording, cargo description, country of origin and HS codes. Do not extend or guess national tariff codes.",
+    "For invoices and packing lists, extract each visible goods line as a goods_items entry with its printed description, quantity, unit, printed HS code and item-specific country of origin. Use null when a line attribute is not printed; do not invent descriptions or quantities.",
     "For transport_mode, use sea, road, air or rail only when the document supports it; otherwise use unknown.",
     "Return exactly the JSON object required by the supplied JSON Schema. All required keys must be present."
   ].join(" ");
