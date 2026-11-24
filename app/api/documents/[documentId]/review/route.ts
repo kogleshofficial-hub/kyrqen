@@ -193,7 +193,10 @@ export async function PATCH(
     origin_port: text(current.origin_port),
     destination_port: text(current.destination_port),
     container_numbers: arrayOfStrings(current.container_numbers),
-    hs_codes: arrayOfStrings(current.hs_codes),
+    hs_codes: [...new Set([
+      ...arrayOfStrings(current.hs_codes),
+      ...normalizedGoodsItems.map((item) => item.hs_code?.replace(/[. -]/g, "") ?? "")
+    ].filter((code) => /^\d{6}(?:\d{2}(?:\d{2})?)?$/.test(code)))],
     gross_weight: grossWeight,
     gross_weight_kg: normalizeWeightToKg(grossWeight, weightUnit),
     weight_unit: weightUnit,
