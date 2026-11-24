@@ -437,7 +437,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
             </thead>
             <tbody>
               {documents.length === 0 ? (
-                <tr><td className="table-empty" colSpan={6}>No documents in this workspace yet.<br />Upload a Bill of Lading, invoice or packing list to begin.</td></tr>
+                <tr><td className="table-empty" colSpan={6}>No documents in this workspace yet.<br />Upload a Bill of Lading, Consignment Note, Delivery Order, Air Waybill, invoice, packing list or customs declaration to begin.</td></tr>
               ) : documents.map((document) => {
                 const pendingReview = document.extraction_review_status === "pending";
                 const canApprove = pendingReview
@@ -492,7 +492,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                         </form>
                       ) : null}
                     </td>
-                    <td><a className="document-download" href={"/api/documents/" + document.id + "/download"}>Download PDF ↗</a></td>
+                    <td><a className="document-download" href={"/api/documents/" + document.id + "/download?download=1"}>Download source ↗</a></td>
                   </tr>
                 );
               })}
