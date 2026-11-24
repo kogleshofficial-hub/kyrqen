@@ -28,6 +28,7 @@ export type FreightTextExtraction = {
   driver_name: string | null;
   country_of_origin: string | null;
   shipment_reference: string | null;
+  invoice_number: string | null;
   bill_of_lading_number: string | null;
   house_bill_of_lading_number: string | null;
   booking_reference: string | null;
@@ -100,7 +101,13 @@ const SECTION_HEADINGS = new Set([
 const LABEL_ALIASES = {
   shipment_reference: [
     "Shipment Reference", "Shipment Ref", "Job Reference", "Job No",
-    "File Reference", "File No", "Consignment Reference", "Delivery Reference"
+    "File Reference", "File No", "Consignment Reference", "Consignment Note Number",
+    "Consignment Note No", "CN Number", "CN No", "Delivery Reference",
+    "Delivery Order Number", "Delivery Order No", "D/O Number", "D/O No"
+  ],
+  invoice_number: [
+    "Commercial Invoice Number", "Commercial Invoice No", "Tax Invoice Number",
+    "Tax Invoice No", "Invoice Number", "Invoice No", "Invoice Reference", "Invoice Ref"
   ],
   air_waybill_number: [
     "Master Air Waybill Number", "Master Air Waybill No", "MAWB Number", "MAWB No",
@@ -395,6 +402,7 @@ export function parseFreightDocumentText(text: string, fileName = ""): FreightTe
   const classification = classifyDocument(lines, fileName);
 
   const shipmentReference = readAndRecord(lines, "shipment_reference", evidence);
+  const invoiceNumber = readAndRecord(lines, "invoice_number", evidence);
   const airWaybill = readAndRecord(lines, "air_waybill_number", evidence);
   const vehicleRegistration = readAndRecord(lines, "vehicle_registration", evidence);
   const driverName = readAndRecord(lines, "driver_name", evidence);
@@ -440,7 +448,7 @@ export function parseFreightDocumentText(text: string, fileName = ""): FreightTe
   const originLocode = originLocodeRaw?.replace(/\s+/g, "").toUpperCase() ?? null;
   const destinationLocode = destinationLocodeRaw?.replace(/\s+/g, "").toUpperCase() ?? null;
 
-  const primaryReference = billOfLading ?? houseBill ?? airWaybill ?? booking ?? shipmentReference ?? tracking;
+  const primaryReference = billOfLading ?? houseBill ?? airWaybill ?? invoiceNumber ?? booking ?? shipmentReference ?? tracking;
   const mode: FreightTextExtraction["transport_mode"] = classification.type === "bill_of_lading"
     ? "sea"
     : classification.type === "consignment_note" || classification.type === "delivery_order"
@@ -463,6 +471,7 @@ export function parseFreightDocumentText(text: string, fileName = ""): FreightTe
     driver_name: driverName,
     country_of_origin: countryOfOrigin,
     shipment_reference: shipmentReference,
+    invoice_number: invoiceNumber,
     bill_of_lading_number: billOfLading,
     house_bill_of_lading_number: houseBill,
     booking_reference: booking,
