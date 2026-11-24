@@ -194,7 +194,7 @@ begin
   ) then
     raise exception using errcode = '42501', message = 'Finance audit permission required.';
   end if;
-  if p_currency is null or p_currency !~ '^[A-Z]{3}
+  if p_currency is null or pg_catalog.char_length(p_currency) <> 3 or p_currency !~ '^[A-Z]{3}' then
     raise exception using errcode = '22023', message = 'A valid ISO currency code is required.';
   end if;
   if p_line_items is null
