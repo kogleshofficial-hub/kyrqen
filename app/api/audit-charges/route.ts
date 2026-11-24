@@ -319,12 +319,14 @@ export async function POST(request: Request) {
     .from("documents")
     .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, extracted_data, file_name")
     .eq("organization_id", shipment.organization_id)
-    .eq("shipment_id", shipment.id)
     .in("id", [parsed.data.quoteDocumentId, parsed.data.invoiceDocumentId]);
 
   if (documentsError) return json({ error: "The selected source documents could not be loaded." }, 500);
   if (!documents || documents.length !== 2) {
-    return json({ error: "Both source documents must already be linked to this shipment." }, 409);
+    return json({ error: "Both source documents must belong to this workspace." }, 409);
+  }
+  if (documents.some((document) => document.shipment_id !== null && document.shipment_id !== shipment.id)) {
+    return json({ error: "A selected document is already linked to a different shipment." }, 409);
   }
   if (documents.some((document) =>
     document.extraction_review_status !== "approved" ||
@@ -393,37 +395,36 @@ export async function POST(request: Request) {
     totalVariance: positiveOverchargeTotal
   });
 
-  const { data: audit, error: auditError } = await supabase
-    .from("invoice_audits")
-    .insert({
-      organization_id: shipment.organization_id,
-      shipment_id: shipment.id,
-      quote_document_id: quoteDocument.id,
-      invoice_document_id: invoiceDocument.id,
-      status: "needs_review",
-      currency: quoteCurrency,
-      quoted_total: quotedTotal,
-      invoiced_total: invoicedTotal,
-      discrepancy_total: positiveOverchargeTotal,
-      quoted_line_items: quoteItems as unknown as Json,
-      invoiced_line_items: invoiceItems as unknown as Json,
-      line_item_variances: variances as unknown as Json,
-      findings: variances.filter((item) => item.exceeds_one_unit) as unknown as Json,
-      dispute_email_draft: emailDraft,
-      created_by: authData.user.id
-    })
-    .select("id, status, currency, quoted_total, invoiced_total, discrepancy_total, line_item_variances, dispute_email_draft")
-    .single();
+  const { data: auditId, error: auditError } = await supabase.rpc(
+    "kyrqen_create_carrier_charge_audit",
+    {
+      p_shipment_id: shipment.id,
+      p_quote_document_id: quoteDocument.id,
+      p_invoice_document_id: invoiceDocument.id,
+      p_currency: quoteCurrency,
+      p_quoted_total: quotedTotal,
+      p_invoiced_total: invoicedTotal,
+      p_discrepancy_total: positiveOverchargeTotal,
+      p_quoted_line_items: quoteItems as unknown as Json,
+      p_invoiced_line_items: invoiceItems as unknown as Json,
+      p_line_item_variances: variances as unknown as Json,
+      p_findings: variances.filter((item) => item.exceeds_one_unit) as unknown as Json,
+      p_dispute_email_draft: emailDraft
+    }
+  );
 
-  if (auditError || !audit) {
+  if (auditError || !auditId) {
     console.error("[Kyrqen] Carrier charge audit could not be saved:", auditError?.code);
-    return json({ error: "The charge comparison was calculated, but its audit record could not be saved." }, 500);
+    return json({ error: "The comparison could not be saved. No documents were linked." }, 500);
+  }
+
+  return json({ error: "The charge comparison was calculated, but its audit record could not be saved." }, 500);
   }
 
   return json({
     success: true,
-    auditId: audit.id,
-    status: audit.status,
+    auditId,
+    status: "needs_review",
     currency: quoteCurrency,
     quotedTotal,
     invoicedTotal,
