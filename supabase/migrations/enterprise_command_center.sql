@@ -1,6 +1,7 @@
--- Kyrqen enterprise command center schema and approval boundary updates.
--- Additive migration. It preserves tenant RLS, document fingerprints, the hashed
--- public-tracking token model and the transactional human approval RPC.
+-- Kyrqen enterprise command center schema.
+-- Additive upgrade. Existing shipment, document, token hash, RLS and approval RPC
+-- structures are retained. Entitlement limits and document approval checks are
+-- enforced by database triggers inside the caller's transaction.
 
 begin;
 
@@ -10,7 +11,7 @@ alter table public.organizations
   add column if not exists current_month_shipments integer not null default 0,
   add column if not exists plan_usage_month date not null default (date_trunc('month', now())::date);
 
-do $$
+do $migration$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -45,20 +46,20 @@ begin
       add constraint organizations_current_month_shipments_check
       check (current_month_shipments >= 0);
   end if;
-end
-$$;
+end;
+$migration$;
 
 alter table public.shipments
   add column if not exists demurrage_deadline timestamptz,
   add column if not exists public_tracking_token_hash char(64),
   add column if not exists public_tracking_enabled boolean not null default false;
 
-comment on column public.shipments.public_tracking_token_hash is
-  'SHA-256 hash of a high-entropy public token. Never store the raw URL token on this row.';
 comment on column public.organizations.plan_tier is
-  'Workspace plan entitlement. Changes require a trusted server-side administrative path.';
+  'Workspace plan entitlement. Changes require a trusted administrative process.';
 comment on column public.organizations.current_month_shipments is
-  'Shipment usage counter for the calendar month in plan_usage_month.';
+  'Approved new shipment count for the calendar month in plan_usage_month.';
+comment on column public.shipments.public_tracking_token_hash is
+  'SHA-256 hash of a high-entropy public token. Raw public URL tokens are never stored.';
 
 create index if not exists organizations_plan_tier_idx
   on public.organizations (plan_tier);
@@ -84,7 +85,8 @@ begin
       or new.current_month_shipments is distinct from old.current_month_shipments
       or new.plan_usage_month is distinct from old.plan_usage_month
     ) then
-    raise exception using errcode = '42501',
+    raise exception using
+      errcode = '42501',
       message = 'Workspace plan entitlements can only be changed by a trusted administrative process.';
   end if;
   return new;
@@ -96,6 +98,58 @@ drop trigger if exists organizations_prevent_plan_tampering on public.organizati
 create trigger organizations_prevent_plan_tampering
   before update on public.organizations
   for each row execute function private.prevent_org_plan_tampering();
+
+create or replace function private.enforce_kyrqen_shipment_quota()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_limit integer;
+  v_used integer;
+  v_usage_month date;
+  v_month date := pg_catalog.date_trunc('month', pg_catalog.now())::date;
+begin
+  select
+    organization.monthly_shipment_limit,
+    organization.current_month_shipments,
+    organization.plan_usage_month
+  into v_limit, v_used, v_usage_month
+  from public.organizations as organization
+  where organization.id = new.organization_id
+  for update;
+
+  if not found then
+    raise exception using errcode = '23503', message = 'Shipment workspace does not exist.';
+  end if;
+
+  if v_usage_month is distinct from v_month then
+    v_used := 0;
+  else
+    v_used := coalesce(v_used, 0);
+  end if;
+
+  if v_limit is not null and v_used >= v_limit then
+    raise exception using
+      errcode = '54000',
+      message = 'The workspace monthly shipment limit has been reached. Review the workspace plan before creating another shipment.';
+  end if;
+
+  update public.organizations
+     set current_month_shipments = v_used + 1,
+         plan_usage_month = v_month
+   where id = new.organization_id;
+
+  return new;
+end;
+$function$;
+
+revoke all on function private.enforce_kyrqen_shipment_quota() from public, anon, authenticated;
+drop trigger if exists shipments_enforce_kyrqen_monthly_quota on public.shipments;
+create trigger shipments_enforce_kyrqen_monthly_quota
+  before insert on public.shipments
+  for each row execute function private.enforce_kyrqen_shipment_quota();
 
 create table if not exists public.reconciliation_findings (
   id uuid primary key default gen_random_uuid(),
@@ -169,143 +223,71 @@ create policy reconciliation_findings_update
     )
   );
 
-create or replace function public.review_kyrqen_document(
-  p_document_id uuid,
-  p_decision text
-)
-returns jsonb
+create or replace function private.enforce_kyrqen_document_approval_integrity()
+returns trigger
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $function$
 declare
-  v_document public.documents%rowtype;
   v_data jsonb;
-  v_tracking text;
   v_reference text;
-  v_container_numbers text[] := array[]::text[];
-  v_hs_codes text[] := array[]::text[];
   v_container text;
-  v_match_count integer := 0;
-  v_shipment_id uuid;
-  v_monthly_shipment_limit integer;
-  v_current_month_shipments integer;
-  v_plan_usage_month date;
-  v_current_month date := pg_catalog.date_trunc('month', pg_catalog.now())::date;
+  v_unit text;
+  v_package_count numeric;
+  v_gross_weight numeric;
+  v_net_weight numeric;
+  v_gross_kg numeric;
+  v_net_kg numeric;
 begin
-  if (select auth.uid()) is null then
-    raise exception using errcode = '42501', message = 'Authentication required.';
+  if old.extraction_review_status is distinct from 'pending'
+     or new.extraction_review_status is distinct from 'approved' then
+    return new;
   end if;
 
-  if p_decision is null or p_decision not in ('approve', 'reject') then
-    raise exception using errcode = '22023', message = 'Unsupported review decision.';
+  if pg_catalog.jsonb_typeof(new.extracted_data) <> 'object' then
+    raise exception using errcode = '22023', message = 'The document has no structured fields to approve.';
   end if;
 
-  select d.*
-    into v_document
-    from public.documents as d
-   where d.id = p_document_id
-   for update;
-
-  if not found then
-    raise exception using errcode = 'P0002', message = 'Document not found.';
-  end if;
-
-  if not private.is_org_member(
-    v_document.organization_id,
-    array['owner', 'admin', 'ops']::public.organization_role[]
-  ) then
-    raise exception using errcode = '42501', message = 'You do not have permission to review this document.';
-  end if;
-
-  if v_document.extraction_review_status <> 'pending' then
-    raise exception using errcode = '55000', message = 'This document has already been reviewed.';
-  end if;
-
-  if p_decision = 'reject' then
-    if v_document.shipment_id is not null then
-      raise exception using errcode = '55000', message = 'This document is already linked to a shipment and cannot be rejected by the pending-review action.';
-    end if;
-
-    update public.documents
-       set extraction_review_status = 'rejected'
-     where id = v_document.id
-       and organization_id = v_document.organization_id;
-
-    insert into public.audit_logs (
-      organization_id, actor_id, action, entity_type, entity_id, metadata
-    ) values (
-      v_document.organization_id,
-      (select auth.uid()),
-      'document.review_rejected',
-      'document',
-      v_document.id,
-      pg_catalog.jsonb_build_object('decision', 'reject')
-    );
-
-    return pg_catalog.jsonb_build_object(
-      'decision', 'rejected',
-      'document_id', v_document.id,
-      'shipment_id', null
-    );
-  end if;
-
-  if v_document.processing_status <> 'processed' then
-    raise exception using errcode = '55000', message = 'This extraction is incomplete and cannot yet create a shipment.';
-  end if;
-
-  if pg_catalog.cardinality(coalesce(v_document.missing_fields, array[]::text[])) > 0 then
-    raise exception using errcode = '55000', message = 'Required fields or validation checks remain unresolved.';
-  end if;
-
-  if pg_catalog.jsonb_typeof(v_document.extracted_data) <> 'object' then
-    raise exception using errcode = '22023', message = 'The document has no valid structured extraction to approve.';
-  end if;
-
-  v_data := v_document.extracted_data;
-  v_tracking := nullif(pg_catalog.btrim(v_data ->> 'tracking_number'), '');
+  v_data := new.extracted_data;
   v_reference := coalesce(
+    nullif(pg_catalog.btrim(v_data ->> 'primary_reference_number'), ''),
     nullif(pg_catalog.btrim(v_data ->> 'bill_of_lading_number'), ''),
     nullif(pg_catalog.btrim(v_data ->> 'house_bill_of_lading_number'), ''),
+    nullif(pg_catalog.btrim(v_data ->> 'air_waybill_number'), ''),
+    nullif(pg_catalog.btrim(v_data ->> 'invoice_number'), ''),
     nullif(pg_catalog.btrim(v_data ->> 'booking_reference'), ''),
     nullif(pg_catalog.btrim(v_data ->> 'shipment_reference'), ''),
-    v_tracking
+    nullif(pg_catalog.btrim(v_data ->> 'tracking_number'), '')
   );
 
-  if pg_catalog.jsonb_typeof(v_data -> 'container_numbers') = 'array' then
-    select coalesce(pg_catalog.array_agg(item), array[]::text[])
-      into v_container_numbers
-      from pg_catalog.jsonb_array_elements_text(v_data -> 'container_numbers') as entry(item);
+  if v_reference is null then
+    raise exception using errcode = '55000', message = 'A primary document reference is required before approval.';
   end if;
 
-  if pg_catalog.jsonb_typeof(v_data -> 'hs_codes') = 'array' then
-    select coalesce(pg_catalog.array_agg(item), array[]::text[])
-      into v_hs_codes
-      from pg_catalog.jsonb_array_elements_text(v_data -> 'hs_codes') as entry(item);
-  end if;
-
-  -- Re-check the document-specific minimum fields at the database boundary.
-  if v_reference is null and pg_catalog.cardinality(v_container_numbers) = 0 then
-    raise exception using errcode = '55000', message = 'A shipment reference or valid container identifier is required before approval.';
-  end if;
-
-  if v_document.document_type = 'bill_of_lading' and (
-    v_reference is null
-    or nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
+  if new.document_type in ('bill_of_lading', 'air_waybill') and (
+    nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
     or nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
     or nullif(pg_catalog.btrim(v_data ->> 'origin_port'), '') is null
     or nullif(pg_catalog.btrim(v_data ->> 'destination_port'), '') is null
   ) then
-    raise exception using errcode = '55000', message = 'Bill of Lading required fields are incomplete.';
-  elsif v_document.document_type = 'commercial_invoice' and (
+    raise exception using errcode = '55000', message = 'Bill of Lading or Air Waybill party and route fields are incomplete.';
+  elsif new.document_type in ('consignment_note', 'delivery_order') and (
+    nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
+    or nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
+    or nullif(pg_catalog.btrim(v_data ->> 'origin_port'), '') is null
+    or nullif(pg_catalog.btrim(v_data ->> 'destination_port'), '') is null
+  ) then
+    raise exception using errcode = '55000', message = 'Consignment Note or Delivery Order party and route fields are incomplete.';
+  elsif new.document_type = 'commercial_invoice' and (
     nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
     or nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
     or pg_catalog.jsonb_typeof(v_data -> 'declared_value') <> 'number'
     or (v_data ->> 'declared_value')::numeric < 0
     or coalesce(v_data ->> 'declared_currency', '') !~ '^[A-Z]{3}$'
   ) then
-    raise exception using errcode = '55000', message = 'Commercial Invoice required fields are incomplete.';
-  elsif v_document.document_type = 'packing_list' and (
+    raise exception using errcode = '55000', message = 'Commercial Invoice party, amount or currency fields are incomplete.';
+  elsif new.document_type = 'packing_list' and (
     pg_catalog.jsonb_typeof(v_data -> 'package_count') <> 'number'
     or (v_data ->> 'package_count')::numeric < 0
     or pg_catalog.trunc((v_data ->> 'package_count')::numeric) <> (v_data ->> 'package_count')::numeric
@@ -313,209 +295,98 @@ begin
     or (v_data ->> 'gross_weight')::numeric <= 0
     or coalesce(v_data ->> 'weight_unit', '') not in ('kg', 'lb', 'mt', 'ton')
   ) then
-    raise exception using errcode = '55000', message = 'Packing List required fields are incomplete.';
-  elsif v_document.document_type = 'customs_declaration' and (
-    v_reference is null
-    or nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
+    raise exception using errcode = '55000', message = 'Packing List package and weight fields are incomplete.';
+  elsif new.document_type = 'customs_declaration' and (
+    nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
     or nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
-    or pg_catalog.cardinality(v_hs_codes) = 0
+    or pg_catalog.jsonb_typeof(v_data -> 'hs_codes') <> 'array'
+    or pg_catalog.jsonb_array_length(v_data -> 'hs_codes') = 0
   ) then
-    raise exception using errcode = '55000', message = 'Customs Declaration required fields are incomplete.';
-  elsif v_document.document_type in ('consignment_note', 'delivery_order') and (
-    v_reference is null
-    or nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
-    or nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
-    or nullif(pg_catalog.btrim(v_data ->> 'origin_port'), '') is null
-    or nullif(pg_catalog.btrim(v_data ->> 'destination_port'), '') is null
-    or not (
-      (pg_catalog.jsonb_typeof(v_data -> 'package_count') = 'number'
-       and (v_data ->> 'package_count')::numeric >= 0
-       and pg_catalog.trunc((v_data ->> 'package_count')::numeric) = (v_data ->> 'package_count')::numeric)
+    raise exception using errcode = '55000', message = 'Customs Declaration party or HS code fields are incomplete.';
+  elsif new.document_type not in (
+    'bill_of_lading', 'commercial_invoice', 'packing_list',
+    'customs_declaration', 'consignment_note', 'delivery_order', 'air_waybill'
+  ) then
+    raise exception using errcode = '55000', message = 'Select a supported logistics document type before approval.';
+  end if;
+
+  if new.document_type in ('consignment_note', 'delivery_order') then
+    v_package_count := case
+      when pg_catalog.jsonb_typeof(v_data -> 'package_count') = 'number'
+        then (v_data ->> 'package_count')::numeric
+      else null
+    end;
+    v_gross_weight := case
+      when pg_catalog.jsonb_typeof(v_data -> 'gross_weight') = 'number'
+        then (v_data ->> 'gross_weight')::numeric
+      else null
+    end;
+    v_unit := pg_catalog.lower(coalesce(v_data ->> 'weight_unit', ''));
+    if not (
+      (v_package_count is not null and v_package_count >= 0 and pg_catalog.trunc(v_package_count) = v_package_count)
       or
-      (pg_catalog.jsonb_typeof(v_data -> 'gross_weight') = 'number'
-       and (v_data ->> 'gross_weight')::numeric > 0
-       and coalesce(v_data ->> 'weight_unit', '') in ('kg', 'lb', 'mt', 'ton'))
-    )
-  ) then
-    raise exception using errcode = '55000', message = 'Consignment Note or Delivery Order required fields are incomplete.';
-  elsif v_document.document_type = 'air_waybill' and (
-    v_reference is null
-    or nullif(pg_catalog.btrim(v_data ->> 'shipper'), '') is null
-    or nullif(pg_catalog.btrim(v_data ->> 'consignee'), '') is null
-    or nullif(pg_catalog.btrim(v_data ->> 'origin_port'), '') is null
-    or nullif(pg_catalog.btrim(v_data ->> 'destination_port'), '') is null
-  ) then
-    raise exception using errcode = '55000', message = 'Air Waybill required fields are incomplete.';
-  elsif v_document.document_type not in ('bill_of_lading', 'commercial_invoice', 'packing_list', 'customs_declaration', 'consignment_note', 'delivery_order', 'air_waybill')
-    and v_reference is null then
-    raise exception using errcode = '55000', message = 'A shipment reference is required before approval.';
+      (v_gross_weight is not null and v_gross_weight > 0 and v_unit in ('kg', 'lb', 'mt', 'ton'))
+    ) then
+      raise exception using errcode = '55000', message = 'Consignment Note or Delivery Order needs a package count or a positive gross weight with unit.';
+    end if;
   end if;
 
-  if pg_catalog.jsonb_typeof(v_data -> 'container_numbers') not in ('array', 'null') then
-    raise exception using errcode = '22023', message = 'Container numbers must be an array.';
-  end if;
-
-  if v_document.document_type = 'bill_of_lading'
-     or (
-       coalesce(v_data ->> 'transport_mode', '') = 'sea'
-       and v_document.document_type in ('packing_list', 'delivery_order', 'customs_declaration')
+  if pg_catalog.jsonb_typeof(v_data -> 'container_numbers') = 'array'
+     and (
+       new.document_type = 'bill_of_lading'
+       or (
+         coalesce(v_data ->> 'transport_mode', '') = 'sea'
+         and new.document_type in ('packing_list', 'delivery_order', 'customs_declaration')
+       )
      ) then
-    foreach v_container in array v_container_numbers loop
+    for v_container in
+      select pg_catalog.jsonb_array_elements_text(v_data -> 'container_numbers')
+    loop
       if not private.kyrqen_iso6346_valid(v_container) then
         raise exception using errcode = '55000', message = 'A sea-container identifier failed ISO 6346 check-digit validation.';
       end if;
     end loop;
   end if;
 
-  if pg_catalog.jsonb_typeof(v_data -> 'gross_weight') = 'number'
-    and pg_catalog.jsonb_typeof(v_data -> 'net_weight') = 'number'
-    and (v_data ->> 'net_weight')::numeric > (v_data ->> 'gross_weight')::numeric then
+  v_gross_weight := case
+    when pg_catalog.jsonb_typeof(v_data -> 'gross_weight') = 'number'
+      then (v_data ->> 'gross_weight')::numeric
+    else null
+  end;
+  v_net_weight := case
+    when pg_catalog.jsonb_typeof(v_data -> 'net_weight') = 'number'
+      then (v_data ->> 'net_weight')::numeric
+    else null
+  end;
+
+  v_gross_kg := case
+    when pg_catalog.jsonb_typeof(v_data -> 'gross_weight_kg') = 'number'
+      then (v_data ->> 'gross_weight_kg')::numeric
+    else null
+  end;
+  v_net_kg := case
+    when pg_catalog.jsonb_typeof(v_data -> 'net_weight_kg') = 'number'
+      then (v_data ->> 'net_weight_kg')::numeric
+    else null
+  end;
+
+  if v_gross_kg is not null and v_net_kg is not null and v_net_kg > v_gross_kg then
+    raise exception using errcode = '55000', message = 'Net weight exceeds gross weight and must be reviewed.';
+  elsif v_gross_kg is null and v_net_kg is null
+    and v_gross_weight is not null and v_net_weight is not null
+    and coalesce(v_data ->> 'weight_unit', '') = coalesce(v_data ->> 'net_weight_unit', v_data ->> 'weight_unit')
+    and v_net_weight > v_gross_weight then
     raise exception using errcode = '55000', message = 'Net weight exceeds gross weight and must be reviewed.';
   end if;
 
-  -- Serialize shipment matching/creation for this organization.
-  perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended(v_document.organization_id::text, 0)
-  );
-
-  select pg_catalog.count(*)
-    into v_match_count
-    from public.shipments as s
-   where s.organization_id = v_document.organization_id
-     and (
-       (v_document.shipment_id is not null and s.id = v_document.shipment_id)
-       or (v_tracking is not null and s.tracking_number = v_tracking)
-       or (v_reference is not null and s.reference = v_reference)
-       or (pg_catalog.cardinality(v_container_numbers) > 0 and s.container_numbers && v_container_numbers)
-     );
-
-  if v_match_count > 1 then
-    raise exception using errcode = '55000', message = 'Extracted identifiers match multiple shipment records; manual reconciliation is required.';
-  elsif v_match_count = 1 then
-    select s.id
-      into v_shipment_id
-      from public.shipments as s
-     where s.organization_id = v_document.organization_id
-       and (
-         (v_document.shipment_id is not null and s.id = v_document.shipment_id)
-         or (v_tracking is not null and s.tracking_number = v_tracking)
-         or (v_reference is not null and s.reference = v_reference)
-         or (pg_catalog.cardinality(v_container_numbers) > 0 and s.container_numbers && v_container_numbers)
-       )
-     limit 1;
-  else
-    select o.monthly_shipment_limit, o.current_month_shipments, o.plan_usage_month
-      into v_monthly_shipment_limit, v_current_month_shipments, v_plan_usage_month
-      from public.organizations as o
-     where o.id = v_document.organization_id
-     for update;
-
-    if not found then
-      raise exception using errcode = 'P0002', message = 'Workspace not found for shipment approval.';
-    end if;
-
-    if v_plan_usage_month < v_current_month then
-      v_current_month_shipments := 0;
-    end if;
-
-    if v_monthly_shipment_limit is not null
-       and v_current_month_shipments >= v_monthly_shipment_limit then
-      raise exception using errcode = '54000',
-        message = 'The workspace monthly shipment limit has been reached. Review the workspace plan before approving another new shipment.';
-    end if;
-
-    update public.organizations
-       set current_month_shipments = v_current_month_shipments + 1,
-           plan_usage_month = v_current_month
-     where id = v_document.organization_id;
-
-    insert into public.shipments (
-      organization_id, reference, tracking_number, carrier, vessel_or_flight_number,
-      shipper, consignee, origin_port, destination_port, container_numbers, gross_weight,
-      weight_unit, incoterms, cargo_description, status, created_by, updated_by,
-      bill_of_lading_number, house_bill_of_lading_number, booking_reference, scac,
-      notify_party, origin_unlocode, destination_unlocode, net_weight, net_weight_unit,
-      package_count, package_unit, measurement_cbm, freight_payment_terms,
-      declared_value, declared_currency, hs_codes
-    ) values (
-      v_document.organization_id,
-      v_reference,
-      v_tracking,
-      nullif(pg_catalog.btrim(v_data ->> 'carrier'), ''),
-      nullif(pg_catalog.btrim(v_data ->> 'vessel_or_flight_number'), ''),
-      nullif(pg_catalog.btrim(v_data ->> 'shipper'), ''),
-      nullif(pg_catalog.btrim(v_data ->> 'consignee'), ''),
-      nullif(pg_catalog.btrim(v_data ->> 'origin_port'), ''),
-      nullif(pg_catalog.btrim(v_data ->> 'destination_port'), ''),
-      v_container_numbers,
-      case when pg_catalog.jsonb_typeof(v_data -> 'gross_weight') = 'number' then (v_data ->> 'gross_weight')::numeric else null end,
-      nullif(v_data ->> 'weight_unit', ''),
-      nullif(v_data ->> 'incoterms', ''),
-      nullif(pg_catalog.btrim(v_data ->> 'cargo_description'), ''),
-      'document_received',
-      (select auth.uid()),
-      (select auth.uid()),
-      nullif(v_data ->> 'bill_of_lading_number', ''),
-      nullif(v_data ->> 'house_bill_of_lading_number', ''),
-      nullif(v_data ->> 'booking_reference', ''),
-      nullif(v_data ->> 'scac', ''),
-      nullif(pg_catalog.btrim(v_data ->> 'notify_party'), ''),
-      nullif(v_data ->> 'origin_unlocode', ''),
-      nullif(v_data ->> 'destination_unlocode', ''),
-      case when pg_catalog.jsonb_typeof(v_data -> 'net_weight') = 'number' then (v_data ->> 'net_weight')::numeric else null end,
-      nullif(v_data ->> 'net_weight_unit', ''),
-      case when pg_catalog.jsonb_typeof(v_data -> 'package_count') = 'number' then (v_data ->> 'package_count')::numeric::integer else null end,
-      nullif(v_data ->> 'package_unit', ''),
-      case when pg_catalog.jsonb_typeof(v_data -> 'measurement_cbm') = 'number' then (v_data ->> 'measurement_cbm')::numeric else null end,
-      nullif(v_data ->> 'freight_payment_terms', ''),
-      case when pg_catalog.jsonb_typeof(v_data -> 'declared_value') = 'number' then (v_data ->> 'declared_value')::numeric else null end,
-      nullif(v_data ->> 'declared_currency', ''),
-      v_hs_codes
-    )
-    returning id into v_shipment_id;
-  end if;
-
-  if v_shipment_id is null then
-    raise exception using errcode = 'P0001', message = 'Shipment could not be safely resolved.';
-  end if;
-
-  update public.documents
-     set shipment_id = v_shipment_id,
-         extraction_review_status = 'approved',
-         approved_at = pg_catalog.now(),
-         approved_by = (select auth.uid())
-   where id = v_document.id
-     and organization_id = v_document.organization_id
-     and extraction_review_status = 'pending';
-
-  if not found then
-    raise exception using errcode = '55000', message = 'Document review state changed before approval completed.';
-  end if;
-
-  insert into public.audit_logs (
-    organization_id, actor_id, action, entity_type, entity_id, metadata
-  ) values (
-    v_document.organization_id,
-    (select auth.uid()),
-    'document.review_approved',
-    'document',
-    v_document.id,
-    pg_catalog.jsonb_build_object(
-      'decision', 'approve',
-      'shipment_id', v_shipment_id,
-      'document_type', v_document.document_type
-    )
-  );
-
-  return pg_catalog.jsonb_build_object(
-    'decision', 'approved',
-    'document_id', v_document.id,
-    'shipment_id', v_shipment_id
-  );
+  return new;
 end;
 $function$;
 
-revoke all on function public.review_kyrqen_document(uuid, text) from public, anon;
-grant execute on function public.review_kyrqen_document(uuid, text) to authenticated;
+revoke all on function private.enforce_kyrqen_document_approval_integrity() from public, anon, authenticated;
+drop trigger if exists documents_enforce_kyrqen_approval_integrity on public.documents;
+create trigger documents_enforce_kyrqen_approval_integrity
+  before update of extraction_review_status, extracted_data, document_type on public.documents
+  for each row execute function private.enforce_kyrqen_document_approval_integrity();
 
 commit;
