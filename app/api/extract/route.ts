@@ -298,7 +298,7 @@ function getVisionProviders(): ProviderConfig[] {
       name: "groq_api",
       endpoint: "https://api.groq.com/openai/v1/chat/completions",
       apiKey: groqKey,
-      model: "qwen/qwen3.8-27b"
+      model: "qwen/qwen3.6-27b"
     });
   }
   if (openRouterKey) {
@@ -876,9 +876,9 @@ export async function POST(request: Request) {
       ?? extraction.shipment_reference
       ?? extraction.tracking_number;
     const requiredByDocument: Record<string, string[]> = {
-      bill_of_lading: ["shipment_reference", "shipper", "consignee", "origin_port", "destination_port"],
-      commercial_invoice: ["shipper", "consignee", "declared_value", "declared_currency"],
-      packing_list: ["package_count", "gross_weight", "weight_unit"],
+      bill_of_lading: ["primary_reference_number", "shipper", "consignee", "origin_port", "destination_port"],
+      commercial_invoice: ["primary_reference_number", "shipper", "consignee", "declared_value", "declared_currency"],
+      packing_list: ["primary_reference_number", "package_count", "gross_weight", "weight_unit"],
       customs_declaration: ["primary_reference_number", "shipper", "consignee", "hs_codes"],
       consignment_note: ["primary_reference_number", "shipper", "consignee", "origin_port", "destination_port"],
       delivery_order: ["primary_reference_number", "shipper", "consignee", "origin_port", "destination_port"],
@@ -898,6 +898,10 @@ export async function POST(request: Request) {
       if (value === null || value === undefined || value === "" || isEmptyArray) {
         missingFields.push(field);
       }
+    }
+    if (["consignment_note", "delivery_order"].includes(extraction.document_type)
+      && extraction.package_count === null && extraction.gross_weight === null) {
+      missingFields.push("package_count_or_gross_weight");
     }
     if (invalidContainerNumbers.length > 0) missingFields.push("container_numbers_invalid_check_digit");
     if (extraction.gross_weight !== null && extraction.net_weight !== null
