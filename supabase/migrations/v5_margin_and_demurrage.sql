@@ -197,7 +197,8 @@ begin
   if p_currency is null or p_currency !~ '^[A-Z]{3}
     raise exception using errcode = '22023', message = 'A valid ISO currency code is required.';
   end if;
-  if pg_catalog.jsonb_typeof(p_line_items) <> 'array'
+  if p_line_items is null
+     or pg_catalog.jsonb_typeof(p_line_items) <> 'array'
      or pg_catalog.jsonb_array_length(p_line_items) < 1
      or pg_catalog.jsonb_array_length(p_line_items) > 6 then
     raise exception using errcode = '22023', message = 'Provide between one and six freight charge line items.';
@@ -256,7 +257,7 @@ begin
     findings, dispute_email_draft, created_by
   ) values (
     p_organization_id, p_shipment_id, p_quote_document_id, p_invoice_document_id,
-    case when coalesce(v_needs_review, false) then 'needs_review' else 'matched' end,
+    case when coalesce(v_needs_review, false) then 'needs_review' else 'reviewed' end,
     p_currency, v_quoted_total, v_invoiced_total, v_discrepancy_total,
     p_line_items, p_dispute_email_draft, (select auth.uid())
   )
