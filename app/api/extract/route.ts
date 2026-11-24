@@ -904,7 +904,7 @@ export async function POST(request: Request) {
     }
 
     let rawExtraction: ShipmentExtraction;
-    let extractionMethod: "groq_api" | "openrouter_api" | "deterministic_pdf_text" | "groq_vision_ocr" | "openrouter_vision_ocr" = "deterministic_pdf_text";
+    let extractionMethod: "groq_api" | "openrouter_api" | "deterministic_pdf_text" | "groq_vision_ocr" | "openrouter_vision_ocr" | "manual_review_required" = "deterministic_pdf_text";
     const extractionWarnings: string[] = [];
     let fieldEvidence: Record<string, unknown> = {};
     let invalidContainerNumbers: Array<{
@@ -917,6 +917,7 @@ export async function POST(request: Request) {
       const visionProviders = getVisionProviders();
       let local: LocalPdfParse;
       let ocrProvider: "groq_vision_ocr" | "openrouter_vision_ocr" | null = null;
+      let manualReviewOnly = false;
 
       if (pdfFile) {
         local = await parseFreightPdfDeterministically(new Uint8Array(buffer), safeFileName);
@@ -930,9 +931,10 @@ export async function POST(request: Request) {
             extractionWarnings.push("This scanned PDF has " + local.totalPages + " pages. Vision OCR processed the first " + pageImages.length + " pages in this request; later pages may contain fields that were not extracted.");
           }
         } else if (local.text.length < 80) {
-          extractionWarnings.push("No vision API key is configured. This scanned PDF has no usable text layer and requires manual transcription.");
+          manualReviewOnly = true;
+          extractionWarnings.push("No vision API key is configured. This scanned PDF has no usable text layer and requires manual transcription in the document review editor.");
         }
-      } else {
+      } else if (visionProviders.length > 0) {
         const ocr = await extractTextFromImages([{
           mimeType: imageMime!,
           bytes: new Uint8Array(buffer),
@@ -941,6 +943,12 @@ export async function POST(request: Request) {
         ocrProvider = ocr.provider;
         local = localParseFromOcr(ocr.transcription, safeFileName, 1);
         extractionWarnings.push("Vision OCR was used on the uploaded image. Verify every field against the original image before approval.");
+      } else {
+        // Preserve the privately stored image and create an editable blank draft.
+        // A missing paid/provider API key must not prevent no-cost manual intake.
+        local = localParseFromOcr("", safeFileName, 1);
+        manualReviewOnly = true;
+        extractionWarnings.push("No vision API key is configured. The original image is stored privately as a draft for manual transcription in the document review editor.");
       }
 
       fieldEvidence = local.fieldEvidence;
@@ -962,7 +970,7 @@ export async function POST(request: Request) {
         }
       } else {
         rawExtraction = shipmentExtractionFromLocal(local);
-        extractionMethod = "deterministic_pdf_text";
+        extractionMethod = manualReviewOnly ? "manual_review_required" : "deterministic_pdf_text";
         if (local.text.length >= 80) {
           extractionWarnings.push(
             textProviders.length === 0
