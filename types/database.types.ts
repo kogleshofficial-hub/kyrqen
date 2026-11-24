@@ -135,6 +135,9 @@ export type Database = {
         Row: {
           approved_at: string | null
           approved_by: string | null
+          customs_review_warnings: string[]
+          hs_code_review_status: string
+          hs_code_suggestions: Json
           content_type: string
           created_at: string
           document_type: Database["public"]["Enums"]["document_type"]
@@ -159,6 +162,9 @@ export type Database = {
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
+          customs_review_warnings?: string[]
+          hs_code_review_status?: string
+          hs_code_suggestions?: Json
           content_type?: string
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
@@ -183,6 +189,9 @@ export type Database = {
         Update: {
           approved_at?: string | null
           approved_by?: string | null
+          customs_review_warnings?: string[]
+          hs_code_review_status?: string
+          hs_code_suggestions?: Json
           content_type?: string
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
@@ -355,9 +364,12 @@ export type Database = {
           findings: Json
           id: string
           invoice_document_id: string | null
+          invoiced_line_items: Json
           invoiced_total: number | null
+          line_item_variances: Json
           organization_id: string
           quote_document_id: string | null
+          quoted_line_items: Json
           quoted_total: number | null
           reviewed_at: string | null
           shipment_id: string | null
@@ -372,9 +384,12 @@ export type Database = {
           findings?: Json
           id?: string
           invoice_document_id?: string | null
+          invoiced_line_items?: Json
           invoiced_total?: number | null
+          line_item_variances?: Json
           organization_id: string
           quote_document_id?: string | null
+          quoted_line_items?: Json
           quoted_total?: number | null
           reviewed_at?: string | null
           shipment_id?: string | null
@@ -389,9 +404,12 @@ export type Database = {
           findings?: Json
           id?: string
           invoice_document_id?: string | null
+          invoiced_line_items?: Json
           invoiced_total?: number | null
+          line_item_variances?: Json
           organization_id?: string
           quote_document_id?: string | null
+          quoted_line_items?: Json
           quoted_total?: number | null
           reviewed_at?: string | null
           shipment_id?: string | null
@@ -676,6 +694,8 @@ export type Database = {
           declared_value: number | null
           demurrage_currency: string | null
           demurrage_deadline: string | null
+          free_time_days: number
+          vessel_eta: string | null
           destination_port: string | null
           destination_unlocode: string | null
           estimated_demurrage_daily_rate: number | null
@@ -724,6 +744,8 @@ export type Database = {
           declared_value?: number | null
           demurrage_currency?: string | null
           demurrage_deadline?: string | null
+          free_time_days?: number
+          vessel_eta?: string | null
           destination_port?: string | null
           destination_unlocode?: string | null
           estimated_demurrage_daily_rate?: number | null
@@ -772,6 +794,8 @@ export type Database = {
           declared_value?: number | null
           demurrage_currency?: string | null
           demurrage_deadline?: string | null
+          free_time_days?: number
+          vessel_eta?: string | null
           destination_port?: string | null
           destination_unlocode?: string | null
           estimated_demurrage_daily_rate?: number | null
@@ -875,6 +899,32 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      kyrqen_create_carrier_charge_audit: {
+        Args: {
+          p_shipment_id: string
+          p_quote_document_id: string
+          p_invoice_document_id: string
+          p_currency: string
+          p_quoted_total: number | null
+          p_invoiced_total: number | null
+          p_discrepancy_total: number
+          p_quoted_line_items: Json
+          p_invoiced_line_items: Json
+          p_line_item_variances: Json
+          p_findings: Json
+          p_dispute_email_draft: string
+        }
+        Returns: string
+      }
+      kyrqen_update_shipment_free_time: {
+        Args: {
+          p_shipment_id: string
+          p_vessel_eta: string | null
+          p_free_time_days: number
+          p_demurrage_deadline: string | null
+        }
+        Returns: undefined
+      }
       kyrqen_dashboard_risk_counts: {
         Args: { p_organization_ids: string[] }
         Returns: {

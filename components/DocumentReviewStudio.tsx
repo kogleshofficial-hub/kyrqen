@@ -151,6 +151,13 @@ const FIELD_GROUPS: Record<string, ReviewGroup[]> = {
       ]
     },
     {
+      title: "Customs preparation",
+      fields: [
+        { key: "goods_descriptions", label: "Goods descriptions", kind: "list" },
+        { key: "hs_codes", label: "HS codes for operator review", kind: "list", helper: "Six-digit suggestions are review candidates, not approved tariff classifications." }
+      ]
+    },
+    {
       title: "Shipment context",
       fields: [
         { key: "transport_mode", label: "Transport mode", kind: "transport" },
@@ -174,6 +181,13 @@ const FIELD_GROUPS: Record<string, ReviewGroup[]> = {
         { key: "package_count", label: "Total packages", kind: "number" },
         { key: "gross_weight_kg", label: "Gross weight (kg)", kind: "number" },
         { key: "container_numbers", label: "Container numbers", kind: "list" }
+      ]
+    },
+    {
+      title: "Customs preparation",
+      fields: [
+        { key: "goods_descriptions", label: "Goods descriptions", kind: "list" },
+        { key: "hs_codes", label: "HS codes for operator review", kind: "list", helper: "Six-digit suggestions are review candidates, not approved tariff classifications." }
       ]
     },
     {
@@ -406,6 +420,41 @@ function evidenceFor(
   };
 }
 
+type HsSuggestionView = {
+  goods_description: string;
+  hs_code: string;
+  confidence_score: number | null;
+  rationale: string;
+};
+
+function hsSuggestionsFrom(value: unknown): HsSuggestionView[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((candidate) => {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return [];
+    const item = candidate as Record<string, unknown>;
+    if (typeof item.hs_code !== "string" || !/^[0-9]{6}$/.test(item.hs_code)) return [];
+    return [{
+      goods_description: typeof item.goods_description === "string" ? item.goods_description : "Goods description not recorded",
+      hs_code: item.hs_code,
+      confidence_score: typeof item.confidence_score === "number" && Number.isFinite(item.confidence_score)
+        ? item.confidence_score : null,
+      rationale: typeof item.rationale === "string" ? item.rationale : "Review the source product specification and destination tariff schedule."
+    }];
+  });
+}
+
+function customsWarningsFrom(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((candidate) => {
+    if (typeof candidate === "string" && candidate.trim()) return [candidate];
+    if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+      const message = (candidate as Record<string, unknown>).message;
+      return typeof message === "string" && message.trim() ? [message] : [];
+    }
+    return [];
+  });
+}
+
 export function DocumentReviewStudio({ documents }: Props) {
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(documents[0]?.id ?? null);
@@ -568,6 +617,8 @@ export function DocumentReviewStudio({ documents }: Props) {
               const type = localRecords[document.id]?.document_type
                 ?? documentTypes[document.id]
                 ?? document.document_type;
+              const hsCount = hsSuggestionsFrom(document.extracted_data?.hs_code_suggestions).length;
+              const customsWarningCount = customsWarningsFrom(document.extracted_data?.customs_review_warnings).length;
               return (
                 <button
                   className={"document-review-register-item" + (active ? " is-active" : "")}
@@ -576,9 +627,13 @@ export function DocumentReviewStudio({ documents }: Props) {
                   aria-pressed={active}
                   onClick={() => selectDocument(document.id)}
                 >
-                  <span className={documentTypeBadgeClass(type)}>
-                    {logisticsDocumentTypeLabel(type)}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className={documentTypeBadgeClass(type)}>
+                      {logisticsDocumentTypeLabel(type)}
+                    </span>
+                    {hsCount > 0 ? <span className="status-tag status-tag-needs_review">HS REVIEW · {hsCount}</span> : null}
+                    {customsWarningCount > 0 ? <span className="status-tag status-tag-failed">CUSTOMS CHECK · {customsWarningCount}</span> : null}
+                  </div>
                   <strong>{document.file_name}</strong>
                   <span>{formatDate(document.created_at)} · {formatSize(document.file_size)}</span>
                   <span className="document-review-register-status">
@@ -690,6 +745,31 @@ export function DocumentReviewStudio({ documents }: Props) {
                 </div>
               </section>
             ))}
+
+            {hsSuggestionsFrom(draft.hs_code_suggestions).length > 0 ? (
+              <section className="document-review-field-group">
+                <div className="document-review-group-title">HS code suggestions for operator review</div>
+                <div className="hs-review-list">
+                  {hsSuggestionsFrom(draft.hs_code_suggestions).map((suggestion, index) => (
+                    <article className="hs-review-item" key={suggestion.hs_code + suggestion.goods_description + index}>
+                      <div className="hs-review-item-heading">
+                        <strong>{suggestion.hs_code}</strong>
+                        {suggestion.confidence_score !== null ? <span>Rule match score: {suggestion.confidence_score}/100</span> : null}
+                      </div>
+                      <p>{suggestion.goods_description}</p>
+                      <small>{suggestion.rationale}</small>
+                    </article>
+                  ))}
+                </div>
+                <p className="document-review-unverified">These are rule-based candidates, not official tariff rulings. Confirm product details and the destination country&apos;s current tariff schedule before filing.</p>
+              </section>
+            ) : null}
+            {customsWarningsFrom(draft.customs_review_warnings).length > 0 ? (
+              <div className="document-review-feedback is-warning">
+                <strong>Customs preparation warnings</strong>
+                {customsWarningsFrom(draft.customs_review_warnings).map((warning, index) => <span key={index}>{warning}</span>)}
+              </div>
+            ) : null}
 
             {selected.missing_fields.length > 0 ? (
               <div className="document-review-feedback is-warning">

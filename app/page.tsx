@@ -39,7 +39,7 @@ const safeguards = [
   },
   {
     title: "Public links disclose less",
-    description: "Client tracking uses a capability token hash and a deliberately limited public projection—not direct access to workspace tables."
+    description: "Client tracking uses a capability token hash and a deliberately limited public projection,not direct access to workspace tables."
   }
 ];
 
@@ -78,10 +78,10 @@ export default function HomePage() {
               Deterministic Intelligence for Global Trade
             </div>
             <h1 className="mt-7 max-w-3xl text-[clamp(2.75rem,6vw,5.4rem)] font-semibold leading-[0.98] tracking-[-0.075em] text-slate-950">
-              Catch document mismatches <span className="text-slate-500">before you approve a shipment.</span>
+              Stop re-typing shipping PDFs by hand.
             </h1>
             <p className="mt-7 max-w-xl text-base leading-8 text-slate-600 sm:text-lg">
-              Kyrqen turns Bills of Lading, invoices and packing lists into structured shipment drafts, compares the evidence between documents, and gives authorized teams a controlled path to approval and client updates.
+              Drop in a Bill of Lading, Consignment Note, commercial invoice, or packing list. Kyrqen pulls out the container numbers, weights, and ports, flags mismatches between documents, and gives your team a clean draft to approve and share with clients.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link href="/signup" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-slate-950 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950">
@@ -92,7 +92,7 @@ export default function HomePage() {
               </a>
             </div>
             <p className="mt-5 max-w-lg text-xs leading-6 text-slate-500">
-              Built for freight forwarders, customs brokers and logistics operations teams. Extraction is a reviewable draft—not a customs decision or carrier confirmation.
+              Built for freight forwarders, customs brokers and logistics operations teams. Extraction is a draft for your team to check. It is not a customs decision or a carrier confirmation.
             </p>
           </div>
 
@@ -250,8 +250,8 @@ export default function HomePage() {
           <div className="grid gap-9 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-700">Designed around data boundaries</p>
-              <h2 className="mt-4 text-3xl font-semibold tracking-[-0.06em] text-slate-950 sm:text-4xl">Make the system explain what it knows—and what it does not.</h2>
-              <p className="mt-5 max-w-md text-sm leading-7 text-slate-600">Kyrqen keeps extraction, verification and operational approval separate. Tenant access, source evidence and audit events are part of the workflow—not a badge on the marketing page.</p>
+              <h2 className="mt-4 text-3xl font-semibold tracking-[-0.06em] text-slate-950 sm:text-4xl">See what Kyrqen found and what it could not confirm.</h2>
+              <p className="mt-5 max-w-md text-sm leading-7 text-slate-600">Kyrqen keeps extraction, checks and approval separate. Workspace access, source evidence and audit events are built into the working process.</p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {safeguards.map((item, index) => (
@@ -271,7 +271,7 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-7xl flex-col gap-7 px-4 sm:px-6 lg:flex-row lg:items-end lg:justify-between lg:px-8">
           <div className="max-w-2xl">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-300">Start with the documents</p>
-            <h2 className="mt-4 text-3xl font-semibold tracking-[-0.06em] sm:text-4xl">Give every freight decision a source, a reviewer and a record.</h2>
+            <h2 className="mt-4 text-3xl font-semibold tracking-[-0.06em] sm:text-4xl">Check the paperwork before you approve the shipment.</h2>
             <p className="mt-4 max-w-xl text-sm leading-7 text-slate-300">Create a workspace and start with a controlled document intake process. Expand the workflow as your team and operating requirements grow.</p>
           </div>
           <div className="flex shrink-0 flex-col gap-3 sm:flex-row">

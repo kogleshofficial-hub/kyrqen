@@ -19,6 +19,9 @@ type Shipment = {
   destination_port: string | null;
   status: string;
   public_tracking_enabled: boolean;
+  vessel_eta: string | null;
+  free_time_days: number;
+  demurrage_deadline: string | null;
   created_at: string;
 };
 type DocumentRecord = {
@@ -78,7 +81,7 @@ export default async function DashboardPage({
     ] = await Promise.all([
       supabase
         .from("shipments")
-        .select("id, organization_id, reference, tracking_number, carrier, origin_port, destination_port, status, public_tracking_enabled, created_at", { count: "exact" })
+        .select("id, organization_id, reference, tracking_number, carrier, origin_port, destination_port, status, public_tracking_enabled, vessel_eta, free_time_days, demurrage_deadline, created_at", { count: "exact" })
         .in("organization_id", organizationIds)
         .order("created_at", { ascending: false })
         .limit(30),
