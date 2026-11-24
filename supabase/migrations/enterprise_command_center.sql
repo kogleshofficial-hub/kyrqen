@@ -251,6 +251,37 @@ create policy reconciliation_findings_update
     )
   );
 
+create or replace function private.enforce_reconciliation_source_document_scope()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_document_id uuid;
+begin
+  foreach v_document_id in array coalesce(new.source_document_ids, array[]::uuid[]) loop
+    if not exists (
+      select 1
+        from public.documents as document
+       where document.id = v_document_id
+         and document.organization_id = new.organization_id
+    ) then
+      raise exception using
+        errcode = '23503',
+        message = 'Every reconciliation source document must belong to the same workspace as the finding.';
+    end if;
+  end loop;
+  return new;
+end;
+$function$;
+
+revoke all on function private.enforce_reconciliation_source_document_scope() from public, anon, authenticated;
+drop trigger if exists reconciliation_findings_enforce_document_scope on public.reconciliation_findings;
+create trigger reconciliation_findings_enforce_document_scope
+  before insert or update of organization_id, source_document_ids on public.reconciliation_findings
+  for each row execute function private.enforce_reconciliation_source_document_scope();
+
 create or replace function private.enforce_kyrqen_document_approval_integrity()
 returns trigger
 language plpgsql
