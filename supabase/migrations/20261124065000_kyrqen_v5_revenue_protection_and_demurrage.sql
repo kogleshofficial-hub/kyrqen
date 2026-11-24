@@ -343,6 +343,184 @@ begin
   end if;
 
   if p_currency is null or p_currency !~ '^[A-Z]{3}
+    raise exception using errcode = '22023', message = 'A three-letter uppercase currency is required.';
+  end if;
+
+  if p_quoted_total is not null and p_quoted_total < 0
+     or p_invoiced_total is not null and p_invoiced_total < 0
+     or p_discrepancy_total is null or p_discrepancy_total < 0 then
+    raise exception using errcode = '22023', message = 'Audit amounts must be zero or positive.';
+  end if;
+
+  if coalesce(pg_catalog.jsonb_typeof(p_quoted_line_items), '') <> 'array'
+     or coalesce(pg_catalog.jsonb_typeof(p_invoiced_line_items), '') <> 'array'
+     or coalesce(pg_catalog.jsonb_typeof(p_line_item_variances), '') <> 'array'
+     or coalesce(pg_catalog.jsonb_typeof(p_findings), '') <> 'array' then
+    raise exception using errcode = '22023', message = 'Line items and findings must be JSON arrays.';
+  end if;
+
+  select shipment.organization_id
+  into v_organization_id
+  from public.shipments as shipment
+  where shipment.id = p_shipment_id
+  for update;
+
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Shipment not found.';
+  end if;
+
+  if not private.is_org_member(
+    v_organization_id,
+    array['owner', 'admin', 'finance']::public.organization_role[]
+  ) then
+    raise exception using errcode = '42501', message = 'You do not have permission to run a carrier charge audit.';
+  end if;
+
+  select document.*
+  into v_quote
+  from public.documents as document
+  where document.id = p_quote_document_id
+    and document.organization_id = v_organization_id
+  for update;
+
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Approved carrier quote not found in this workspace.';
+  end if;
+
+  select document.*
+  into v_invoice
+  from public.documents as document
+  where document.id = p_invoice_document_id
+    and document.organization_id = v_organization_id
+  for update;
+
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Approved final invoice not found in this workspace.';
+  end if;
+
+  if v_quote.processing_status <> 'processed'
+     or v_quote.extraction_review_status <> 'approved'
+     or v_quote.extracted_data is null then
+    raise exception using errcode = '23514', message = 'Carrier quote must be extracted and approved before linking.';
+  end if;
+
+  if v_invoice.processing_status <> 'processed'
+     or v_invoice.extraction_review_status <> 'approved'
+     or v_invoice.extracted_data is null then
+    raise exception using errcode = '23514', message = 'Carrier invoice must be extracted and approved before linking.';
+  end if;
+
+  if v_quote.shipment_id is not null and v_quote.shipment_id <> p_shipment_id then
+    raise exception using errcode = '23514', message = 'Carrier quote is already linked to a different shipment.';
+  end if;
+
+  if v_invoice.shipment_id is not null and v_invoice.shipment_id <> p_shipment_id then
+    raise exception using errcode = '23514', message = 'Carrier invoice is already linked to a different shipment.';
+  end if;
+
+  if not (
+    v_quote.file_name ~* '(quote|quotation|booking|rate[ _-]?(confirmation|quote|card)|freight[ _-]?offer)'
+    or coalesce(v_quote.extracted_data ->> 'document_role', '') ~* '(quote|booking|rate)'
+    or coalesce(v_quote.extracted_data ->> 'document_subtype', '') ~* '(quote|booking|rate)'
+    or coalesce(v_quote.extracted_data ->> 'source_document_type', '') ~* '(quote|booking|rate)'
+    or coalesce(v_quote.extracted_data ->> 'record_type', '') ~* '(quote|booking|rate)'
+  ) then
+    raise exception using errcode = '23514', message = 'Quote source must have a quote or booking label.';
+  end if;
+
+  if not (
+    v_invoice.document_type = 'commercial_invoice'::public.document_type
+    or v_invoice.file_name ~* '(invoice|tax[ _-]?invoice|carrier[ _-]?bill)'
+    or coalesce(v_invoice.extracted_data ->> 'document_role', '') ~* '(invoice|billing)'
+    or coalesce(v_invoice.extracted_data ->> 'document_subtype', '') ~* '(invoice|billing)'
+    or coalesce(v_invoice.extracted_data ->> 'source_document_type', '') ~* '(invoice|billing)'
+    or coalesce(v_invoice.extracted_data ->> 'record_type', '') ~* '(invoice|billing)'
+  ) then
+    raise exception using errcode = '23514', message = 'Invoice source must be identified as a commercial or carrier invoice.';
+  end if;
+
+  update public.documents
+  set shipment_id = p_shipment_id
+  where organization_id = v_organization_id
+    and id in (p_quote_document_id, p_invoice_document_id)
+    and shipment_id is null;
+
+  insert into public.invoice_audits (
+    organization_id,
+    shipment_id,
+    quote_document_id,
+    invoice_document_id,
+    status,
+    currency,
+    quoted_total,
+    invoiced_total,
+    discrepancy_total,
+    quoted_line_items,
+    invoiced_line_items,
+    line_item_variances,
+    findings,
+    dispute_email_draft,
+    created_by
+  )
+  values (
+    v_organization_id,
+    p_shipment_id,
+    p_quote_document_id,
+    p_invoice_document_id,
+    'needs_review',
+    p_currency,
+    p_quoted_total,
+    p_invoiced_total,
+    p_discrepancy_total,
+    p_quoted_line_items,
+    p_invoiced_line_items,
+    p_line_item_variances,
+    p_findings,
+    p_dispute_email_draft,
+    v_user_id
+  )
+  returning id into v_audit_id;
+
+  insert into public.audit_logs (
+    organization_id,
+    actor_id,
+    action,
+    entity_type,
+    entity_id,
+    metadata
+  )
+  values (
+    v_organization_id,
+    v_user_id,
+    'carrier_charge_audit.created',
+    'invoice_audit',
+    v_audit_id,
+    pg_catalog.jsonb_build_object(
+      'shipment_id', p_shipment_id,
+      'quote_document_id', p_quote_document_id,
+      'invoice_document_id', p_invoice_document_id,
+      'currency', p_currency,
+      'discrepancy_total', p_discrepancy_total
+    )
+  );
+
+  return v_audit_id;
+end;
+$function$;
+
+revoke all on function public.kyrqen_create_carrier_charge_audit(
+  uuid, uuid, uuid, character, numeric, numeric, numeric, jsonb, jsonb, jsonb, jsonb, text
+) from public, anon, authenticated;
+grant execute on function public.kyrqen_create_carrier_charge_audit(
+  uuid, uuid, uuid, character, numeric, numeric, numeric, jsonb, jsonb, jsonb, jsonb, text
+) to authenticated;
+
+comment on function public.kyrqen_create_carrier_charge_audit(
+  uuid, uuid, uuid, character, numeric, numeric, numeric, jsonb, jsonb, jsonb, jsonb, text
+) is
+  'Authenticated owner/admin/finance RPC that links two already-approved freight documents to a shipment and records the charge audit in one transaction.';
+
+commit;
  then
     raise exception using errcode = '22023', message = 'A three-letter uppercase currency is required.';
   end if;
