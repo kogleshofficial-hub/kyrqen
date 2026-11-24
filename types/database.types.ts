@@ -345,6 +345,59 @@ export type Database = {
           },
         ]
       }
+      invoice_audit_line_items: {
+        Row: {
+          id: string
+          organization_id: string
+          invoice_audit_id: string
+          charge_code: string
+          quoted_amount: number
+          invoiced_amount: number
+          variance_amount: number
+          requires_review: boolean
+          currency: string
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          invoice_audit_id: string
+          charge_code: string
+          quoted_amount: number
+          invoiced_amount: number
+          currency: string
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          invoice_audit_id?: string
+          charge_code?: string
+          quoted_amount?: number
+          invoiced_amount?: number
+          currency?: string
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_audit_line_items_audit_org_fk"
+            columns: ["organization_id", "invoice_audit_id"]
+            isOneToOne: false
+            referencedRelation: "invoice_audits"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "invoice_audit_line_items_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       notification_deliveries: {
         Row: {
           channel: string
@@ -593,6 +646,8 @@ export type Database = {
           declared_value: number | null
           demurrage_currency: string | null
           demurrage_deadline: string | null
+          free_time_days: number
+          vessel_eta: string | null
           destination_port: string | null
           destination_unlocode: string | null
           estimated_demurrage_daily_rate: number | null
@@ -641,6 +696,8 @@ export type Database = {
           declared_value?: number | null
           demurrage_currency?: string | null
           demurrage_deadline?: string | null
+          free_time_days?: number
+          vessel_eta?: string | null
           destination_port?: string | null
           destination_unlocode?: string | null
           estimated_demurrage_daily_rate?: number | null
@@ -689,6 +746,8 @@ export type Database = {
           declared_value?: number | null
           demurrage_currency?: string | null
           demurrage_deadline?: string | null
+          free_time_days?: number
+          vessel_eta?: string | null
           destination_port?: string | null
           destination_unlocode?: string | null
           estimated_demurrage_daily_rate?: number | null
@@ -812,6 +871,9 @@ export type Database = {
         | "commercial_invoice"
         | "packing_list"
         | "customs_declaration"
+        | "consignment_note"
+        | "delivery_order"
+        | "air_waybill"
         | "other"
         | "unknown"
       organization_role: "owner" | "admin" | "ops" | "finance" | "viewer"
@@ -961,6 +1023,9 @@ export const Constants = {
         "commercial_invoice",
         "packing_list",
         "customs_declaration",
+        "consignment_note",
+        "delivery_order",
+        "air_waybill",
         "other",
         "unknown",
       ],
