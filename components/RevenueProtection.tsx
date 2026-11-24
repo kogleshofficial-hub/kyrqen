@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 type Organization = { id: string; name: string };
 type Shipment = { id: string; organization_id: string; reference: string | null; tracking_number: string | null };
@@ -45,11 +45,15 @@ type ClassificationResult = {
 };
 
 function money(value: number, currency: string) {
-  return new Intl.NumberFormat("en", {
-    style: "currency",
-    currency,
-    currencyDisplay: "code"
-  }).format(value);
+  try {
+    return new Intl.NumberFormat("en", {
+      style: "currency",
+      currency,
+      currencyDisplay: "code"
+    }).format(value);
+  } catch {
+    return currency + " " + value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
 }
 
 export function RevenueProtection({
@@ -85,7 +89,7 @@ export function RevenueProtection({
     ));
   }
 
-  async function createAudit(event: React.FormEvent<HTMLFormElement>) {
+  async function createAudit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAuditError(null);
     setAuditResult(null);
