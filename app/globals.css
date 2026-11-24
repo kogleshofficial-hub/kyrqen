@@ -413,3 +413,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .charge-findings > div { grid-template-columns:1fr auto; }
   .charge-findings small { grid-column:1 / -1; }
 }
+
+.review-goods-list { display:flex; flex-direction:column; gap:8px; }
+.review-goods-item { display:flex; flex-direction:column; gap:4px; padding:9px 10px; border:1px solid rgba(161,178,198,.12); border-radius:5px; background:rgba(255,255,255,.018); }
+.review-goods-item strong { color:#cfd9e3; font-size:9px; line-height:1.55; }
+.review-goods-item span { color:#8091a3; font-size:8px; line-height:1.5; overflow-wrap:anywhere; }
+.review-goods-items > small { display:block; margin-top:9px; color:#7c8d9f; font-size:8px; line-height:1.6; }
