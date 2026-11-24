@@ -311,7 +311,7 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
     if (NUMERIC_KEYS.has(key)) {
       return (
         <label className="review-editor-field" key={key}>
-          <span>{label}</span>
+          <span className="review-editor-label">{label}{confidenceBadge}</span>
           <input
             type="number"
             step={key === "package_count" ? "1" : "any"}
@@ -327,27 +327,27 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
     if (ARRAY_KEYS.has(key)) {
       return (
         <label className="review-editor-field review-editor-field-wide" key={key}>
-          <span>{label}</span>
+          <span className="review-editor-label">{label}{confidenceBadge}</span>
           <textarea
             rows={2}
             value={display(value)}
             placeholder="Separate multiple values with commas"
             onChange={(event) => updateField(key, event.target.value.split(",").map((item) => item.trim()).filter(Boolean))}
           />
-          {evidence ? <small>Source: {evidence}</small> : null}
+          <small>Source: {evidenceLine}</small>
         </label>
       );
     }
 
     return (
       <label className="review-editor-field" key={key}>
-        <span>{label}</span>
+        <span className="review-editor-label">{label}{confidenceBadge}</span>
         <input
           type="text"
           value={display(value)}
           onChange={(event) => updateField(key, event.target.value || null)}
         />
-        {evidence ? <small>Source: {evidence}</small> : null}
+        <small>Source: {evidenceLine}</small>
       </label>
     );
   }
@@ -397,7 +397,7 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
               {document.content_type.startsWith("image/") ? (
                 <div className="review-image-frame"><img src={previewSource} alt={"Original document " + document.file_name} style={{ transform: "scale(" + (Number(viewerZoom) > 0 ? Number(viewerZoom) / 100 : 1) + ")", transformOrigin: "top left" }} /></div>
               ) : (
-                <iframe title={"Original document " + document.file_name} src={previewSource + "#page=" + viewerPage + "&zoom=" + viewerZoom} />
+                <iframe title={"Original document " + document.file_name} src={previewSource + (viewerZoom === "FitH" ? "#page=" + viewerPage + "&view=FitH" : "#page=" + viewerPage + "&zoom=" + viewerZoom)} />
               )}
             </div>
             <div className="review-editor-pane">
@@ -476,7 +476,7 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
               <button type="button" className="button button-secondary" onClick={saveDraft} disabled={saving}>
                 {saving ? "Saving draft..." : "Save draft"}
               </button>
-              <button type="button" className="button button-primary" onClick={approveDraft} disabled={saving || document?.processing_status !== "processed" || missingFields.length > 0}>
+              <button type="button" className="button button-primary" onClick={approveDraft} disabled={saving || document?.processing_status !== "processed"}>
                 {saving ? "Saving..." : "Approve & write shipment"}
               </button>
               <form ref={approvalFormRef} action={reviewDocumentAction} className="review-hidden-form">
