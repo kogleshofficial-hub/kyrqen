@@ -5,6 +5,9 @@ export type FreightDocumentType =
   | "commercial_invoice"
   | "packing_list"
   | "customs_declaration"
+  | "consignment_note"
+  | "delivery_order"
+  | "air_waybill"
   | "other"
   | "unknown";
 
@@ -18,6 +21,12 @@ export type FreightFieldEvidence = {
 export type FreightTextExtraction = {
   document_type: FreightDocumentType;
   classification_source: "document_heading" | "file_name" | "unclassified";
+  primary_reference_number: string | null;
+  transport_mode: "sea" | "road" | "air" | "rail" | "unknown";
+  air_waybill_number: string | null;
+  vehicle_registration: string | null;
+  driver_name: string | null;
+  country_of_origin: string | null;
   shipment_reference: string | null;
   bill_of_lading_number: string | null;
   house_bill_of_lading_number: string | null;
@@ -91,8 +100,19 @@ const SECTION_HEADINGS = new Set([
 const LABEL_ALIASES = {
   shipment_reference: [
     "Shipment Reference", "Shipment Ref", "Job Reference", "Job No",
-    "File Reference", "File No"
+    "File Reference", "File No", "Consignment Reference", "Delivery Reference"
   ],
+  air_waybill_number: [
+    "Master Air Waybill Number", "Master Air Waybill No", "MAWB Number", "MAWB No",
+    "House Air Waybill Number", "House Air Waybill No", "HAWB Number", "HAWB No",
+    "Air Waybill Number", "Air Waybill No", "AWB Number", "AWB No"
+  ],
+  vehicle_registration: [
+    "Vehicle Registration", "Vehicle Registration Number", "Registration Number",
+    "Truck Registration", "Lorry Registration", "Vehicle Plate", "Registration No"
+  ],
+  driver_name: ["Driver Name", "Driver", "Haulier Driver"],
+  country_of_origin: ["Country of Origin", "Origin Country", "Made In", "Country of Manufacture"],
   bill_of_lading_number: [
     "Master Bill of Lading Number", "Master Bill of Lading No",
     "Master B/L Number", "Master B/L No", "MBL Number", "MBL No",
@@ -265,6 +285,11 @@ function classifyDocument(lines: string[], fileName: string): {
   const titleLines = lines.slice(0, 14).map(normalizeHeading);
   const headingCandidates: Array<{ type: FreightDocumentType; pattern: RegExp }> = [
     { type: "bill_of_lading", pattern: /^(?:(?:ORIGINAL|COPY|NON NEGOTIABLE|NEGOTIABLE) )?(?:OCEAN )?BILL OF LADING(?: SEA WAYBILL)?$/ },
+    { type: "air_waybill", pattern: /^(?:(?:MASTER|HOUSE) )?AIR WAYBILL(?: \(.*\))?$/ },
+    { type: "air_waybill", pattern: /^(?:MAWB|HAWB)$/ },
+    { type: "consignment_note", pattern: /^(?:CMR )?(?:ROAD )?CONSIGNMENT NOTE$/ },
+    { type: "consignment_note", pattern: /^CMR$/ },
+    { type: "delivery_order", pattern: /^(?:DELIVERY ORDER|D\/O)$/ },
     { type: "bill_of_lading", pattern: /^SEA WAYBILL$/ },
     { type: "commercial_invoice", pattern: /^(?:COMMERCIAL )?INVOICE$/ },
     { type: "packing_list", pattern: /^(?:DETAILED )?PACKING LIST$/ },
@@ -285,6 +310,15 @@ function classifyDocument(lines: string[], fileName: string): {
   }
   if (/\bpacking list\b/.test(name)) {
     return { type: "packing_list", source: "file_name" };
+  }
+  if (/\b(?:air waybill|awb|mawb|hawb)\b/.test(name)) {
+    return { type: "air_waybill", source: "file_name" };
+  }
+  if (/\b(?:consignment note|cmr|road consignment)\b/.test(name)) {
+    return { type: "consignment_note", source: "file_name" };
+  }
+  if (/\b(?:delivery order|delivery note|d o)\b/.test(name)) {
+    return { type: "delivery_order", source: "file_name" };
   }
   if (/\bcustoms declaration\b/.test(name)) {
     return { type: "customs_declaration", source: "file_name" };
@@ -361,6 +395,10 @@ export function parseFreightDocumentText(text: string, fileName = ""): FreightTe
   const classification = classifyDocument(lines, fileName);
 
   const shipmentReference = readAndRecord(lines, "shipment_reference", evidence);
+  const airWaybill = readAndRecord(lines, "air_waybill_number", evidence);
+  const vehicleRegistration = readAndRecord(lines, "vehicle_registration", evidence);
+  const driverName = readAndRecord(lines, "driver_name", evidence);
+  const countryOfOrigin = readAndRecord(lines, "country_of_origin", evidence);
   const billOfLading = readAndRecord(lines, "bill_of_lading_number", evidence);
   const houseBill = readAndRecord(lines, "house_bill_of_lading_number", evidence);
   const booking = readAndRecord(lines, "booking_reference", evidence);
@@ -402,9 +440,28 @@ export function parseFreightDocumentText(text: string, fileName = ""): FreightTe
   const originLocode = originLocodeRaw?.replace(/\s+/g, "").toUpperCase() ?? null;
   const destinationLocode = destinationLocodeRaw?.replace(/\s+/g, "").toUpperCase() ?? null;
 
+  const primaryReference = billOfLading ?? houseBill ?? airWaybill ?? booking ?? shipmentReference ?? tracking;
+  const mode: FreightTextExtraction["transport_mode"] = classification.type === "bill_of_lading"
+    ? "sea"
+    : classification.type === "consignment_note" || classification.type === "delivery_order"
+      ? "road"
+      : classification.type === "air_waybill"
+        ? "air"
+        : /\b(?:rail|wagon|railway)\b/i.test(text)
+          ? "rail"
+          : /\b(?:vessel|ocean freight|port of loading|port of discharge)\b/i.test(text)
+            ? "sea"
+            : "unknown";
+
   const extraction: FreightTextExtraction = {
     document_type: classification.type,
     classification_source: classification.source,
+    primary_reference_number: primaryReference,
+    transport_mode: mode,
+    air_waybill_number: airWaybill,
+    vehicle_registration: vehicleRegistration,
+    driver_name: driverName,
+    country_of_origin: countryOfOrigin,
     shipment_reference: shipmentReference,
     bill_of_lading_number: billOfLading,
     house_bill_of_lading_number: houseBill,
