@@ -9,7 +9,7 @@ alter table public.organizations
   add column if not exists plan_tier text not null default 'starter',
   add column if not exists monthly_shipment_limit integer default 25,
   add column if not exists current_month_shipments integer not null default 0,
-  add column if not exists plan_usage_month date not null default (date_trunc('month', now())::date);
+  add column if not exists plan_usage_month date not null default (date_trunc('month', now() at time zone 'UTC')::date);
 
 do $migration$
 begin
@@ -57,7 +57,16 @@ alter table public.shipments
 comment on column public.organizations.plan_tier is
   'Workspace plan entitlement. Changes require a trusted administrative process.';
 comment on column public.organizations.current_month_shipments is
-  'Approved new shipment count for the calendar month in plan_usage_month.';
+  'Approved new shipment count for the UTC calendar month in plan_usage_month.';
+
+update public.organizations as organization
+   set current_month_shipments = (
+         select pg_catalog.count(*)::integer
+           from public.shipments as shipment
+          where shipment.organization_id = organization.id
+            and shipment.created_at >= date_trunc('month', now() at time zone 'UTC') at time zone 'UTC'
+       ),
+       plan_usage_month = date_trunc('month', now() at time zone 'UTC')::date;
 comment on column public.shipments.public_tracking_token_hash is
   'SHA-256 hash of a high-entropy public token. Raw public URL tokens are never stored.';
 
@@ -109,7 +118,7 @@ declare
   v_limit integer;
   v_used integer;
   v_usage_month date;
-  v_month date := pg_catalog.date_trunc('month', pg_catalog.now())::date;
+  v_month date := pg_catalog.date_trunc('month', pg_catalog.now() at time zone 'UTC')::date;
 begin
   select
     organization.monthly_shipment_limit,
@@ -245,7 +254,18 @@ begin
     return new;
   end if;
 
-  if pg_catalog.jsonb_typeof(new.extracted_data) <> 'object' then
+  if (select auth.uid()) is null
+    or not private.is_org_member(
+      new.organization_id,
+      array['owner', 'admin', 'ops']::public.organization_role[]
+    )
+    or new.shipment_id is null
+    or new.approved_at is null
+    or new.approved_by is distinct from (select auth.uid()) then
+    raise exception using errcode = '42501', message = 'Only an authorized operator can approve and link a document to a shipment.';
+  end if;
+
+  if pg_catalog.jsonb_typeof(new.extracted_data) is distinct from 'object' then
     raise exception using errcode = '22023', message = 'The document has no structured fields to approve.';
   end if;
 
