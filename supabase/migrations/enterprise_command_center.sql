@@ -351,7 +351,10 @@ begin
   end if;
 
   if v_document.document_type = 'bill_of_lading'
-     or coalesce(v_data ->> 'transport_mode', '') = 'sea' then
+     or (
+       coalesce(v_data ->> 'transport_mode', '') = 'sea'
+       and v_document.document_type in ('packing_list', 'delivery_order', 'customs_declaration')
+     ) then
     foreach v_container in array v_container_numbers loop
       if not private.kyrqen_iso6346_valid(v_container) then
         raise exception using errcode = '55000', message = 'A sea-container identifier failed ISO 6346 check-digit validation.';
