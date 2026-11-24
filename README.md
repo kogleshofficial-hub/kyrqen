@@ -95,7 +95,11 @@ The core schema migration is:
 
 `supabase/migrations/20261114000100_kyrqen_core.sql`
 
-Apply migrations only to the intended Kyrqen Supabase project. They create application tables, row-level security policies and the private Storage bucket.
+The organization inbound-email alias migration is:
+
+`supabase/migrations/20261114083100_kyrqen_inbound_alias_entropy.sql`
+
+It creates the private alias-generation trigger for organizations.
 
 The V5 revenue-protection and free-time migration is:
 
