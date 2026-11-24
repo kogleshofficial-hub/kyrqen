@@ -162,7 +162,7 @@ export default async function PublicTrackingPage({
                       {event ? (
                         <p className="mt-1 text-xs leading-5 text-slate-600">{dateLabel(event.occurred_at)}{event.location ? " · " + event.location : ""}</p>
                       ) : (
-                        <p className="mt-1 text-xs text-slate-400">No verified event recorded</p>
+                        <p className="mt-1 text-xs text-slate-400">No milestone recorded</p>
                       )}
                     </div>
                   </li>
