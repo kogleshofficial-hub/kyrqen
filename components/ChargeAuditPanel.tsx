@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 type ShipmentOption = {
   id: string;
+  organization_id: string;
   reference: string | null;
   carrier: string | null;
 };
