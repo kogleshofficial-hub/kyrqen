@@ -195,7 +195,26 @@ create index if not exists reconciliation_findings_shipment_idx
   on public.reconciliation_findings (organization_id, shipment_id, created_at desc);
 
 alter table public.reconciliation_findings enable row level security;
+revoke all on table public.reconciliation_findings from public, anon;
 grant select, insert, update on public.reconciliation_findings to authenticated;
+
+create or replace function private.set_reconciliation_finding_updated_at()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+begin
+  new.updated_at := pg_catalog.now();
+  return new;
+end;
+$function$;
+
+revoke all on function private.set_reconciliation_finding_updated_at() from public, anon, authenticated;
+drop trigger if exists reconciliation_findings_set_updated_at on public.reconciliation_findings;
+create trigger reconciliation_findings_set_updated_at
+  before update on public.reconciliation_findings
+  for each row execute function private.set_reconciliation_finding_updated_at();
 
 drop policy if exists reconciliation_findings_select on public.reconciliation_findings;
 create policy reconciliation_findings_select
