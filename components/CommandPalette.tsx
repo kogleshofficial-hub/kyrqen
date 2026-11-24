@@ -1,0 +1,186 @@
+"use client";
+
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+
+type ShipmentRecord = {
+  id: string;
+  reference: string | null;
+  tracking_number: string | null;
+  carrier: string | null;
+  consignee?: string | null;
+  bill_of_lading_number?: string | null;
+  air_waybill_number?: string | null;
+  vehicle_registration?: string | null;
+  container_numbers?: string[] | null;
+};
+
+type DocumentRecord = {
+  id: string;
+  file_name: string;
+  document_type: string;
+  extraction_review_status: string;
+};
+
+type CommandItem = {
+  id: string;
+  label: string;
+  detail: string;
+  type: "action" | "shipment" | "document";
+  action?: "upload" | "export";
+};
+
+type Props = {
+  shipments: ShipmentRecord[];
+  documents: DocumentRecord[];
+  onOpenDocument: (documentId: string) => void;
+  onUpload: () => void;
+  onExportCsv: () => void;
+};
+
+function normalize(value: string | null | undefined): string {
+  return (value ?? "").toLocaleLowerCase().trim();
+}
+
+export function CommandPalette({
+  shipments,
+  documents,
+  onOpenDocument,
+  onUpload,
+  onExportCsv
+}: Props) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    function handleGlobalShortcut(event: globalThis.KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setOpen((current) => !current);
+        setQuery("");
+        setActiveIndex(0);
+      }
+      if (event.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", handleGlobalShortcut);
+    return () => window.removeEventListener("keydown", handleGlobalShortcut);
+  }, []);
+
+  const items = useMemo<CommandItem[]>(() => {
+    const search = normalize(query);
+    const actions: CommandItem[] = [
+      { id: "action-upload", label: "Upload a shipping document", detail: "Open document intake", type: "action", action: "upload" },
+      { id: "action-export", label: "Export shipment register as CSV", detail: "Download workspace shipment rows", type: "action", action: "export" }
+    ];
+
+    const shipmentItems = shipments.map((shipment): CommandItem => ({
+      id: "shipment-" + shipment.id,
+      label: shipment.reference ?? shipment.tracking_number ?? shipment.bill_of_lading_number ?? "Shipment without reference",
+      detail: [
+        shipment.bill_of_lading_number,
+        shipment.tracking_number,
+        shipment.container_numbers?.join(" "),
+        shipment.consignee,
+        shipment.carrier
+      ].filter(Boolean).join(" · ") || "Shipment record",
+      type: "shipment"
+    }));
+
+    const documentItems = documents.map((record): CommandItem => ({
+      id: "document-" + record.id,
+      label: record.file_name,
+      detail: record.document_type.replaceAll("_", " ") + " · " + record.extraction_review_status,
+      type: "document"
+    }));
+
+    const allItems = actions.concat(shipmentItems, documentItems);
+    if (!search) return allItems.slice(0, 12);
+    return allItems.filter((item) => normalize(item.label + " " + item.detail).includes(search)).slice(0, 18);
+  }, [documents, query, shipments]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query]);
+
+  function execute(item: CommandItem | undefined) {
+    if (!item) return;
+    setOpen(false);
+    setQuery("");
+    if (item.action === "upload") {
+      onUpload();
+      return;
+    }
+    if (item.action === "export") {
+      onExportCsv();
+      return;
+    }
+    if (item.type === "document") {
+      onOpenDocument(item.id.slice("document-".length));
+      return;
+    }
+    const target = window.document.getElementById(item.id);
+    target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function handleModalKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((current) => Math.min(current + 1, Math.max(items.length - 1, 0)));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((current) => Math.max(current - 1, 0));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      execute(items[activeIndex]);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="command-launcher" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
+        <span>Search operations</span><kbd>Ctrl K</kbd>
+      </button>
+      {open ? (
+        <div className="command-overlay" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setOpen(false);
+        }}>
+          <div className="command-dialog" role="dialog" aria-modal="true" aria-label="Operations command palette" onKeyDown={handleModalKeyDown}>
+            <div className="command-search-row">
+              <span aria-hidden="true">⌕</span>
+              <input
+                autoFocus
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search B/L, CN, container, consignee or file"
+                aria-label="Search operations"
+              />
+              <kbd>ESC</kbd>
+            </div>
+            <div className="command-list" role="listbox" aria-label="Commands and matching records">
+              {items.length === 0 ? (
+                <p className="command-empty">No matching shipment or document was found.</p>
+              ) : items.map((item, index) => (
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={index === activeIndex}
+                  className={"command-result" + (index === activeIndex ? " is-active" : "")}
+                  key={item.id}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onClick={() => execute(item)}
+                >
+                  <span className="command-result-icon">{item.type === "action" ? "↗" : item.type === "shipment" ? "▤" : "▧"}</span>
+                  <span className="command-result-copy"><strong>{item.label}</strong><small>{item.detail}</small></span>
+                  <span className="command-result-kind">{item.type}</span>
+                </button>
+              ))}
+            </div>
+            <div className="command-footer">
+              <span>↑ ↓ Move</span><span>Enter Open</span><span>Esc Close</span>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
