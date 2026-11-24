@@ -8,14 +8,23 @@ export const maxDuration = 30;
 
 const RequestSchema = z.object({
   organization_id: z.string().uuid(),
+  document_id: z.string().uuid().nullable().optional(),
   items: z.array(z.object({
     description: z.string().trim().min(4).max(500),
     country_of_origin: z.string().trim().max(100).nullable().optional()
-  }).strict()).min(1).max(20),
+  }).strict()).max(20).default([]),
   incoterms: z.string().trim().max(80).nullable().optional(),
   gross_weight_kg: z.number().finite().positive().nullable().optional(),
   net_weight_kg: z.number().finite().positive().nullable().optional()
-}).strict();
+}).strict().superRefine((value, context) => {
+  if (!value.document_id && value.items.length === 0) {
+    context.addIssue({
+      code: "custom",
+      path: ["items"],
+      message: "Select an invoice or packing list, or provide goods descriptions."
+    });
+  }
+});
 
 const ResultSchema = z.object({
   items: z.array(z.object({
@@ -166,6 +175,56 @@ export async function POST(request: Request) {
   if (membershipError) return json({ error: "Unable to verify workspace membership." }, 500);
   if (!membership) return json({ error: "You are not a member of this workspace." }, 403);
 
+  let classificationItems = input.items;
+  let sourceDocument: { id: string; file_name: string; document_type: string } | null = null;
+  if (input.document_id) {
+    const { data: document, error: documentError } = await supabase
+      .from("documents")
+      .select("id, file_name, document_type, extracted_data")
+      .eq("organization_id", input.organization_id)
+      .eq("id", input.document_id)
+      .maybeSingle();
+    if (documentError) return json({ error: "Unable to load the selected source document." }, 500);
+    if (!document) return json({ error: "The source document does not belong to this workspace." }, 404);
+    if (!["commercial_invoice", "packing_list"].includes(document.document_type)) {
+      return json({ error: "HS screening can use only a commercial invoice or packing list." }, 422);
+    }
+
+    const extracted = document.extracted_data && typeof document.extracted_data === "object" && !Array.isArray(document.extracted_data)
+      ? document.extracted_data as Record<string, unknown>
+      : {};
+    const goodsItems = Array.isArray(extracted.goods_items) ? extracted.goods_items : [];
+    const fromDocument = goodsItems.flatMap((candidate) => {
+      if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return [];
+      const item = candidate as Record<string, unknown>;
+      const description = typeof item.description === "string" ? item.description.trim() : "";
+      if (description.length < 4 || description.length > 500) return [];
+      const country = typeof item.country_of_origin === "string" && item.country_of_origin.trim()
+        ? item.country_of_origin.trim()
+        : typeof extracted.country_of_origin === "string" ? extracted.country_of_origin : null;
+      return [{ description, country_of_origin: country }];
+    });
+    if (fromDocument.length > 0) {
+      classificationItems = fromDocument.slice(0, 20);
+    } else if (typeof extracted.cargo_description === "string" && extracted.cargo_description.trim().length >= 4) {
+      classificationItems = [{
+        description: extracted.cargo_description.trim().slice(0, 500),
+        country_of_origin: typeof extracted.country_of_origin === "string" ? extracted.country_of_origin : null
+      }];
+    } else if (input.items.length > 0) {
+      classificationItems = input.items;
+    } else {
+      return json({
+        error: "No usable goods descriptions were extracted from this document. Recheck the document draft or enter the goods descriptions manually."
+      }, 422);
+    }
+    sourceDocument = {
+      id: document.id,
+      file_name: document.file_name,
+      document_type: document.document_type
+    };
+  }
+
   const providers: Array<{ name: "groq" | "openrouter"; key: string; model: string; endpoint: string }> = [];
   const groqKey = process.env.GROQ_API_KEY?.trim();
   const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
@@ -186,7 +245,7 @@ export async function POST(request: Request) {
   }
 
   const flags: Array<{ code: string; severity: "review" | "warning"; message: string }> = [];
-  if (input.items.some((item) => !item.country_of_origin?.trim())) {
+  if (classificationItems.some((item) => !item.country_of_origin?.trim())) {
     flags.push({ code: "country_of_origin_missing", severity: "review", message: "Country of origin is missing for one or more goods items." });
   }
   if (!input.incoterms?.trim()) {
@@ -205,15 +264,17 @@ export async function POST(request: Request) {
   ) {
     flags.push({ code: "net_weight_exceeds_gross", severity: "review", message: "Net weight exceeds gross weight. Verify the source document." });
   }
-  if (input.items.some((item) => /\b(?:lithium|battery|batteries|aerosol|flammable|corrosive|dangerous goods|hazardous)\b/i.test(item.description))) {
+  if (classificationItems.some((item) => /\b(?:lithium|battery|batteries|aerosol|flammable|corrosive|dangerous goods|hazardous)\b/i.test(item.description))) {
     flags.push({ code: "dangerous_goods_screening", severity: "review", message: "The goods description may require dangerous-goods screening under the carrier and transport mode rules. This flag is not a regulatory classification." });
   }
 
   try {
-    const classified = await requestClassification(input.items, providers);
+    const classified = await requestClassification(classificationItems, providers);
     return json({
       success: true,
       provider: classified.provider,
+      source_document_id: sourceDocument?.id ?? null,
+      source_file_name: sourceDocument?.file_name ?? null,
       items: classified.results,
       compliance_flags: flags,
       disclaimer: "HS suggestions are preliminary screening only. Model confidence is self-reported and not calibrated. Confirm the correct national tariff code, product composition, function, origin and import-country rules with a qualified customs professional before declaration."
