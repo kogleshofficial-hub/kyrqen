@@ -36,10 +36,11 @@ export async function createOrganizationAction(formData: FormData) {
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) redirect("/login");
 
+  const slug = makeSlug(name);
   const { error } = await supabase.from("organizations").insert({
     name,
-    slug: makeSlug(name),
-    inbound_email_alias: makeInboundEmailAlias(makeSlug(name)),
+    slug,
+    inbound_email_alias: makeInboundEmailAlias(slug),
     created_by: authData.user.id
   });
 
