@@ -1019,8 +1019,8 @@ export async function POST(request: Request) {
       commercial_invoice: ["primary_reference_number", "shipper", "consignee", "declared_value", "declared_currency"],
       packing_list: ["primary_reference_number", "package_count", "gross_weight", "weight_unit"],
       customs_declaration: ["primary_reference_number", "shipper", "consignee", "hs_codes"],
-      consignment_note: ["primary_reference_number", "shipper", "consignee", "origin_port", "destination_port"],
-      delivery_order: ["primary_reference_number", "shipper", "consignee", "origin_port", "destination_port"],
+      consignment_note: ["primary_reference_number", "origin_port", "destination_port"],
+      delivery_order: ["primary_reference_number", "origin_port", "destination_port"],
       air_waybill: ["primary_reference_number", "shipper", "consignee", "origin_port", "destination_port"]
     };
     const requiredFields = requiredByDocument[extraction.document_type] ?? ["shipment_reference"];
@@ -1041,6 +1041,9 @@ export async function POST(request: Request) {
     if (["consignment_note", "delivery_order"].includes(extraction.document_type)
       && extraction.package_count === null && extraction.gross_weight === null) {
       missingFields.push("package_count_or_gross_weight");
+    }
+    if (!extraction.shipper && !extraction.consignee) {
+      missingFields.push("shipper_or_consignee");
     }
     if (invalidContainerNumbers.length > 0) missingFields.push("container_numbers_invalid_check_digit");
     if (extraction.gross_weight !== null && extraction.net_weight !== null
