@@ -954,27 +954,44 @@ export async function POST(request: Request) {
       if (pdfFile) {
         local = await parseFreightPdfDeterministically(new Uint8Array(buffer), safeFileName);
         if (local.text.length < 80 && visionProviders.length > 0) {
-          const pageImages = await renderPdfPagesForVision(new Uint8Array(buffer), 3);
-          const ocr = await extractTextFromImages(pageImages, visionProviders);
-          ocrProvider = ocr.provider;
-          local = localParseFromOcr(ocr.transcription, safeFileName, local.totalPages);
-          extractionWarnings.push("Vision OCR was used because the PDF had fewer than 80 readable text characters. Verify every field against the original document.");
-          if (local.totalPages > pageImages.length) {
-            extractionWarnings.push("This scanned PDF has " + local.totalPages + " pages. Vision OCR processed the first " + pageImages.length + " pages in this request; later pages may contain fields that were not extracted.");
+          try {
+            const totalPages = local.totalPages;
+            const pageImages = await renderPdfPagesForVision(new Uint8Array(buffer), 3);
+            const ocr = await extractTextFromImages(pageImages, visionProviders);
+            ocrProvider = ocr.provider;
+            local = localParseFromOcr(ocr.transcription, safeFileName, totalPages);
+            extractionWarnings.push("Vision OCR was used because the PDF had fewer than 80 readable text characters. Verify every field against the original document.");
+            if (totalPages > pageImages.length) {
+              extractionWarnings.push("This scanned PDF has " + totalPages + " pages. Vision OCR processed the first " + pageImages.length + " pages in this request; later pages may contain fields that were not extracted.");
+            }
+          } catch (visionError) {
+            const reason = visionError instanceof Error ? visionError.message : "unknown vision provider error";
+            console.warn("[Kyrqen] Vision OCR failed; retaining a manual-review draft:", reason);
+            local = localParseFromOcr("", safeFileName, local.totalPages);
+            manualReviewOnly = true;
+            extractionWarnings.push("Vision OCR was unavailable for this request. The original scanned PDF is stored privately as a draft for manual transcription.");
           }
         } else if (local.text.length < 80) {
           manualReviewOnly = true;
           extractionWarnings.push("No vision API key is configured. This scanned PDF has no usable text layer and requires manual transcription in the document review editor.");
         }
       } else if (visionProviders.length > 0) {
-        const ocr = await extractTextFromImages([{
-          mimeType: imageMime!,
-          bytes: new Uint8Array(buffer),
-          pageNumber: 1
-        }], visionProviders);
-        ocrProvider = ocr.provider;
-        local = localParseFromOcr(ocr.transcription, safeFileName, 1);
-        extractionWarnings.push("Vision OCR was used on the uploaded image. Verify every field against the original image before approval.");
+        try {
+          const ocr = await extractTextFromImages([{
+            mimeType: imageMime!,
+            bytes: new Uint8Array(buffer),
+            pageNumber: 1
+          }], visionProviders);
+          ocrProvider = ocr.provider;
+          local = localParseFromOcr(ocr.transcription, safeFileName, 1);
+          extractionWarnings.push("Vision OCR was used on the uploaded image. Verify every field against the original image before approval.");
+        } catch (visionError) {
+          const reason = visionError instanceof Error ? visionError.message : "unknown vision provider error";
+          console.warn("[Kyrqen] Image OCR failed; retaining a manual-review draft:", reason);
+          local = localParseFromOcr("", safeFileName, 1);
+          manualReviewOnly = true;
+          extractionWarnings.push("Vision OCR was unavailable for this request. The original image is stored privately as a draft for manual transcription.");
+        }
       } else {
         // Preserve the privately stored image and create an editable blank draft.
         // A missing paid/provider API key must not prevent no-cost manual intake.
