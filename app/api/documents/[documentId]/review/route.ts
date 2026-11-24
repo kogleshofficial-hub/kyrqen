@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database.types";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
-import { validateUniversalDocumentFields } from "@/lib/validators";
+import { normalizeWeightToKg, validateUniversalDocumentFields } from "@/lib/validators";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -152,6 +152,10 @@ export async function PATCH(
   }
 
   const current = parsed.data.extracted_data;
+  const grossWeight = numeric(current.gross_weight);
+  const netWeight = numeric(current.net_weight);
+  const weightUnit = text(current.weight_unit)?.toLowerCase() ?? null;
+  const netWeightUnit = text(current.net_weight_unit)?.toLowerCase() ?? weightUnit;
   const normalized: Record<string, unknown> = {
     ...current,
     document_type: parsed.data.document_type,
@@ -170,8 +174,12 @@ export async function PATCH(
     destination_port: text(current.destination_port),
     container_numbers: arrayOfStrings(current.container_numbers),
     hs_codes: arrayOfStrings(current.hs_codes),
-    gross_weight: numeric(current.gross_weight),
-    net_weight: numeric(current.net_weight),
+    gross_weight: grossWeight,
+    gross_weight_kg: normalizeWeightToKg(grossWeight, weightUnit),
+    weight_unit: weightUnit,
+    net_weight: netWeight,
+    net_weight_kg: normalizeWeightToKg(netWeight, netWeightUnit),
+    net_weight_unit: netWeightUnit,
     package_count: numeric(current.package_count),
     declared_value: numeric(current.declared_value),
     declared_currency: text(current.declared_currency)?.toUpperCase() ?? null,
