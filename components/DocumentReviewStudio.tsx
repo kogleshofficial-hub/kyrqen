@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { reviewDocumentAction } from "@/app/actions";
 import type { LogisticsDocumentType, LogisticsGoodsItem } from "@/types/logistics";
 
 type DocumentType = LogisticsDocumentType;
@@ -25,6 +26,7 @@ type ReviewDocument = {
   missing_fields: string[];
   file_name: string;
   content_type: string;
+  sha256: string;
 };
 
 type Props = {
@@ -153,6 +155,9 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [missingFields, setMissingFields] = useState<string[]>([]);
+  const [viewerZoom, setViewerZoom] = useState("100");
+  const [viewerPage, setViewerPage] = useState(1);
+  const approvalFormRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -208,20 +213,45 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "The review could not be saved.");
-      setMissingFields(payload.missing_fields ?? []);
+      const unresolved = (payload.missing_fields ?? []) as string[];
+      setMissingFields(unresolved);
       setMessage(
-        payload.missing_fields?.length
+        unresolved.length
           ? "Draft saved. Resolve the listed fields before approval."
-          : "Draft saved and ready for an authorized operator to approve."
+          : "Draft saved. The validated draft can now be submitted for approval."
       );
       setEditedFields([]);
       onSaved();
+      return unresolved.length === 0;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The review could not be saved.");
+      return false;
     } finally {
       setSaving(false);
     }
   }
+
+  async function approveDraft() {
+    if (saving) return;
+    if (document?.processing_status !== "processed") {
+      setError("This source is not in a processed state. Resolve extraction or OCR issues before approval.");
+      return;
+    }
+    const ready = await saveDraft();
+    if (!ready) return;
+    approvalFormRef.current?.requestSubmit();
+  }
+
+  function confidenceFor(key: string, value: unknown): "high" | "review" | "missing" {
+    if (value === null || value === undefined || value === ""
+      || (Array.isArray(value) && value.length === 0)) return "missing";
+    const evidence = document?.field_evidence?.[key];
+    if (evidence && typeof evidence.confidence === "number" && evidence.confidence >= 0.85
+      && (evidence.source_snippet || evidence.source_line)) return "high";
+    return "review";
+  }
+
+
 
   const goodsItems: LogisticsGoodsItem[] = Array.isArray(draft.goods_items)
     ? draft.goods_items.flatMap((item) => {
@@ -259,10 +289,13 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
   function renderField(key: string, label: string) {
     const value = draft[key];
     const evidence = evidenceFor(document?.field_evidence?.[key]);
+    const confidence = confidenceFor(key, value);
+    const confidenceBadge = <em className={"review-confidence-pill review-confidence-" + confidence}>{confidence === "high" ? "High" : confidence === "review" ? "Review" : "Missing"}</em>;
+    const evidenceLine = evidence ?? "No verbatim source snippet was captured. Verify directly against the source.";
     if (key === "transport_mode") {
       return (
         <label className="review-editor-field" key={key}>
-          <span>{label}</span>
+          <span className="review-editor-label">{label}{confidenceBadge}</span>
           <select value={display(value) || "unknown"} onChange={(event) => updateField(key, event.target.value)}>
             <option value="unknown">Unknown</option>
             <option value="sea">Sea</option>
@@ -270,7 +303,7 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
             <option value="air">Air</option>
             <option value="rail">Rail</option>
           </select>
-          {evidence ? <small>Source: {evidence}</small> : null}
+          <small>Source: {evidenceLine}</small>
         </label>
       );
     }
@@ -286,7 +319,7 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
             value={value === null || value === undefined ? "" : String(value)}
             onChange={(event) => updateField(key, event.target.value === "" ? null : Number(event.target.value))}
           />
-          {evidence ? <small>Source: {evidence}</small> : null}
+          <small>Source: {evidenceLine}</small>
         </label>
       );
     }
@@ -320,7 +353,12 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
   }
 
   return (
-    <section className="review-studio panel" aria-label="Document review studio">
+    <section className="review-studio panel" aria-label="Document review studio" onKeyDown={(event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+        event.preventDefault();
+        void approveDraft();
+      }
+    }}>
       <div className="review-studio-header">
         <div>
           <div className="eyebrow">SOURCE-TO-RECORD REVIEW</div>
@@ -337,11 +375,29 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
         <>
           <div className="review-studio-split">
             <div className="review-source-pane">
-              <div className="review-pane-heading"><strong>Original source</strong><a href={previewSource + "?download=1"}>Download original</a></div>
+              <div className="review-pane-heading review-source-toolbar">
+                <div><strong>Original source</strong><small className="review-fingerprint" title={document.sha256}>SHA-256 · {document.sha256}</small></div>
+                <div className="review-view-controls">
+                  {!document.content_type.startsWith("image/") ? (
+                    <>
+                      <label>Zoom
+                        <select value={viewerZoom} onChange={(event) => setViewerZoom(event.target.value)}>
+                          <option value="75">75%</option><option value="100">100%</option><option value="125">125%</option><option value="FitH">Fit width</option>
+                        </select>
+                      </label>
+                      <label>Page
+                        <input type="number" min="1" max="999" value={viewerPage}
+                          onChange={(event) => setViewerPage(Math.max(1, Number(event.target.value) || 1))} />
+                      </label>
+                    </>
+                  ) : null}
+                  <a href={previewSource + "?download=1"}>Download original</a>
+                </div>
+              </div>
               {document.content_type.startsWith("image/") ? (
-                <div className="review-image-frame"><img src={previewSource} alt={"Original document " + document.file_name} /></div>
+                <div className="review-image-frame"><img src={previewSource} alt={"Original document " + document.file_name} style={{ transform: "scale(" + (Number(viewerZoom) > 0 ? Number(viewerZoom) / 100 : 1) + ")", transformOrigin: "top left" }} /></div>
               ) : (
-                <iframe title={"Original document " + document.file_name} src={previewSource} />
+                <iframe title={"Original document " + document.file_name} src={previewSource + "#page=" + viewerPage + "&zoom=" + viewerZoom} />
               )}
             </div>
             <div className="review-editor-pane">
@@ -415,10 +471,19 @@ export function DocumentReviewStudio({ documentId, onClose, onSaved }: Props) {
           {message ? <p className="review-studio-success" role="status">{message}</p> : null}
           {error ? <p className="dashboard-error" role="alert">{error}</p> : null}
           <div className="review-studio-footer">
-            <span>Manual changes are marked as reviewed by the operator. No shipment is written by saving this draft.</span>
-            <button type="button" className="button button-primary" onClick={saveDraft} disabled={saving}>
-              {saving ? "Saving draft..." : "Save reviewed draft"}
-            </button>
+            <span>Cmd/Ctrl + Enter saves the draft, validates it, then invokes the existing atomic approval transaction. Evidence confidence is a label-match heuristic, not a probability.</span>
+            <div className="review-footer-actions">
+              <button type="button" className="button button-secondary" onClick={saveDraft} disabled={saving}>
+                {saving ? "Saving draft..." : "Save draft"}
+              </button>
+              <button type="button" className="button button-primary" onClick={approveDraft} disabled={saving || document?.processing_status !== "processed" || missingFields.length > 0}>
+                {saving ? "Saving..." : "Approve & write shipment"}
+              </button>
+              <form ref={approvalFormRef} action={reviewDocumentAction} className="review-hidden-form">
+                <input type="hidden" name="documentId" value={documentId} />
+                <input type="hidden" name="decision" value="approve" />
+              </form>
+            </div>
           </div>
         </>
       ) : null}
