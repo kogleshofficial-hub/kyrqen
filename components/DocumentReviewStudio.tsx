@@ -71,6 +71,7 @@ const FIELD_SECTIONS: Array<{ title: string; fields: Array<[string, string]> }> 
       ["bill_of_lading_number", "Master Bill of Lading number"],
       ["house_bill_of_lading_number", "House Bill of Lading number"],
       ["air_waybill_number", "Air Waybill number"],
+      ["invoice_number", "Invoice number"],
       ["booking_reference", "Booking reference"],
       ["tracking_number", "Carrier tracking / waybill number"]
     ]
