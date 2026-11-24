@@ -3,7 +3,8 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { reviewDocumentAction } from "@/app/actions";
-import { DocumentReviewStudio } from "@/components/DocumentReviewStudio";
+import { SplitScreenReviewStudio } from "@/components/SplitScreenReviewStudio";
+import { CommandPalette } from "@/components/CommandPalette";
 import { ActiveShipmentsBoard } from "@/components/ActiveShipmentsBoard";
 import { RevenueProtection } from "@/components/RevenueProtection";
 
@@ -21,6 +22,11 @@ type Shipment = {
   vessel_eta: string | null;
   demurrage_deadline: string | null;
   free_time_days: number;
+  consignee?: string | null;
+  bill_of_lading_number?: string | null;
+  air_waybill_number?: string | null;
+  vehicle_registration?: string | null;
+  container_numbers?: string[] | null;
 };
 type DocumentRecord = {
   id: string;
@@ -43,6 +49,9 @@ type Props = {
   shipmentError: string | null;
   documentError: string | null;
   financeOrganizations: Organization[];
+  needsReviewCount: number;
+  mismatchCount: number;
+  freeTimeAlertCount: number;
 };
 
 type ExtractionData = {
@@ -170,8 +179,8 @@ function documentTypeLabel(value: unknown) {
 
 function classificationLabel(value: unknown) {
   if (value === "document_heading") return "Identified from document heading";
-  if (value === "file_name") return "Suggested from file name — verify heading";
-  if (value === "ai_model") return "AI-assisted classification — verify against source";
+  if (value === "file_name") return "Suggested from file name - verify heading";
+  if (value === "ai_model") return "AI-assisted classification - verify against source";
   return "Classification not confirmed";
 }
 
@@ -219,7 +228,7 @@ function severityLabel(value: Discrepancy["severity"]) {
   return "Advisory";
 }
 
-export function DashboardClient({ organizations, shipments, documents, shipmentError, documentError, financeOrganizations }: Props) {
+export function DashboardClient({ organizations, shipments, documents, shipmentError, documentError, financeOrganizations, needsReviewCount, mismatchCount, freeTimeAlertCount }: Props) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [organizationId, setOrganizationId] = useState(organizations[0]?.id ?? "");
@@ -228,6 +237,76 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
   const [result, setResult] = useState<ExtractionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reviewDocumentId, setReviewDocumentId] = useState<string | null>(null);
+  const [trackingUrls, setTrackingUrls] = useState<Record<string, string>>({});
+  const [trackingNotice, setTrackingNotice] = useState<string | null>(null);
+
+  async function ensureTrackingUrl(shipmentId: string): Promise<string> {
+    const existing = trackingUrls[shipmentId];
+    if (existing) return existing;
+    const response = await fetch("/api/shipments/" + shipmentId + "/tracking-token", {
+      method: "POST",
+      headers: { "x-kyrqen-request": "1" }
+    });
+    const payload = await response.json() as { url?: string; error?: string };
+    if (!response.ok || typeof payload.url !== "string") {
+      throw new Error(payload.error ?? "A client tracking link could not be issued.");
+    }
+    setTrackingUrls((current) => ({ ...current, [shipmentId]: payload.url as string }));
+    return payload.url;
+  }
+
+  async function copyTrackingLink(shipment: Shipment) {
+    try {
+      const url = await ensureTrackingUrl(shipment.id);
+      await navigator.clipboard.writeText(url);
+      setTrackingNotice("Client tracking link copied for " + (shipment.reference ?? shipment.id) + ".");
+    } catch (cause) {
+      setTrackingNotice(cause instanceof Error ? cause.message : "The tracking link could not be copied.");
+    }
+  }
+
+  async function copyWhatsAppStatus(shipment: Shipment) {
+    try {
+      const url = await ensureTrackingUrl(shipment.id);
+      const statusMessage = [
+        "Shipment update",
+        "Reference: " + (shipment.reference ?? shipment.tracking_number ?? "Not supplied"),
+        "Carrier: " + (shipment.carrier ?? "Not supplied"),
+        "Route: " + (shipment.origin_port ?? "Not supplied") + " to " + (shipment.destination_port ?? "Not supplied"),
+        "Status: " + readableStatus(shipment.status),
+        "Client tracking: " + url
+      ].join("\n");
+      await navigator.clipboard.writeText(statusMessage);
+      setTrackingNotice("WhatsApp status update copied. Paste it into the client conversation.");
+    } catch (cause) {
+      setTrackingNotice(cause instanceof Error ? cause.message : "The WhatsApp status update could not be copied.");
+    }
+  }
+
+  function exportShipmentCsv() {
+    const headings = ["Reference", "Tracking Number", "B/L Number", "Air Waybill", "Carrier", "Consignee", "Origin", "Destination", "Status", "Demurrage Deadline"];
+    const quote = (value: unknown) => '"' + String(value ?? "").replaceAll('"', '""') + '"';
+    const rows = shipments.map((shipment) => [
+      shipment.reference,
+      shipment.tracking_number,
+      shipment.bill_of_lading_number,
+      shipment.air_waybill_number,
+      shipment.carrier,
+      shipment.consignee,
+      shipment.origin_port,
+      shipment.destination_port,
+      shipment.status,
+      shipment.demurrage_deadline
+    ].map(quote).join(","));
+    const csv = [headings.map(quote).join(","), ...rows].join("\r\n");
+    const blob = new Blob(["\\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = window.document.createElement("a");
+    anchor.href = url;
+    anchor.download = "kyrqen-shipments.csv";
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -279,23 +358,45 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
 
   return (
     <>
+      <div className="dashboard-command-row">
+        <div>
+          <p className="dashboard-radar-eyebrow">MORNING OPERATIONS / RISK RADAR</p>
+          <div className="dashboard-radar-items">
+            <span><strong>{needsReviewCount.toLocaleString("en-US")}</strong><small>Needs review</small></span>
+            <span><strong>{mismatchCount.toLocaleString("en-US")}</strong><small>Cross-document mismatches</small></span>
+            <span><strong>{freeTimeAlertCount.toLocaleString("en-US")}</strong><small>Free-time alerts in 48 hours</small></span>
+          </div>
+        </div>
+        <CommandPalette
+          shipments={shipments}
+          documents={documents}
+          onOpenDocument={setReviewDocumentId}
+          onUpload={() => fileInputRef.current?.click()}
+          onExportCsv={exportShipmentCsv}
+        />
+      </div>
+      {trackingNotice ? <p className="tracking-copy-notice" role="status">{trackingNotice}</p> : null}
       <div className="dashboard-grid">
         <section className="panel">
           <div className="panel-header"><h2>Shipment register</h2><span>RECENT RECORDS · {shipments.length} SHOWN</span></div>
           {shipmentError ? <p className="dashboard-error">{shipmentError}</p> : null}
           <div className="shipment-table-wrap">
             <table className="shipment-table">
-              <thead><tr><th>SHIPMENT / B/L REFERENCE</th><th>TRACKING</th><th>CARRIER</th><th>ROUTE</th><th>STATUS</th></tr></thead>
+              <thead><tr><th>SHIPMENT / REFERENCE</th><th>TRACKING</th><th>CARRIER</th><th>ROUTE</th><th>STATUS</th><th>CLIENT LINKS</th></tr></thead>
               <tbody>
                 {shipments.length === 0 ? (
-                  <tr><td className="table-empty" colSpan={5}>No shipment records yet.<br />Upload a source document to create or link a shipment record.</td></tr>
+                  <tr><td className="table-empty" colSpan={6}>No shipment records yet.<br />Upload a source document to create or link a shipment record.</td></tr>
                 ) : shipments.map((shipment) => (
-                  <tr key={shipment.id}>
+                  <tr key={shipment.id} id={"shipment-" + shipment.id}>
                     <td>{shipment.reference ?? "Needs reference"}</td>
-                    <td>{shipment.tracking_number ?? "—"}</td>
-                    <td>{shipment.carrier ?? "—"}</td>
-                    <td>{shipment.origin_port ?? "—"} → {shipment.destination_port ?? "—"}</td>
+                    <td>{shipment.tracking_number ?? "-"}</td>
+                    <td>{shipment.carrier ?? "-"}</td>
+                    <td>{shipment.origin_port ?? "-"} to {shipment.destination_port ?? "-"}</td>
                     <td><span className="status-tag">{readableStatus(shipment.status)}</span></td>
+                    <td className="shipment-client-actions">
+                      <button type="button" className="button button-secondary review-action-button" onClick={() => void copyTrackingLink(shipment)}>Copy tracking link</button>
+                      <button type="button" className="button button-secondary review-action-button" onClick={() => void copyWhatsAppStatus(shipment)}>Copy WhatsApp status</button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -326,6 +427,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 id="shipment-pdf"
                 type="file"
                 accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                capture="environment"
                 onChange={(event) => {
                   const selected = event.target.files?.[0] ?? null;
                   setFile(selected);
@@ -516,7 +618,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         <div className="document-register-footnote">Downloads use short-lived signed links. Access is checked against your authenticated workspace membership.</div>
       </section>
       {reviewDocumentId ? (
-        <DocumentReviewStudio
+        <SplitScreenReviewStudio
           key={reviewDocumentId}
           documentId={reviewDocumentId}
           onClose={() => setReviewDocumentId(null)}
