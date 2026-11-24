@@ -608,9 +608,7 @@ function mergeProviderFields(
     hs_codes: localExtraction.hs_codes.length > 0 ? localExtraction.hs_codes : model.hs_codes,
     cargo_description: chooseText(model.cargo_description, localExtraction.cargo_description),
     country_of_origin: chooseText(model.country_of_origin, localExtraction.country_of_origin),
-    goods_items: localExtraction.goods_items.length > 0
-      ? localExtraction.goods_items
-      : model.goods_items
+    goods_items: model.goods_items
   });
 }
 
