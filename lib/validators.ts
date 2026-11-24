@@ -14,6 +14,12 @@ function stringArray(value: unknown): string[] {
     : [];
 }
 
+export function shouldValidateISO6346(documentType: string, fields: Record<string, unknown>): boolean {
+  if (documentType === "bill_of_lading") return true;
+  if (fields.transport_mode !== "sea") return false;
+  return ["packing_list", "delivery_order", "customs_declaration"].includes(documentType);
+}
+
 export function isThreeLetterCurrencyCode(value: unknown): value is string {
   return typeof value === "string" && /^[A-Z]{3}$/.test(value.trim().toUpperCase());
 }
@@ -68,8 +74,10 @@ export function validateUniversalDocumentFields(
     if (!nonEmptyText(fields.destination_port)) missing.add("destination_port");
     const packageCount = finiteNumber(fields.package_count);
     const grossWeight = finiteNumber(fields.gross_weight);
-    if (!((packageCount !== null && Number.isInteger(packageCount) && packageCount >= 0)
-      || (grossWeight !== null && grossWeight > 0))) {
+    const hasPackageCount = packageCount !== null && Number.isInteger(packageCount) && packageCount >= 0;
+    const hasValidGrossWeight = grossWeight !== null && grossWeight > 0
+      && ["kg", "lb", "mt", "ton"].includes(String(fields.weight_unit ?? "").toLowerCase());
+    if (!hasPackageCount && !hasValidGrossWeight) {
       missing.add("package_count_or_gross_weight");
     }
   } else if (documentType === "commercial_invoice") {
@@ -108,9 +116,7 @@ export function validateUniversalDocumentFields(
     }
   }
 
-  const hasSeaContainerContext = documentType === "bill_of_lading"
-    || fields.transport_mode === "sea";
-  if (hasSeaContainerContext) {
+  if (shouldValidateISO6346(documentType, fields)) {
     const invalidContainers = stringArray(fields.container_numbers)
       .filter((containerNumber) => !validateISO6346ContainerNumber(containerNumber).valid);
     if (invalidContainers.length > 0) missing.add("container_numbers_invalid_check_digit");
