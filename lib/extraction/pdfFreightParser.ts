@@ -4,6 +4,12 @@ import { parseFreightDocumentText } from "@/lib/extraction/freightText";
 const MAX_PDF_PAGES = 40;
 const MAX_TEXT_CHARACTERS = 32_000;
 const MAX_IMAGE_PIXELS = 16_777_216;
+let pdfEngineReady: Promise<void> | null = null;
+
+async function configurePdfEngine() {
+  pdfEngineReady ??= definePDFJSModule(() => import("pdfjs-dist/legacy/build/pdf.mjs"));
+  await pdfEngineReady;
+}
 
 export type DeterministicPdfParseResult = ReturnType<typeof parseFreightDocumentText> & {
   /** Extracted text is passed to the selected AI provider only when configured. */
@@ -22,6 +28,7 @@ export async function parseFreightPdfDeterministically(
   pdfBytes: Uint8Array,
   fileName = ""
 ): Promise<DeterministicPdfParseResult> {
+  await configurePdfEngine();
   const pdf = await getDocumentProxy(pdfBytes, {
     maxImageSize: MAX_IMAGE_PIXELS
   });
@@ -61,9 +68,7 @@ export async function renderPdfPagesForVision(
   pdfBytes: Uint8Array,
   pageCount: number
 ): Promise<VisionPageImage[]> {
-  // The Node legacy build is required for canvas-backed rendering. Configure it
-  // before creating any PDF.js document proxy in this request.
-  await definePDFJSModule(() => import("pdfjs-dist/legacy/build/pdf.mjs"));
+  await configurePdfEngine();
   const pdf = await getDocumentProxy(pdfBytes, {
     maxImageSize: MAX_IMAGE_PIXELS,
     isOffscreenCanvasSupported: false,
