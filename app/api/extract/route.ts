@@ -186,7 +186,7 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     declared_currency: cleanText(data.declared_currency)?.toUpperCase().match(/^[A-Z]{3}$/)?.[0] ?? null,
     hs_codes: hsCodes,
     cargo_description: cleanText(data.cargo_description),
-    goods_items: (data.goods_items.slice(0, 100).map((item): LogisticsGoodsItem => ({
+    goods_items: data.goods_items.slice(0, 100).map((item): LogisticsGoodsItem => ({
       description: cleanText(item.description) ?? "",
       quantity: item.quantity !== null && Number.isFinite(item.quantity) && item.quantity >= 0
         ? item.quantity : null,
