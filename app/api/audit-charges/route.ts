@@ -144,12 +144,18 @@ export async function POST(request: Request) {
   if (linkedDocumentIds.length > 0) {
     const { data: linkedDocuments, error } = await supabase
       .from("documents")
-      .select("id")
+      .select("id, document_type")
       .eq("organization_id", organizationId)
       .in("id", linkedDocumentIds);
     if (error) return json({ error: "Unable to verify the source documents." }, 500);
     if ((linkedDocuments ?? []).length !== linkedDocumentIds.length) {
       return json({ error: "A source document does not belong to this workspace." }, 404);
+    }
+    if (input.invoice_document_id) {
+      const invoiceDocument = (linkedDocuments ?? []).find((document) => document.id === input.invoice_document_id);
+      if (invoiceDocument?.document_type !== "commercial_invoice") {
+        return json({ error: "The final invoice source must be a commercial invoice document." }, 422);
+      }
     }
   }
 
