@@ -192,13 +192,15 @@ export async function PATCH(
   const normalized: Record<string, unknown> = {
     ...current,
     document_type: parsed.data.document_type,
-    primary_reference_number: text(current.primary_reference_number)
-      ?? text(current.bill_of_lading_number)
-      ?? text(current.house_bill_of_lading_number)
-      ?? text(current.air_waybill_number)
-      ?? text(current.booking_reference)
-      ?? text(current.shipment_reference)
-      ?? text(current.tracking_number),
+    primary_reference_number: (parsed.data.edited_fields ?? []).includes("primary_reference_number")
+      ? text(current.primary_reference_number)
+      : parsed.data.document_type === "bill_of_lading"
+        ? text(current.bill_of_lading_number) ?? text(current.house_bill_of_lading_number) ?? text(current.primary_reference_number)
+        : parsed.data.document_type === "air_waybill"
+          ? text(current.air_waybill_number) ?? text(current.primary_reference_number)
+          : parsed.data.document_type === "commercial_invoice"
+            ? text(current.invoice_number) ?? text(current.primary_reference_number)
+            : text(current.shipment_reference) ?? text(current.booking_reference) ?? text(current.tracking_number) ?? text(current.primary_reference_number),
     shipper: text(current.shipper),
     consignee: text(current.consignee),
     origin_port: text(current.origin_port),
