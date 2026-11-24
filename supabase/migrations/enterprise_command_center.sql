@@ -76,7 +76,8 @@ security invoker
 set search_path = ''
 as $function$
 begin
-  if (select auth.uid()) is not null
+  if current_user not in ('postgres', 'service_role')
+    and (select auth.uid()) is not null
     and (
       new.plan_tier is distinct from old.plan_tier
       or new.monthly_shipment_limit is distinct from old.monthly_shipment_limit
@@ -187,6 +188,10 @@ declare
   v_container text;
   v_match_count integer := 0;
   v_shipment_id uuid;
+  v_monthly_shipment_limit integer;
+  v_current_month_shipments integer;
+  v_plan_usage_month date;
+  v_current_month date := pg_catalog.date_trunc('month', pg_catalog.now())::date;
 begin
   if (select auth.uid()) is null then
     raise exception using errcode = '42501', message = 'Authentication required.';
@@ -399,6 +404,31 @@ begin
        )
      limit 1;
   else
+    select o.monthly_shipment_limit, o.current_month_shipments, o.plan_usage_month
+      into v_monthly_shipment_limit, v_current_month_shipments, v_plan_usage_month
+      from public.organizations as o
+     where o.id = v_document.organization_id
+     for update;
+
+    if not found then
+      raise exception using errcode = 'P0002', message = 'Workspace not found for shipment approval.';
+    end if;
+
+    if v_plan_usage_month < v_current_month then
+      v_current_month_shipments := 0;
+    end if;
+
+    if v_monthly_shipment_limit is not null
+       and v_current_month_shipments >= v_monthly_shipment_limit then
+      raise exception using errcode = '54000',
+        message = 'The workspace monthly shipment limit has been reached. Review the workspace plan before approving another new shipment.';
+    end if;
+
+    update public.organizations
+       set current_month_shipments = v_current_month_shipments + 1,
+           plan_usage_month = v_current_month
+     where id = v_document.organization_id;
+
     insert into public.shipments (
       organization_id, reference, tracking_number, carrier, vessel_or_flight_number,
       shipper, consignee, origin_port, destination_port, container_numbers, gross_weight,
