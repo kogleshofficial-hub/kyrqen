@@ -57,6 +57,30 @@ function documentLabel(document: DocumentOption): string {
   return document.file_name + " · " + type;
 }
 
+function sourceRole(document: DocumentOption): string {
+  const data = document.extracted_data ?? {};
+  const values = [
+    data.document_role,
+    data.document_subtype,
+    data.source_document_type,
+    data.record_type
+  ];
+  return values.filter((item): item is string => typeof item === "string").join(" ").toLowerCase();
+}
+
+function isQuoteSource(document: DocumentOption): boolean {
+  return /quote|booking|rate confirmation|freight offer|booking confirmation/i.test(
+    document.file_name + " " + sourceRole(document)
+  );
+}
+
+function isInvoiceSource(document: DocumentOption): boolean {
+  return document.document_type === "commercial_invoice" ||
+    /carrier invoice|final invoice|invoice|tax invoice/i.test(
+      document.file_name + " " + sourceRole(document)
+    );
+}
+
 export function ChargeAuditPanel({ shipments, documents }: Props) {
   const [shipmentId, setShipmentId] = useState(shipments[0]?.id ?? "");
   const [quoteDocumentId, setQuoteDocumentId] = useState("");
@@ -77,8 +101,12 @@ export function ChargeAuditPanel({ shipments, documents }: Props) {
   );
 
   const selectedShipment = shipments.find((shipment) => shipment.id === shipmentId) ?? null;
-  const quoteOptions = eligibleDocuments.filter((document) => document.id !== invoiceDocumentId);
-  const invoiceOptions = eligibleDocuments.filter((document) => document.id !== quoteDocumentId);
+  const quoteOptions = eligibleDocuments.filter((document) =>
+    document.id !== invoiceDocumentId && isQuoteSource(document)
+  );
+  const invoiceOptions = eligibleDocuments.filter((document) =>
+    document.id !== quoteDocumentId && isInvoiceSource(document)
+  );
 
   async function generateDisputeEmail() {
     setError(null);
@@ -213,6 +241,12 @@ export function ChargeAuditPanel({ shipments, documents }: Props) {
         </div>
       </div>
 
+      {shipmentId && eligibleDocuments.length > 0 && quoteOptions.length === 0 ? (
+        <p className="charge-audit-note">No linked document is labelled as a carrier quote or booking confirmation. Check the document name or add a clear quote label.</p>
+      ) : null}
+      {shipmentId && eligibleDocuments.length > 0 && invoiceOptions.length === 0 ? (
+        <p className="charge-audit-note">No linked document is identified as an invoice. Approve and link the final carrier invoice first.</p>
+      ) : null}
       {!shipmentId || eligibleDocuments.length === 0 ? (
         <p className="charge-audit-note">
           {selectedShipment
