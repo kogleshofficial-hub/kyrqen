@@ -35,6 +35,8 @@ type AuditResult = {
 
 type ClassificationResult = {
   provider: string;
+  source_document_id?: string | null;
+  source_file_name?: string | null;
   items: Array<{
     description: string;
     hs_code: string | null;
@@ -323,8 +325,6 @@ export function RevenueProtection({
             <label className="revenue-block-label">Goods descriptions, one per line
               <textarea rows={5} value={goodsText} onChange={(event) => setGoodsText(event.target.value)} placeholder={"Example: stainless steel kitchen sink\nExample: cotton knitted T-shirts"} disabled={Boolean(goodsDocumentId)} />
             </label>
-            <label className="revenue-block-label">Original goods descriptions, one per line
-              <textarea rows={5} value={goodsText} onChange={(event) => setGoodsText(event.target.value)} placeholder={"Example: stainless steel kitchen sink\nExample: cotton knitted T-shirts"} />
             <div className="revenue-form-row">
               <label>Country of origin
                 <input value={countryOfOrigin} onChange={(event) => setCountryOfOrigin(event.target.value)} placeholder="Enter country" />
@@ -346,6 +346,7 @@ export function RevenueProtection({
           {classError ? <p className="dashboard-error" role="alert">{classError}</p> : null}
           {classResult ? (
             <div className="revenue-result" role="status">
+              {classResult.source_file_name ? <small>Source document: {classResult.source_file_name}</small> : null}
               {classResult.items.map((item, index) => (
                 <article className="hs-result-item" key={item.description + index}>
                   <strong>{item.hs_code ?? "No reliable suggestion"}</strong>
