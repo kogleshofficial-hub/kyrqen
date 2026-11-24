@@ -49,9 +49,9 @@ type Props = {
   shipmentError: string | null;
   documentError: string | null;
   financeOrganizations: Organization[];
-  needsReviewCount: number;
-  mismatchCount: number;
-  freeTimeAlertCount: number;
+  needsReviewCount: number | null;
+  mismatchCount: number | null;
+  freeTimeAlertCount: number | null;
 };
 
 type ExtractionData = {
@@ -362,9 +362,9 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         <div>
           <p className="dashboard-radar-eyebrow">MORNING OPERATIONS / RISK RADAR</p>
           <div className="dashboard-radar-items">
-            <span><strong>{needsReviewCount.toLocaleString("en-US")}</strong><small>Needs review</small></span>
-            <span><strong>{mismatchCount.toLocaleString("en-US")}</strong><small>Cross-document mismatches</small></span>
-            <span><strong>{freeTimeAlertCount.toLocaleString("en-US")}</strong><small>Free-time alerts in 48 hours</small></span>
+            <span><strong>{needsReviewCount === null ? "Unavailable" : needsReviewCount.toLocaleString("en-US")}</strong><small>Needs review</small></span>
+            <span><strong>{mismatchCount === null ? "Unavailable" : mismatchCount.toLocaleString("en-US")}</strong><small>Cross-document mismatches</small></span>
+            <span><strong>{freeTimeAlertCount === null ? "Unavailable" : freeTimeAlertCount.toLocaleString("en-US")}</strong><small>Free-time alerts in 48 hours</small></span>
           </div>
         </div>
         <CommandPalette
