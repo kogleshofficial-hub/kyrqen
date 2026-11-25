@@ -61,7 +61,7 @@ const INCOTERMS_2020_CODES = new Set<IncotermCode>([
 // ISO 3166-1 alpha-2 country codes. This validates the country segment only;
 // it does not prove that a complete UN/LOCODE exists in UNECE's location list.
 const ISO_3166_ALPHA2 = new Set(
-  \`AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW\`.split(/\s+/)
+  `AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW`.split(/\s+/)
 );
 
 const WEIGHT_TO_KG: Readonly<Record<WeightUnit, number>> = Object.freeze({
@@ -160,7 +160,7 @@ function validateContainerNumbers(
       addFinding(
         findings,
         "DUPLICATE_CONTAINER_NUMBER",
-        \`containerNumbers.${index}\`,
+        `containerNumbers.${index}`,
         "WARNING",
         "The same container identifier appears more than once in this shipment input.",
         containerNumber
@@ -174,7 +174,7 @@ function validateContainerNumbers(
       addFinding(
         findings,
         "CONTAINER_NUMBER_FORMAT_INVALID",
-        \`containerNumbers.${index}\`,
+        `containerNumbers.${index}`,
         "CRITICAL",
         "The container identifier does not match the ISO 6346 identification format. Check the source document; the engine does not invent a replacement identifier.",
         { supplied: containerNumber, error: result.error }
@@ -183,7 +183,7 @@ function validateContainerNumbers(
       addFinding(
         findings,
         "CONTAINER_CHECK_DIGIT_INVALID",
-        \`containerNumbers.${index}\`,
+        `containerNumbers.${index}`,
         "CRITICAL",
         "The ISO 6346 check digit does not match the calculated value. Verify the original container marking before approval.",
         {
@@ -278,7 +278,7 @@ function validateContainerCapacity(
       "CARGO_VOLUME_HIGH_NOMINAL_UTILIZATION",
       "volumeCbm",
       "WARNING",
-      \`Declared cargo volume uses ${(utilization * 100).toFixed(1)}% of nominal container cubic capacity. Actual usable volume may be lower because of cargo geometry, packaging, dunnage and loading restrictions.\`,
+      `Declared cargo volume uses ${(utilization * 100).toFixed(1)}% of nominal container cubic capacity. Actual usable volume may be lower because of cargo geometry, packaging, dunnage and loading restrictions.`,
       {
         cargoVolumeCbm: input.volumeCbm,
         nominalCapacityCbm: Number(totalCapacity.toFixed(3)),
@@ -409,7 +409,7 @@ function validateIncoterms(input: TradeValidationInput, findings: TradeValidatio
         "INCOTERM_MODE_INCOMPATIBLE",
         "transportMode",
         "CRITICAL",
-        \`${code} is a sea and inland-waterway Incoterm rule and is not appropriate for the declared ${mode} transport mode. Confirm the contractual term and actual transport arrangement.\`,
+        `${code} is a sea and inland-waterway Incoterm rule and is not appropriate for the declared ${mode} transport mode. Confirm the contractual term and actual transport arrangement.`,
         { code, transportMode: mode }
       );
     } else if (!mode) {
@@ -418,7 +418,7 @@ function validateIncoterms(input: TradeValidationInput, findings: TradeValidatio
         "INCOTERM_MODE_NOT_PROVIDED",
         "transportMode",
         "WARNING",
-        \`${code} is a sea and inland-waterway rule, but the transport mode was not supplied for compatibility checking.\`,
+        `${code} is a sea and inland-waterway rule, but the transport mode was not supplied for compatibility checking.`,
         { code }
       );
     }
@@ -430,7 +430,7 @@ function validateIncoterms(input: TradeValidationInput, findings: TradeValidatio
       "INCOTERM_INSURANCE_REVIEW_REQUIRED",
       "incoterms.code",
       "INFO",
-      \`${code} includes seller-arranged insurance obligations under Incoterms 2020. The engine does not verify an insurance policy, coverage amount, exclusions or insurer confirmation.\`,
+      `${code} includes seller-arranged insurance obligations under Incoterms 2020. The engine does not verify an insurance policy, coverage amount, exclusions or insurer confirmation.`,
       { code }
     );
   }
@@ -443,7 +443,7 @@ function validateHSCodes(input: TradeValidationInput, findings: TradeValidationF
       addFinding(
         findings,
         "HS_CODE_FORMAT_INVALID",
-        \`hsCodes.${index}\`,
+        `hsCodes.${index}`,
         "CRITICAL",
         "HS codes must contain a six-digit international HS base, optionally followed by two-digit national extensions (8, 10 or 12 digits). The international HS chapter range is 01 through 97.",
         { supplied: rawCode, normalized: normalized.normalized, chapter: normalized.chapter }
@@ -455,7 +455,7 @@ function validateHSCodes(input: TradeValidationInput, findings: TradeValidationF
       addFinding(
         findings,
         "HS_CODE_NATIONAL_EXTENSION_PRESENT",
-        \`hsCodes.${index}\`,
+        `hsCodes.${index}`,
         "INFO",
         "The code contains a national tariff extension beyond the internationally harmonized six-digit HS level. Kyrqen checks its six-digit structure but does not validate the destination country's tariff nomenclature.",
         { supplied: rawCode, normalized: normalized.normalized, hs6: normalized.hs6 }
@@ -475,7 +475,7 @@ function validateHSCodes(input: TradeValidationInput, findings: TradeValidationF
       addFinding(
         findings,
         "HS_CODE_COMPARISON_FORMAT_INVALID",
-        \`hsCodeComparisons.${index}.code\`,
+        `hsCodeComparisons.${index}.code`,
         "CRITICAL",
         "An HS declaration comparison contains a malformed or out-of-range HS code.",
         { ...declaration, normalized: normalized.normalized }
