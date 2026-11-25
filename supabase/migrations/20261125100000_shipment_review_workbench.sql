@@ -395,7 +395,7 @@ declare
   v_correction public.shipment_field_corrections%rowtype;
   v_document public.documents%rowtype;
   v_actor uuid := (select auth.uid());
-  v_decision_note text := pg_catalog.nullif(pg_catalog.btrim(coalesce(p_note, '')), '');
+  v_decision_note text := nullif(pg_catalog.btrim(coalesce(p_note, '')), '');
   v_event_type text;
 begin
   if v_actor is null then
