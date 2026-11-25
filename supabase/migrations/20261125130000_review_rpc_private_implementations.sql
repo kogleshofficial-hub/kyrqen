@@ -1,14 +1,5 @@
 begin;
 
-alter function public.propose_shipment_field_correction(uuid, text, jsonb, text)
-  set schema private;
-
-alter function public.decide_shipment_field_correction(uuid, text, text)
-  set schema private;
-
-alter function public.resolve_shipment_discrepancy(uuid, text, text)
-  set schema private;
-
 revoke all on function private.propose_shipment_field_correction(uuid, text, jsonb, text) from public, anon, authenticated;
 revoke all on function private.decide_shipment_field_correction(uuid, text, text) from public, anon, authenticated;
 revoke all on function private.resolve_shipment_discrepancy(uuid, text, text) from public, anon, authenticated;
