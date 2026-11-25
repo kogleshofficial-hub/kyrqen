@@ -131,6 +131,87 @@ export type Database = {
           },
         ]
       }
+      document_reconciliations: {
+        Row: {
+          bill_of_lading_document_id: string
+          commercial_invoice_document_id: string
+          created_at: string
+          created_by: string | null
+          findings: Json
+          id: string
+          organization_id: string
+          packing_list_document_id: string
+          shipment_id: string
+          status: string
+          summary: string
+          updated_at: string
+        }
+        Insert: {
+          bill_of_lading_document_id: string
+          commercial_invoice_document_id: string
+          created_at?: string
+          created_by?: string | null
+          findings?: Json
+          id?: string
+          organization_id: string
+          packing_list_document_id: string
+          shipment_id: string
+          status?: string
+          summary?: string
+          updated_at?: string
+        }
+        Update: {
+          bill_of_lading_document_id?: string
+          commercial_invoice_document_id?: string
+          created_at?: string
+          created_by?: string | null
+          findings?: Json
+          id?: string
+          organization_id?: string
+          packing_list_document_id?: string
+          shipment_id?: string
+          status?: string
+          summary?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "document_reconciliations_bl_org_fk"
+            columns: ["organization_id", "bill_of_lading_document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "document_reconciliations_invoice_org_fk"
+            columns: ["organization_id", "commercial_invoice_document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "document_reconciliations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "document_reconciliations_packing_org_fk"
+            columns: ["organization_id", "packing_list_document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "document_reconciliations_shipment_org_fk"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
       documents: {
         Row: {
           approved_at: string | null
@@ -139,6 +220,7 @@ export type Database = {
           created_at: string
           document_type: Database["public"]["Enums"]["document_type"]
           extracted_data: Json | null
+          extraction_provider: string
           extraction_review_status: string
           field_evidence: Json
           file_name: string
@@ -150,6 +232,8 @@ export type Database = {
           processing_status: Database["public"]["Enums"]["document_status"]
           sha256: string
           shipment_id: string | null
+          source_email_attachment_name: string | null
+          source_email_message_id: string | null
           storage_path: string
           uploaded_by: string | null
         }
@@ -160,6 +244,7 @@ export type Database = {
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_provider?: string
           extraction_review_status?: string
           field_evidence?: Json
           file_name: string
@@ -171,6 +256,8 @@ export type Database = {
           processing_status?: Database["public"]["Enums"]["document_status"]
           sha256: string
           shipment_id?: string | null
+          source_email_attachment_name?: string | null
+          source_email_message_id?: string | null
           storage_path: string
           uploaded_by?: string | null
         }
@@ -181,6 +268,7 @@ export type Database = {
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_provider?: string
           extraction_review_status?: string
           field_evidence?: Json
           file_name?: string
@@ -192,6 +280,8 @@ export type Database = {
           processing_status?: Database["public"]["Enums"]["document_status"]
           sha256?: string
           shipment_id?: string | null
+          source_email_attachment_name?: string | null
+          source_email_message_id?: string | null
           storage_path?: string
           uploaded_by?: string | null
         }
@@ -255,6 +345,63 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "inbound_email_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoice_audit_line_items: {
+        Row: {
+          charge_code: string
+          created_at: string
+          created_by: string | null
+          currency: string
+          id: string
+          invoice_audit_id: string
+          invoiced_amount: number
+          organization_id: string
+          quoted_amount: number
+          requires_review: boolean | null
+          variance_amount: number | null
+        }
+        Insert: {
+          charge_code: string
+          created_at?: string
+          created_by?: string | null
+          currency: string
+          id?: string
+          invoice_audit_id: string
+          invoiced_amount: number
+          organization_id: string
+          quoted_amount: number
+          requires_review?: boolean | null
+          variance_amount?: number | null
+        }
+        Update: {
+          charge_code?: string
+          created_at?: string
+          created_by?: string | null
+          currency?: string
+          id?: string
+          invoice_audit_id?: string
+          invoiced_amount?: number
+          organization_id?: string
+          quoted_amount?: number
+          requires_review?: boolean | null
+          variance_amount?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_audit_line_items_audit_org_fk"
+            columns: ["organization_id", "invoice_audit_id"]
+            isOneToOne: false
+            referencedRelation: "invoice_audits"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "invoice_audit_line_items_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
@@ -451,7 +598,7 @@ export type Database = {
           created_at?: string
           created_by: string
           id?: string
-          inbound_email_alias?: string
+          inbound_email_alias: string
           name: string
           slug: string
           updated_at?: string
@@ -577,6 +724,7 @@ export type Database = {
       }
       shipments: {
         Row: {
+          air_waybill_number: string | null
           bill_of_lading_number: string | null
           booking_reference: string | null
           cargo_description: string | null
@@ -586,6 +734,7 @@ export type Database = {
           consignee_notification_consent_at: string | null
           consignee_phone: string | null
           container_numbers: string[]
+          country_of_origin: string | null
           created_at: string
           created_by: string | null
           customs_required: boolean
@@ -595,7 +744,9 @@ export type Database = {
           demurrage_deadline: string | null
           destination_port: string | null
           destination_unlocode: string | null
+          driver_name: string | null
           estimated_demurrage_daily_rate: number | null
+          free_time_days: number
           freight_payment_terms: string | null
           gross_weight: number | null
           house_bill_of_lading_number: string | null
@@ -619,12 +770,16 @@ export type Database = {
           shipper: string | null
           status: Database["public"]["Enums"]["shipment_status"]
           tracking_number: string | null
+          transport_mode: string | null
           updated_at: string
           updated_by: string | null
+          vehicle_registration: string | null
+          vessel_eta: string | null
           vessel_or_flight_number: string | null
           weight_unit: string | null
         }
         Insert: {
+          air_waybill_number?: string | null
           bill_of_lading_number?: string | null
           booking_reference?: string | null
           cargo_description?: string | null
@@ -634,6 +789,7 @@ export type Database = {
           consignee_notification_consent_at?: string | null
           consignee_phone?: string | null
           container_numbers?: string[]
+          country_of_origin?: string | null
           created_at?: string
           created_by?: string | null
           customs_required?: boolean
@@ -643,7 +799,9 @@ export type Database = {
           demurrage_deadline?: string | null
           destination_port?: string | null
           destination_unlocode?: string | null
+          driver_name?: string | null
           estimated_demurrage_daily_rate?: number | null
+          free_time_days?: number
           freight_payment_terms?: string | null
           gross_weight?: number | null
           house_bill_of_lading_number?: string | null
@@ -667,12 +825,16 @@ export type Database = {
           shipper?: string | null
           status?: Database["public"]["Enums"]["shipment_status"]
           tracking_number?: string | null
+          transport_mode?: string | null
           updated_at?: string
           updated_by?: string | null
+          vehicle_registration?: string | null
+          vessel_eta?: string | null
           vessel_or_flight_number?: string | null
           weight_unit?: string | null
         }
         Update: {
+          air_waybill_number?: string | null
           bill_of_lading_number?: string | null
           booking_reference?: string | null
           cargo_description?: string | null
@@ -682,6 +844,7 @@ export type Database = {
           consignee_notification_consent_at?: string | null
           consignee_phone?: string | null
           container_numbers?: string[]
+          country_of_origin?: string | null
           created_at?: string
           created_by?: string | null
           customs_required?: boolean
@@ -691,7 +854,9 @@ export type Database = {
           demurrage_deadline?: string | null
           destination_port?: string | null
           destination_unlocode?: string | null
+          driver_name?: string | null
           estimated_demurrage_daily_rate?: number | null
+          free_time_days?: number
           freight_payment_terms?: string | null
           gross_weight?: number | null
           house_bill_of_lading_number?: string | null
@@ -715,8 +880,11 @@ export type Database = {
           shipper?: string | null
           status?: Database["public"]["Enums"]["shipment_status"]
           tracking_number?: string | null
+          transport_mode?: string | null
           updated_at?: string
           updated_by?: string | null
+          vehicle_registration?: string | null
+          vessel_eta?: string | null
           vessel_or_flight_number?: string | null
           weight_unit?: string | null
         }
@@ -792,10 +960,67 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      review_kyrqen_document: {
+      begin_kyrqen_document_retry: {
+        Args: { p_document_id: string; p_organization_id: string }
+        Returns: Json
+      }
+      create_invoice_charge_audit: {
         Args: {
-          p_decision: string
+          p_currency: string
+          p_dispute_email_draft?: string
+          p_invoice_document_id?: string
+          p_line_items: Json
+          p_organization_id: string
+          p_quote_document_id?: string
+          p_shipment_id?: string
+        }
+        Returns: string
+      }
+      finalize_kyrqen_document: {
+        Args: {
           p_document_id: string
+          p_document_type: string
+          p_extracted_data: Json
+          p_extraction_provider: string
+          p_field_evidence: Json
+          p_missing_fields: string[]
+          p_organization_id: string
+          p_processing_error: string
+          p_processing_status: string
+        }
+        Returns: Json
+      }
+      get_kyrqen_public_tracking: {
+        Args: { p_token_hash: string }
+        Returns: Json
+      }
+      kyrqen_dashboard_free_time_alert_count: {
+        Args: { p_organization_ids: string[] }
+        Returns: number
+      }
+      kyrqen_dashboard_risk_counts: {
+        Args: { p_organization_ids: string[] }
+        Returns: {
+          open_cross_document_findings: number
+          overdue_pending_reviews: number
+          shipments_missing_incoterms: number
+        }[]
+      }
+      register_kyrqen_tracking_token: {
+        Args: { p_shipment_id: string; p_token_hash: string }
+        Returns: Json
+      }
+      review_kyrqen_document: {
+        Args: { p_decision: string; p_document_id: string }
+        Returns: Json
+      }
+      update_kyrqen_document_draft: {
+        Args: {
+          p_document_id: string
+          p_document_type: string
+          p_extracted_data: Json
+          p_field_evidence: Json
+          p_missing_fields: string[]
         }
         Returns: Json
       }
@@ -814,6 +1039,9 @@ export type Database = {
         | "customs_declaration"
         | "other"
         | "unknown"
+        | "consignment_note"
+        | "delivery_order"
+        | "air_waybill"
       organization_role: "owner" | "admin" | "ops" | "finance" | "viewer"
       shipment_status:
         | "document_received"
@@ -963,6 +1191,9 @@ export const Constants = {
         "customs_declaration",
         "other",
         "unknown",
+        "consignment_note",
+        "delivery_order",
+        "air_waybill",
       ],
       organization_role: ["owner", "admin", "ops", "finance", "viewer"],
       shipment_status: [

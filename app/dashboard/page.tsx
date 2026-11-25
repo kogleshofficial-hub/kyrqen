@@ -19,6 +19,14 @@ type Shipment = {
   destination_port: string | null;
   status: string;
   created_at: string;
+  vessel_eta: string | null;
+  demurrage_deadline: string | null;
+  free_time_days: number;
+  consignee: string | null;
+  bill_of_lading_number: string | null;
+  air_waybill_number: string | null;
+  vehicle_registration: string | null;
+  container_numbers: string[];
 };
 type DocumentRecord = {
   id: string;
@@ -56,15 +64,18 @@ export default async function DashboardPage({
   let documents: DocumentRecord[] = [];
   let shipmentCount = 0;
   let documentCount = 0;
-  let reviewCount = 0;
+  let reviewCount: number | null = null;
   let shipmentError: string | null = null;
   let documentError: string | null = null;
+  let financeOrganizations: Organization[] = [];
+  let mismatchCount: number | null = null;
+  let freeTimeAlertCount: number | null = null;
 
   if (organizationIds.length > 0) {
-    const [shipmentResult, documentResult, reviewResult] = await Promise.all([
+    const [shipmentResult, documentResult, reviewResult, membershipResult, riskResult, freeTimeResult] = await Promise.all([
       supabase
         .from("shipments")
-        .select("id, organization_id, reference, tracking_number, carrier, origin_port, destination_port, status, created_at", { count: "exact" })
+        .select("id, organization_id, reference, tracking_number, carrier, consignee, bill_of_lading_number, air_waybill_number, vehicle_registration, container_numbers, origin_port, destination_port, status, created_at, vessel_eta, demurrage_deadline, free_time_days", { count: "exact" })
         .in("organization_id", organizationIds)
         .order("created_at", { ascending: false })
         .limit(30),
@@ -78,7 +89,16 @@ export default async function DashboardPage({
         .from("documents")
         .select("id", { count: "exact", head: true })
         .in("organization_id", organizationIds)
-        .eq("extraction_review_status", "pending")
+        .eq("extraction_review_status", "pending"),
+      supabase
+        .from("organization_members")
+        .select("organization_id, role")
+        .in("organization_id", organizationIds)
+        .eq("user_id", authData.user.id),
+      supabase.rpc("kyrqen_dashboard_risk_counts", { p_organization_ids: organizationIds }),
+      supabase.rpc("kyrqen_dashboard_free_time_alert_count", {
+        p_organization_ids: organizationIds
+      })
     ]);
 
     if (shipmentResult.error) shipmentError = shipmentResult.error.message;
@@ -87,10 +107,18 @@ export default async function DashboardPage({
     documents = (documentResult.data ?? []) as DocumentRecord[];
     shipmentCount = shipmentResult.count ?? shipments.length;
     documentCount = documentResult.count ?? documents.length;
-    reviewCount = reviewResult.count ?? 0;
+    reviewCount = reviewResult.error ? null : reviewResult.count ?? 0;
+    mismatchCount = riskResult.error ? null : riskResult.data?.[0]?.open_cross_document_findings ?? 0;
+    freeTimeAlertCount = freeTimeResult.error ? null : freeTimeResult.data ?? 0;
     if (reviewResult.error) {
       documentError = documentError ?? "The review queue count could not be loaded.";
     }
+    const financeOrganizationIds = new Set(
+      (membershipResult.data ?? [])
+        .filter((membership) => ["owner", "admin", "finance"].includes(membership.role))
+        .map((membership) => membership.organization_id)
+    );
+    financeOrganizations = organizations.filter((organization) => financeOrganizationIds.has(organization.id));
   }
 
   const params = await searchParams;
@@ -162,7 +190,7 @@ export default async function DashboardPage({
             <div className="dashboard-metrics">
               <div className="metric-card"><span>Total shipments</span><strong>{shipmentCount.toLocaleString("en-US")}</strong><small>All records visible to your workspaces</small></div>
               <div className="metric-card"><span>Documents stored</span><strong>{documentCount.toLocaleString("en-US")}</strong><small>Latest 20 documents shown below</small></div>
-              <div className="metric-card"><span>Awaiting approval</span><strong>{reviewCount.toLocaleString("en-US")}</strong><small>Documents awaiting an operator decision</small></div>
+              <div className="metric-card"><span>Awaiting approval</span><strong>{reviewCount === null ? "Unavailable" : reviewCount.toLocaleString("en-US")}</strong><small>Documents awaiting an operator decision</small></div>
             </div>
             <DashboardClient
               organizations={organizations}
@@ -170,6 +198,10 @@ export default async function DashboardPage({
               documents={documents}
               shipmentError={shipmentError}
               documentError={documentError}
+              financeOrganizations={financeOrganizations}
+              needsReviewCount={reviewCount}
+              mismatchCount={mismatchCount}
+              freeTimeAlertCount={freeTimeAlertCount}
             />
           </>
         )}

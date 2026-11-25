@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test lib/compliance/iso6346.test.mjs lib/compliance/discrepancyEngine.test.mjs lib/extraction/freightText.test.mjs"
+    "test": "node --experimental-strip-types --test lib/compliance/iso6346.test.mjs lib/compliance/discrepancyEngine.test.mjs lib/extraction/freightText.test.mjs lib/validators.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",
@@ -20,7 +20,9 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7",
-    "unpdf": "1.8.0"
+    "unpdf": "1.8.0",
+    "@napi-rs/canvas": "^1.1.1",
+    "pdfjs-dist": "6.1.200"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",

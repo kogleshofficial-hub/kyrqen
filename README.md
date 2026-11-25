@@ -11,17 +11,23 @@ The long-term direction is an intelligence layer for global trade. The current a
 - Next.js App Router, TypeScript and Tailwind CSS.
 - Supabase email/password authentication with cookie-based server-side sessions.
 - Organization workspaces, role-based membership and PostgreSQL row-level security.
-- Private Supabase Storage for uploaded PDF source documents.
-- Authenticated PDF upload with a 4 MiB size limit and PDF signature validation.
+- Private Supabase Storage for uploaded PDF and image source documents.
+- Authenticated PDF, JPEG, PNG and WEBP upload with a 4 MiB size limit and binary signature validation.
 - SHA-256 document fingerprints.
 - Local PDF text extraction using `unpdf`, followed by deterministic freight-field parsing and page/line evidence.
+- Seven supported freight document classes: Bill of Lading, commercial invoice, packing list, customs declaration, road consignment note, delivery order and air waybill.
+- Scanned PDF and image OCR through optional Groq Vision or OpenRouter vision inference. OCR of scanned PDFs is capped at the first three pages per upload request.
+- A split-screen review editor with evidence snippets, manual field correction and document-type override. Draft corrections still require the existing transactional approval action.
 - Optional structured AI extraction through Groq or OpenRouter.
 - ISO 6346 container-number check-digit validation.
 - Cross-document discrepancy checks for mismatched parties and numeric fields.
 - Explicit human approval/rejection status for each extracted document.
 - Transactional approval gate: no shipment is created or linked during extraction; an authorized owner/admin/ops operator must approve a complete document first.
 - Database-side completeness checks and a second ISO 6346 check-digit validation before approval writes a shipment.
-- Authenticated PDF downloads using short-lived signed URLs.
+- Authenticated inline previews and downloads using short-lived signed URLs.
+- Finance-only quote-to-invoice charge audits with saved line-item variances and a dispute email draft.
+- Advisory six-digit HS-code screening with missing-origin, Incoterms, weight and dangerous-goods review flags.
+- Active-shipment free-time tracking based on a recorded ETA and configured free-time days, with an estimated demurrage deadline and urgency sorting.
 
 ## Technology
 
@@ -30,9 +36,10 @@ The long-term direction is an intelligence layer for global trade. The current a
 - TypeScript 5.9
 - Tailwind CSS 4
 - Supabase PostgreSQL, Auth and private Storage
-- `unpdf` 1.8.0 for local PDF text extraction
-- Groq API (optional; current model: `openai/gpt-oss-120b`)
-- OpenRouter API (optional fallback; current router: `openrouter/free`)
+- `unpdf` 1.8.0 and `pdfjs-dist` 6.1.200 for local PDF parsing and page rendering
+- `@napi-rs/canvas` 1.1.1 for Node-side rendering of scanned PDF pages
+- Groq API (optional; structured text model: `openai/gpt-oss-120b`; vision OCR model: `qwen/qwen3.8-27b`)
+- OpenRouter API (optional fallback; current router: `openrouter/free`, subject to model capability and availability)
 - Zod 4
 
 ## Local setup
@@ -68,10 +75,11 @@ Never put provider keys or a Supabase secret/service-role key in a `NEXT_PUBLIC_
 
 1. **The PDF is parsed locally first.** Kyrqen uses `unpdf` to read the embedded text layer. The current parser supports 1–40 pages and up to 32,000 extracted text characters.
 2. **Local rules create a traceable baseline.** Freight-specific labels and patterns extract fields such as bill-of-lading references, parties, ports, container numbers, weights and trade terms. Source-line evidence is retained for fields matched locally.
-3. **A hosted model is optional.** When configured, Kyrqen sends the extracted PDF text (not the raw PDF bytes) to the selected provider and asks for a strict structured response.
-4. **Groq is attempted first.** The current model ID is `openai/gpt-oss-120b`.
-5. **OpenRouter is the fallback.** The current model route is `openrouter/free`, which selects an available free model compatible with the request.
-6. **Local rules remain the fallback.** If no provider key is configured, or provider extraction fails, Kyrqen keeps the deterministic local result instead of blocking document intake.
+3. **Scanned content uses a separate OCR step.** When a PDF has fewer than 80 readable embedded-text characters, Kyrqen renders at most the first three pages and sends those page images to the configured vision provider. Uploaded JPEG, PNG and WEBP files are sent to vision OCR as a single image.
+4. **Structured extraction is optional.** When configured, Kyrqen sends the text transcription to the selected text provider and asks for a strict structured response.
+5. **Groq is attempted first.** Structured text extraction uses `openai/gpt-oss-120b`; vision OCR uses `qwen/qwen3.8-27b`.
+6. **OpenRouter is the fallback.** The route uses `openrouter/free`. Vision capability, free model availability, rate limits and capacity can vary; a provider error is reported and does not silently produce an OCR result.
+7. **Local parsing remains the fallback for searchable documents.** If text extraction fails, Kyrqen retains the original file for manual review. A scanned file cannot be OCR-processed without a configured vision key.
 
 When both keys are configured, Groq is tried first. Groq's API is usage-priced; it can incur charges. OpenRouter's free router has changing model availability, rate limits and capacity constraints. “Free” does not mean unlimited or guaranteed availability. Review each provider's current terms, privacy controls, pricing and usage limits before enabling it.
 
@@ -87,7 +95,17 @@ The core schema migration is:
 
 `supabase/migrations/20261114000100_kyrqen_core.sql`
 
-Apply migrations only to the intended Kyrqen Supabase project. They create application tables, row-level security policies and the private Storage bucket.
+The organization inbound-email alias migration is:
+
+`supabase/migrations/20261114083100_kyrqen_inbound_alias_entropy.sql`
+
+It creates the private alias-generation trigger for organizations.
+
+The V5 revenue-protection and free-time migration is:
+
+`supabase/migrations/v5_margin_and_demurrage.sql`
+
+Apply it after the core migrations. It adds shipment ETA/free-time and transport metadata columns, a deadline calculation trigger, an organization-scoped invoice-audit line-item table and a finance-role-only audit RPC. The migration is additive; verify the target project reference and review the Supabase migration result before enabling the new dashboard controls.
 
 In Supabase Auth settings, configure the Site URL and redirect URLs for local development and the actual production domain. The production origin must match the deployed Vercel domain.
 
@@ -95,13 +113,14 @@ In Supabase Auth settings, configure the Site URL and redirect URLs for local de
 
 `POST /api/extract` accepts multipart form data containing:
 
-- `file`: a PDF, maximum 4 MiB.
+- `file`: a PDF, JPEG, PNG or WEBP file, maximum 4 MiB.
 - `organizationId`: the destination workspace UUID.
 - Header `x-kyrqen-request: 1`, sent by the same-origin dashboard UI.
+- PDFs must contain 1–40 pages. Searchable PDF text is parsed locally; if fewer than 80 readable characters are available, OCR attempts the first three pages only. Later pages are not processed in that request and the review warning calls this out.
 
 The route verifies the Supabase user, checks organization membership and role, validates the PDF signature, stores the original in private Storage, records a SHA-256 fingerprint, and extracts the fields.
 
-Scanned/image-only PDFs without an embedded text layer are not automatically OCR-processed. They need manual review. Larger PDFs must be split into smaller, authorised documents within the published limits.
+Scanned PDFs and uploaded images can use the configured vision OCR path. If no vision provider key is configured or the provider is unavailable, the original file remains stored privately and requires manual review. For scanned PDFs, only the first three pages are OCR-processed per request; a longer document receives an explicit warning that later pages were not processed. Larger files must be split into smaller, authorised documents within the published limits.
 
 The extraction route never creates or links a shipment. It stores the source PDF, structured extraction and field evidence with review status pending. An authorized owner, admin or operations user must approve the document before the database transaction creates or links a shipment. Approval is blocked when the extraction is incomplete, required fields are missing, a package count is not a whole number, net weight exceeds gross weight, or a container number fails the ISO 6346 check digit. A rejection does not create a shipment. Existing linked records created before this gate are not automatically removed or rewritten. Do not treat extraction or validation as an authoritative customs, carrier or financial record; an operator must verify the values against the source documents.
 
@@ -123,7 +142,11 @@ Before any real customer pilot, test separate workspaces and users, verify that 
 
 - The upload throttle is a best-effort database count, not a distributed rate limiter.
 - Extraction is synchronous and intended for small prototype documents, not high-volume ingestion.
-- Malware scanning, OCR, durable job queues, retry/dead-letter handling, an operator field-correction interface, comprehensive end-to-end tenant isolation tests and formal incident procedures are not yet implemented.
+- OCR is provider-dependent, limited to three scanned PDF pages per request and is not a guarantee of accurate recognition.
+- Malware scanning, durable job queues, retry/dead-letter handling, comprehensive end-to-end tenant isolation tests and formal incident procedures are not yet implemented.
+- Charge audits compare values entered by an authorized finance user. They do not yet parse detailed quote or invoice line items automatically from source documents.
+- HS codes are preliminary six-digit suggestions. Customs classification depends on product composition, function, origin, destination tariff rules and current official schedules. A qualified customs professional must confirm the result.
+- Demurrage deadlines are estimates from the ETA and free-time days entered by an operator. Terminal agreements, local calendars and actual arrival/discharge events can change the deadline.
 - Provider uptime, rate limits, model availability and inference quality can change.
 - AI output can be wrong. ISO 6346 check digits and discrepancy rules are validation signals, not proof of shipment identity, legal compliance or customs status.
 - Row-level security and private Storage are important controls; they do not constitute SOC 2 certification or a guarantee of security.
