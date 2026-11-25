@@ -61,6 +61,8 @@ export type FieldCorrection = {
   original_value: unknown;
   original_value_present: boolean;
   proposed_value: unknown;
+  shipment_original_value: unknown;
+  shipment_original_value_present: boolean;
   source_evidence: Record<string, unknown>;
   note: string;
   status: string;
@@ -85,7 +87,8 @@ export type ReviewEvent = {
 
 const STATUS_MESSAGES: Record<string, string> = {
   correction_proposed: "Correction submitted. It remains a draft until an authorized reviewer accepts it.",
-  correction_accepted: "Correction accepted. The source document's structured extraction has been updated and the decision was recorded.",
+  correction_accepted_shipment: "Correction accepted. The document extraction and mapped canonical shipment field were updated atomically; both before/after values were recorded.",
+  correction_accepted_document: "Correction accepted. The document-level field was updated and recorded. This field has no direct shipment column.",
   correction_rejected: "Correction rejected. The original extracted value was preserved.",
   finding_resolved: "Finding decision recorded with its reason.",
 };
@@ -164,7 +167,7 @@ export default async function ShipmentEvidenceReviewPage({
       .order("created_at", { ascending: false }),
     supabase
       .from("shipment_field_corrections")
-      .select("id, document_id, field_key, original_value, original_value_present, proposed_value, source_evidence, note, status, created_by, reviewed_by, created_at, reviewed_at")
+      .select("id, document_id, field_key, original_value, original_value_present, shipment_original_value, shipment_original_value_present, proposed_value, source_evidence, note, status, created_by, reviewed_by, created_at, reviewed_at")
       .eq("organization_id", organizationId)
       .eq("shipment_id", shipment.id)
       .order("created_at", { ascending: false })
