@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import type { Json } from "@/types/database.types";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   classifyShipmentMatch,
@@ -32,6 +31,7 @@ export type OrganizationIngestionResult = {
   matchedShipmentId: string | null;
   acceptedDocuments: number;
   rejectedAttachments: number;
+  retryableError: boolean;
 };
 
 type OrganizationRow = {
@@ -113,7 +113,7 @@ async function claimInboundEvent(
   if (readError) throw new Error("inbound_event_lookup_failed");
 
   if (existing) {
-    if (existing.processing_status === "processed" || existing.processing_status === "partial") {
+    if (existing.processing_status === "processed") {
       return { event: null, duplicateStatus: "duplicate" };
     }
     if (existing.processing_status === "processing") {
@@ -297,7 +297,8 @@ async function processOrganizationMessage(
       matchStatus: match.status,
       matchedShipmentId: match.shipmentId,
       acceptedDocuments: 0,
-      rejectedAttachments: 0
+      rejectedAttachments: 0,
+      retryableError: false
     };
   }
 
@@ -350,7 +351,8 @@ async function processOrganizationMessage(
       matchStatus: match.status,
       matchedShipmentId: match.shipmentId,
       acceptedDocuments,
-      rejectedAttachments
+      rejectedAttachments,
+      retryableError: failures.length > 0
     };
   } catch (error) {
     await admin
@@ -407,12 +409,3 @@ export function normalizeProviderAttachment(
   return { providerAttachmentId, fileName, contentType, bytes };
 }
 
-export function inboundEventMatchStatus(
-  value: InboundMatchStatus
-): "matched" | "unmatched" | "ambiguous" {
-  return value;
-}
-
-export function asJson(value: unknown): Json {
-  return JSON.parse(JSON.stringify(value)) as Json;
-}
