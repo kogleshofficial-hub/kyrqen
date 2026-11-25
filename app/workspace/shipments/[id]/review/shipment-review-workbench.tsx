@@ -184,11 +184,12 @@ export function ShipmentReviewWorkbench({
   events
 }: Props) {
   const firstDocument = documents[0] ?? null;
+  const initialField = Object.keys(firstDocument?.extracted_data ?? {}).find((key) => Boolean(FIELD_LABELS[key])) ?? "shipper";
   const [selectedDocumentId, setSelectedDocumentId] = useState(firstDocument?.id ?? "");
   const selectedDocument = documents.find((document) => document.id === selectedDocumentId) ?? firstDocument;
   const extraction = selectedDocument?.extracted_data ?? {};
-  const [selectedField, setSelectedField] = useState("shipper");
-  const [proposedValue, setProposedValue] = useState(() => jsonForCorrection(extraction.shipper));
+  const [selectedField, setSelectedField] = useState(initialField);
+  const [proposedValue, setProposedValue] = useState(() => jsonForCorrection(firstDocument?.extracted_data?.[initialField]));
   const evidence = selectedDocument?.field_evidence?.[selectedField] as EvidenceRecord | undefined;
 
   const availableFields = useMemo(() => {
@@ -507,14 +508,20 @@ export function ShipmentReviewWorkbench({
                           <input type="hidden" name="shipmentId" value={shipmentId}/>
                           <input type="hidden" name="correctionId" value={correction.id}/>
                           <input type="hidden" name="decision" value="accept"/>
-                          <input type="hidden" name="note" value="Accepted after checking the source document in the evidence inspector."/>
+                          <label className="review-decision-reason">
+                            <span>Acceptance reason</span>
+                            <textarea name="note" rows={2} required minLength={3} maxLength={2000} placeholder="Record what the source shows and why this correction is accepted."/>
+                          </label>
                           <button className="button button-primary review-decision-button" type="submit">Accept correction</button>
                         </form>
                         <form action={decideFieldCorrectionAction}>
                           <input type="hidden" name="shipmentId" value={shipmentId}/>
                           <input type="hidden" name="correctionId" value={correction.id}/>
                           <input type="hidden" name="decision" value="reject"/>
-                          <input type="hidden" name="note" value="Rejected after checking the source document in the evidence inspector."/>
+                          <label className="review-decision-reason">
+                            <span>Rejection reason</span>
+                            <textarea name="note" rows={2} required minLength={3} maxLength={2000} placeholder="Explain why the proposed value is not supported by the source."/>
+                          </label>
                           <button className="button button-secondary review-decision-button" type="submit">Reject proposal</button>
                         </form>
                       </div>
