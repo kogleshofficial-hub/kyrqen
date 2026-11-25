@@ -160,8 +160,9 @@ export function CounterpartyIntakeManager({
               <input value={label} onChange={(event) => setLabel(event.target.value)} minLength={2} maxLength={120} required/>
             </label>
             <label>
-              Intended recipient email (optional)
+              Expected contributor email (optional)
               <input type="email" value={recipientEmail} onChange={(event) => setRecipientEmail(event.target.value)} maxLength={254}/>
+              <small className="counterparty-email-hint">The contributor must enter this exact address. This is a self-reported match, not identity verification.</small>
             </label>
             <label>
               Expires after
@@ -212,17 +213,16 @@ export function CounterpartyIntakeManager({
             <span>Only token metadata is stored here; raw links cannot be recovered.</span>
           </div>
           {tokens.length ? tokens.map((token) => {
-            const expired = new Date(token.expires_at).getTime() <= Date.now();
-            const inactive = Boolean(token.revoked_at) || expired;
+            const inactive = Boolean(token.revoked_at);
             return (
               <article className="counterparty-link-row" key={token.id}>
                 <div className="counterparty-link-info">
                   <strong>{token.label}</strong>
                   <span>{token.recipient_email || "No recipient restriction"} · {token.max_files} files · {formatBytes(token.max_total_bytes)}</span>
-                  <small>{token.revoked_at ? "Revoked " + formatDate(token.revoked_at) : expired ? "Expired " + formatDate(token.expires_at) : "Expires " + formatDate(token.expires_at)}</small>
+                  <small>{token.revoked_at ? "Revoked " + formatDate(token.revoked_at) : "Expiry " + formatDate(token.expires_at)}</small>
                 </div>
                 <div className="counterparty-link-status">
-                  <span className={inactive ? "counterparty-token-inactive" : "counterparty-token-active"}>{token.revoked_at ? "Revoked" : expired ? "Expired" : "Active"}</span>
+                  <span className={inactive ? "counterparty-token-inactive" : "counterparty-token-active"}>{token.revoked_at ? "Revoked" : "Link issued"}</span>
                   {!inactive ? (
                     <button type="button" className="button button-secondary counterparty-revoke-button" onClick={() => revokeToken(token.id)} disabled={busyTokenId === token.id}>
                       {busyTokenId === token.id ? "Revoking…" : "Revoke"}
@@ -256,7 +256,7 @@ export function CounterpartyIntakeManager({
               </div>
             </article>
           )) : (
-            <div className="review-empty-state"><strong>No partner files received</strong><p>Files submitted through these links will be listed here and added to the shipment's source documents.</p></div>
+            <div className="review-empty-state"><strong>No partner files received</strong><p>Files submitted through these links will be listed here and added to the shipment&apos;s source documents.</p></div>
           )}
         </div>
       </div>
