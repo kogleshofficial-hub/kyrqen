@@ -134,13 +134,13 @@ begin
     v_token.organization_id, v_token.shipment_id, v_token.id, v_storage_path, v_file_name,
     p_content_type, p_file_size, v_contributor_name, v_contributor_email,
     v_contributor_note, 'reserved',
-    pg_catalog.least(v_token.expires_at, pg_catalog.now() + interval '30 minutes')
+    least(v_token.expires_at, pg_catalog.now() + interval '30 minutes')
   );
 
   return pg_catalog.jsonb_build_object(
     'upload_id', v_upload_id, 'storage_path', v_storage_path,
     'file_name', v_file_name, 'file_size', p_file_size,
-    'expires_at', pg_catalog.least(v_token.expires_at, pg_catalog.now() + interval '30 minutes')
+    'expires_at', least(v_token.expires_at, pg_catalog.now() + interval '30 minutes')
   );
 end;
 $function$;
