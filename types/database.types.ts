@@ -650,6 +650,8 @@ export type Database = {
           reviewed_at: string | null
           reviewed_by: string | null
           shipment_id: string
+          shipment_original_value: Json | null
+          shipment_original_value_present: boolean
           source_evidence: Json
           status: string
         }
@@ -667,6 +669,8 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           shipment_id: string
+          shipment_original_value?: Json | null
+          shipment_original_value_present?: boolean
           source_evidence?: Json
           status?: string
         }
@@ -684,6 +688,8 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           shipment_id?: string
+          shipment_original_value?: Json | null
+          shipment_original_value_present?: boolean
           source_evidence?: Json
           status?: string
         }
