@@ -975,7 +975,6 @@ export type Database = {
         }
         Insert: {
           air_waybill_number?: string | null
-          air_waybill_number?: string | null
           bill_of_lading_number?: string | null
           booking_reference?: string | null
           cargo_description?: string | null
