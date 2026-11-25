@@ -145,7 +145,7 @@ export async function decideFieldCorrectionAction(formData: FormData): Promise<n
   }
 
   const { supabase } = await requireAuthenticatedUser();
-  const { error } = await supabase.rpc("decide_shipment_field_correction", {
+  const { data, error } = await supabase.rpc("decide_shipment_field_correction", {
     p_correction_id: parsed.data.correctionId,
     p_decision: parsed.data.decision,
     p_note: parsed.data.note
@@ -161,7 +161,13 @@ export async function decideFieldCorrectionAction(formData: FormData): Promise<n
   }
 
   revalidatePath(reviewPath(parsed.data.shipmentId));
-  returnWithStatus(parsed.data.shipmentId, parsed.data.decision === "accept" ? "correction_accepted" : "correction_rejected");
+  const decisionResult = data as { shipment_field_key?: string | null };
+  const successStatus = parsed.data.decision === "reject"
+    ? "correction_rejected"
+    : decisionResult?.shipment_field_key
+      ? "correction_accepted_shipment"
+      : "correction_accepted_document";
+  returnWithStatus(parsed.data.shipmentId, successStatus);
 }
 
 export async function resolveShipmentFindingAction(formData: FormData): Promise<never> {
