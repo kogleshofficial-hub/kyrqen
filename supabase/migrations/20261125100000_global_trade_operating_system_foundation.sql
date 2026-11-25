@@ -126,7 +126,7 @@ create table if not exists public.reconciliation_findings (
   expected_value jsonb,
   observed_value jsonb,
   source_document_ids uuid[] not null default array[]::uuid[],
-  created_by uuid references auth.users(id) on delete set null,
+  created_by uuid default auth.uid() references auth.users(id) on delete set null,
   resolved_by uuid references auth.users(id) on delete set null,
   resolved_at timestamptz,
   created_at timestamptz not null default now(),
@@ -149,6 +149,9 @@ alter table public.reconciliation_findings
   add column if not exists resolved_by uuid references auth.users(id) on delete set null,
   add column if not exists resolved_at timestamptz,
   add column if not exists updated_at timestamptz not null default now();
+
+alter table public.reconciliation_findings
+  alter column created_by set default auth.uid();
 
 do $migration$
 declare
@@ -276,7 +279,7 @@ create table if not exists public.extracted_fields (
     check (review_status in ('pending', 'accepted', 'rejected')),
   reviewed_by uuid references auth.users(id) on delete set null,
   reviewed_at timestamptz,
-  created_by uuid references auth.users(id) on delete set null,
+  created_by uuid default auth.uid() references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint extracted_fields_document_org_fk
@@ -308,7 +311,7 @@ create table if not exists public.reconciliation_finding_sources (
   document_id uuid not null,
   source_role text not null default 'evidence'
     check (source_role in ('primary', 'comparison', 'evidence')),
-  created_by uuid references auth.users(id) on delete set null,
+  created_by uuid default auth.uid() references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   primary key (organization_id, finding_id, document_id),
   constraint finding_sources_finding_org_fk
