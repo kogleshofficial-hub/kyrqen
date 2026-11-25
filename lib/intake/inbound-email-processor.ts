@@ -317,7 +317,7 @@ async function processOrganizationMessage(
           matchedShipmentId: match.shipmentId,
           attachment
         });
-        if (result === "stored") acceptedDocuments += 1;
+        if (result === "stored" || result === "duplicate") acceptedDocuments += 1;
         if (result === "rejected") rejectedAttachments += 1;
       } catch (error) {
         failures.push(error instanceof Error ? error.message : "attachment_processing_failed");
