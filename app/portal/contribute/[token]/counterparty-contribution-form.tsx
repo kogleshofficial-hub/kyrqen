@@ -70,7 +70,8 @@ export function CounterpartyContributionForm({
     setFiles(selected);
   }
 
-  async function failReservation(uploadId: string, reason: string) {
+  async function failReservation(uploadId: string, storagePath: string, reason: string) {
+    await supabase.storage.from("shipment-documents").remove([storagePath]);
     await supabase.rpc("reject_counterparty_intake_upload", {
       p_token: token,
       p_upload_id: uploadId,
@@ -132,7 +133,7 @@ export function CounterpartyContributionForm({
           });
 
         if (uploadResult.error) {
-          await failReservation(reservation.upload_id, "Storage upload failed.");
+          await failReservation(reservation.upload_id, reservation.storage_path, "Storage upload failed.");
           throw new Error("Could not upload " + file.name + ". " + uploadResult.error.message);
         }
 
@@ -145,6 +146,11 @@ export function CounterpartyContributionForm({
 
         const completion = await completionResponse.json().catch(() => null) as { error?: string } | null;
         if (!completionResponse.ok) {
+          await failReservation(
+            reservation.upload_id,
+            reservation.storage_path,
+            "Server-side PDF verification or document registration failed."
+          );
           throw new Error(completion?.error || "The uploaded file could not be verified.");
         }
 
