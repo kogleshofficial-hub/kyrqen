@@ -438,3 +438,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .review-diff-values { grid-template-columns: 1fr; }
   .review-audit-event-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
 }
+
+.review-decision-reason { display: flex; flex: 1 1 100%; flex-direction: column; gap: 6px; }
+.review-decision-reason span { color: #8d9bad; font-size: 8px; }
+.review-decision-reason textarea { width: 100%; min-height: 48px; padding: 8px 9px; border: 1px solid rgba(161,178,198,.18); border-radius: 5px; outline: none; color: #e4ebf2; background: #090e15; font: inherit; font-size: 8px; line-height: 1.55; resize: vertical; }
+.review-decision-reason textarea:focus { border-color: #d17a5c; box-shadow: 0 0 0 3px rgba(209,122,92,.1); }
