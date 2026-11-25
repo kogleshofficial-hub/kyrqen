@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { reviewDocumentAction } from "@/app/actions";
 
@@ -254,7 +255,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                   <tr><td className="table-empty" colSpan={5}>No shipment records yet.<br />Upload a source document to create or link a shipment record.</td></tr>
                 ) : shipments.map((shipment) => (
                   <tr key={shipment.id}>
-                    <td>{shipment.reference ?? "Needs reference"}</td>
+                    <td><Link className="shipment-review-link" href={"/workspace/shipments/" + shipment.id + "/review"}>{shipment.reference ?? shipment.tracking_number ?? "Open evidence review"} ↗</Link></td>
                     <td>{shipment.tracking_number ?? "—"}</td>
                     <td>{shipment.carrier ?? "—"}</td>
                     <td>{shipment.origin_port ?? "—"} → {shipment.destination_port ?? "—"}</td>
