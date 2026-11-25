@@ -221,7 +221,9 @@ export async function POST(request: NextRequest) {
 
     let attachments: NormalizedInboundAttachment[];
     try {
-      attachments = await getResendAttachments(parsed.data.data.email_id, apiKey);
+      attachments = parsed.data.data.attachments?.length
+        ? await getResendAttachments(parsed.data.data.email_id, apiKey)
+        : [];
     } catch (error) {
       console.error("[Kyrqen] Resend inbound attachment retrieval failed:", error instanceof Error ? error.message : "unknown");
       return responseError(502, "attachment_retrieval_failed");
