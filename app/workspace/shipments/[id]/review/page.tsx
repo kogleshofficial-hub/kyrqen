@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ShipmentReviewWorkbench } from "./shipment-review-workbench";
+import { CounterpartyIntakeManager } from "./counterparty-intake-manager";
 
 export const metadata: Metadata = { title: "Shipment evidence review" };
 export const dynamic = "force-dynamic";
@@ -70,6 +71,30 @@ export type FieldCorrection = {
   reviewed_by: string | null;
   created_at: string;
   reviewed_at: string | null;
+};
+
+export type CounterpartyIntakeToken = {
+  id: string;
+  label: string;
+  recipient_email: string | null;
+  max_files: number;
+  max_total_bytes: number;
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+};
+
+export type CounterpartyIntakeUpload = {
+  id: string;
+  file_name: string;
+  file_size: number;
+  contributor_name: string | null;
+  contributor_email: string | null;
+  contributor_note: string | null;
+  status: string;
+  document_id: string | null;
+  created_at: string;
+  completed_at: string | null;
 };
 
 export type ReviewEvent = {
@@ -187,9 +212,35 @@ export default async function ShipmentEvidenceReviewPage({
   const findings = (findingResult.data ?? []) as unknown as ReviewFinding[];
   const corrections = (correctionResult.data ?? []) as unknown as FieldCorrection[];
   const events = (eventResult.data ?? []) as unknown as ReviewEvent[];
-  const dataError = documentResult.error || findingResult.error || correctionResult.error || eventResult.error;
   const role = String(memberResult.data.role ?? "viewer");
   const canReview = ["owner", "admin", "ops"].includes(role);
+
+  let intakeTokens: CounterpartyIntakeToken[] = [];
+  let intakeUploads: CounterpartyIntakeUpload[] = [];
+  let intakeDataError: unknown = null;
+  if (canReview) {
+    const [tokenResult, uploadResult] = await Promise.all([
+      supabase
+        .from("counterparty_intake_tokens")
+        .select("id, label, recipient_email, max_files, max_total_bytes, created_at, expires_at, revoked_at")
+        .eq("organization_id", organizationId)
+        .eq("shipment_id", shipment.id)
+        .order("created_at", { ascending: false })
+        .limit(50),
+      supabase
+        .from("counterparty_intake_uploads")
+        .select("id, file_name, file_size, contributor_name, contributor_email, contributor_note, status, document_id, created_at, completed_at")
+        .eq("organization_id", organizationId)
+        .eq("shipment_id", shipment.id)
+        .order("created_at", { ascending: false })
+        .limit(100)
+    ]);
+    intakeTokens = (tokenResult.data ?? []) as unknown as CounterpartyIntakeToken[];
+    intakeUploads = (uploadResult.data ?? []) as unknown as CounterpartyIntakeUpload[];
+    intakeDataError = tokenResult.error || uploadResult.error;
+  }
+
+  const dataError = documentResult.error || findingResult.error || correctionResult.error || eventResult.error || intakeDataError;
 
   return (
     <main className="dashboard-shell">
@@ -242,6 +293,13 @@ export default async function ShipmentEvidenceReviewPage({
           corrections={corrections}
           events={events}
         />
+        {canReview ? (
+          <CounterpartyIntakeManager
+            shipmentId={shipment.id}
+            tokens={intakeTokens}
+            uploads={intakeUploads}
+          />
+        ) : null}
       </section>
     </main>
   );
