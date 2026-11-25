@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { createAnonymousClient } from "@/lib/supabase/anonymous";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -72,7 +73,8 @@ export async function POST(
   }
 
   const sha256 = createHash("sha256").update(bytes).digest("hex");
-  const { data, error } = await supabase.rpc("complete_counterparty_intake_upload", {
+  const admin = createAdminClient();
+  const { data, error } = await admin.rpc("complete_counterparty_intake_upload", {
     p_token: token,
     p_upload_id: parsed.data.uploadId,
     p_sha256: sha256
