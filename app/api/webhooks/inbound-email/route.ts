@@ -159,10 +159,12 @@ async function getResendAttachments(
       });
       if (!downloadResponse.ok) throw new Error("attachment_download_failed");
       bytes = await readResponseBytes(downloadResponse, MAX_INBOUND_PDF_BYTES);
-    } catch {
-      // A zero-byte attachment is recorded as rejected, without persisting
-      // untrusted or oversized file bytes.
-      bytes = Buffer.alloc(0);
+    } catch (error) {
+      if (error instanceof Error && error.message === "attachment_exceeds_size_limit") {
+        bytes = Buffer.alloc(0);
+      } else {
+        throw error;
+      }
     }
 
     attachments.push(normalizeProviderAttachment(
@@ -243,7 +245,7 @@ export async function POST(request: NextRequest) {
       if (results.length === 0) {
         return json({ accepted: true, routed: 0, status: "ignored_unknown_inbox_alias" });
       }
-      if (results.some((result) => result.status === "failed")) {
+      if (results.some((result) => result.retryableError)) {
         return responseError(503, "inbound_processing_failed");
       }
       return json({
