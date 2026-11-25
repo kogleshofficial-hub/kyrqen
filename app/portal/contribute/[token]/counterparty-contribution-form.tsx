@@ -16,6 +16,7 @@ export type CounterpartyIntakeInfo = {
   remaining_files: number;
   max_file_bytes: number;
   max_total_bytes: number;
+  recipient_email_required: boolean;
 };
 
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -83,6 +84,10 @@ export function CounterpartyContributionForm({
     setMessage("");
     setCompleted([]);
 
+    if (info.recipient_email_required && !contributorEmail.trim()) {
+      setError("Enter the intended recipient email address associated with this request.");
+      return;
+    }
     if (!files.length) {
       setError("Choose at least one PDF file.");
       return;
@@ -204,8 +209,9 @@ export function CounterpartyContributionForm({
           <input value={contributorName} onChange={(event) => setContributorName(event.target.value)} maxLength={100} autoComplete="name"/>
         </label>
         <label>
-          Contact email (optional)
-          <input type="email" value={contributorEmail} onChange={(event) => setContributorEmail(event.target.value)} maxLength={254} autoComplete="email"/>
+          {info.recipient_email_required ? "Intended recipient email (required)" : "Contact email (optional)"}
+          <input type="email" value={contributorEmail} onChange={(event) => setContributorEmail(event.target.value)} maxLength={254} autoComplete="email" required={info.recipient_email_required}/>
+          {info.recipient_email_required ? <small className="counterparty-email-hint">This email must match the address specified by the shipment team. This is a self-reported field, not identity verification.</small> : null}
         </label>
       </div>
       <label className="counterparty-note-field">
