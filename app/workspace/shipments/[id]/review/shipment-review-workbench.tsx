@@ -187,7 +187,7 @@ export function ShipmentReviewWorkbench({
   const initialField = Object.keys(firstDocument?.extracted_data ?? {}).find((key) => Boolean(FIELD_LABELS[key])) ?? "shipper";
   const [selectedDocumentId, setSelectedDocumentId] = useState(firstDocument?.id ?? "");
   const selectedDocument = documents.find((document) => document.id === selectedDocumentId) ?? firstDocument;
-  const extraction = selectedDocument?.extracted_data ?? {};
+  const extraction = useMemo(() => selectedDocument?.extracted_data ?? {}, [selectedDocument]);
   const [selectedField, setSelectedField] = useState(initialField);
   const [proposedValue, setProposedValue] = useState(() => jsonForCorrection(firstDocument?.extracted_data?.[initialField]));
   const evidence = selectedDocument?.field_evidence?.[selectedField] as EvidenceRecord | undefined;
@@ -385,7 +385,7 @@ export function ShipmentReviewWorkbench({
                       spellCheck={false}
                     />
                     <small className="review-json-hint">
-                      Text: "value" · Number: 18450 · List: ["value-1", "value-2"]. The original extracted value remains preserved in the correction record.
+                      Text: &quot;value&quot; · Number: 18450 · List: [&quot;value-1&quot;, &quot;value-2&quot;]. The original extracted value remains preserved in the correction record.
                     </small>
                     <label htmlFor="review-correction-note">Reason and evidence reference</label>
                     <textarea
@@ -575,7 +575,7 @@ export function ShipmentReviewWorkbench({
         ) : (
           <div className="review-empty-state">
             <strong>No review decisions recorded yet</strong>
-            <p>Field proposals and finding decisions will be permanently added to this shipment's review ledger.</p>
+            <p>Field proposals and finding decisions will be permanently added to this shipment&apos;s review ledger.</p>
           </div>
         )}
         <div className="review-audit-footnote">
