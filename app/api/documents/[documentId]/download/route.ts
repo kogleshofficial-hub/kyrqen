@@ -8,10 +8,11 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3
 const BUCKET = "shipment-documents";
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ documentId: string }> }
 ) {
   const { documentId } = await params;
+  const inline = new URL(request.url).searchParams.get("inline") === "1";
   if (!UUID_PATTERN.test(documentId)) {
     return NextResponse.json({ error: "Document not found." }, { status: 404 });
   }
@@ -42,7 +43,7 @@ export async function GET(
 
   const { data: signed, error: signingError } = await supabase.storage
     .from(BUCKET)
-    .createSignedUrl(document.storage_path, 120, { download: document.file_name });
+    .createSignedUrl(document.storage_path, 120, { download: inline ? false : document.file_name });
 
   if (signingError || !signed?.signedUrl) {
     console.error("[Kyrqen] Private document signing failed:", signingError?.name ?? "unknown");
