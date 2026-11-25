@@ -3,7 +3,7 @@ begin;
 create or replace function public.decide_shipment_field_correction(
   p_correction_id uuid,
   p_decision text,
-  p_note text
+  p_note text default null
 )
 returns jsonb
 language plpgsql
