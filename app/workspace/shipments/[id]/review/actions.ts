@@ -161,7 +161,7 @@ export async function decideFieldCorrectionAction(formData: FormData): Promise<n
   }
 
   revalidatePath(reviewPath(parsed.data.shipmentId));
-  const decisionResult = data as { shipment_field_key?: string | null };
+  const decisionResult = data as unknown as { shipment_field_key?: string | null };
   const successStatus = parsed.data.decision === "reject"
     ? "correction_rejected"
     : decisionResult?.shipment_field_key
