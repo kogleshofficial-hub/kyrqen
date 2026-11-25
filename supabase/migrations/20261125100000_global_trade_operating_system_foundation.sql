@@ -190,16 +190,32 @@ begin
       check (severity in ('CRITICAL', 'HIGH', 'MEDIUM', 'LOW'));
   end if;
 
-  if not exists (
-    select 1
-      from pg_constraint
-     where conrelid = 'public.reconciliation_findings'::regclass
-       and conname = 'reconciliation_findings_status_check'
-  ) then
-    alter table public.reconciliation_findings
-      add constraint reconciliation_findings_status_check
-      check (status in ('open', 'in_review', 'resolved', 'accepted', 'false_positive'));
-  end if;
+  for v_constraint in
+    select constraint_row.conname
+      from pg_constraint as constraint_row
+     where constraint_row.conrelid = 'public.reconciliation_findings'::regclass
+       and constraint_row.contype = 'c'
+       and pg_get_constraintdef(constraint_row.oid) ilike '%status%'
+  loop
+    execute format(
+      'alter table public.reconciliation_findings drop constraint %I',
+      v_constraint.conname
+    );
+  end loop;
+
+  update public.reconciliation_findings
+     set status = case lower(status)
+       when 'open' then 'open'
+       when 'in_review' then 'in_review'
+       when 'resolved' then 'resolved'
+       when 'accepted' then 'accepted'
+       when 'false_positive' then 'false_positive'
+       else 'open'
+     end;
+
+  alter table public.reconciliation_findings
+    add constraint reconciliation_findings_status_check
+    check (status in ('open', 'in_review', 'resolved', 'accepted', 'false_positive'));
 
   if not exists (
     select 1
@@ -784,6 +800,157 @@ create policy shipment_audit_events_select
     private.kyrqen_has_trade_access_profile(
       organization_id,
       array['admin', 'operator', 'auditor']::text[]
+    )
+  );
+
+-- Remaining operational tables follow the same access-profile boundary.
+drop policy if exists document_reconciliations_select on public.document_reconciliations;
+create policy document_reconciliations_select
+  on public.document_reconciliations
+  for select to authenticated
+  using (
+    private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator', 'auditor']::text[]
+    )
+  );
+
+drop policy if exists document_reconciliations_insert on public.document_reconciliations;
+create policy document_reconciliations_insert
+  on public.document_reconciliations
+  for insert to authenticated
+  with check (
+    created_by = (select auth.uid())
+    and private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator']::text[]
+    )
+  );
+
+drop policy if exists document_reconciliations_update on public.document_reconciliations;
+create policy document_reconciliations_update
+  on public.document_reconciliations
+  for update to authenticated
+  using (
+    private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator']::text[]
+    )
+  )
+  with check (
+    private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator']::text[]
+    )
+  );
+
+drop policy if exists tracking_events_select on public.tracking_events;
+create policy tracking_events_select
+  on public.tracking_events
+  for select to authenticated
+  using (
+    private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator', 'auditor']::text[]
+    )
+  );
+
+drop policy if exists tracking_events_insert on public.tracking_events;
+create policy tracking_events_insert
+  on public.tracking_events
+  for insert to authenticated
+  with check (
+    created_by = (select auth.uid())
+    and private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator']::text[]
+    )
+  );
+
+drop policy if exists invoice_audits_select on public.invoice_audits;
+create policy invoice_audits_select
+  on public.invoice_audits
+  for select to authenticated
+  using (
+    private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator', 'auditor']::text[]
+    )
+  );
+
+drop policy if exists invoice_audits_insert on public.invoice_audits;
+create policy invoice_audits_insert
+  on public.invoice_audits
+  for insert to authenticated
+  with check (
+    created_by = (select auth.uid())
+    and private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator']::text[]
+    )
+  );
+
+drop policy if exists invoice_audits_update on public.invoice_audits;
+create policy invoice_audits_update
+  on public.invoice_audits
+  for update to authenticated
+  using (
+    private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator']::text[]
+    )
+  )
+  with check (
+    private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator']::text[]
+    )
+  );
+
+drop policy if exists invoice_audit_line_items_select on public.invoice_audit_line_items;
+create policy invoice_audit_line_items_select
+  on public.invoice_audit_line_items
+  for select to authenticated
+  using (
+    private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator', 'auditor']::text[]
+    )
+  );
+
+drop policy if exists invoice_audit_line_items_insert on public.invoice_audit_line_items;
+create policy invoice_audit_line_items_insert
+  on public.invoice_audit_line_items
+  for insert to authenticated
+  with check (
+    created_by = (select auth.uid())
+    and private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator']::text[]
+    )
+  );
+
+drop policy if exists audit_logs_select on public.audit_logs;
+create policy audit_logs_select
+  on public.audit_logs
+  for select to authenticated
+  using (
+    private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator', 'auditor']::text[]
+    )
+  );
+
+drop policy if exists audit_logs_insert on public.audit_logs;
+create policy audit_logs_insert
+  on public.audit_logs
+  for insert to authenticated
+  with check (
+    actor_id = (select auth.uid())
+    and action <> 'document.review_approved'
+    and private.kyrqen_has_trade_access_profile(
+      organization_id,
+      array['admin', 'operator']::text[]
     )
   );
 
