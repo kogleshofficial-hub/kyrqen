@@ -1,6 +1,6 @@
--- CLI migration copy of enterprise_command_center.sql.
--- Keep this file synchronized with the operator-readable migration at
--- supabase/migrations/enterprise_command_center.sql.
+-- Timestamped Supabase CLI migration for V5 enterprise command-center support.
+-- Apply in lexical timestamp order. The later Global Trade Operating System
+-- foundation migration upgrades its reconciliation and access-control model.
 
 -- Kyrqen enterprise command center schema.
 -- Additive upgrade. Existing shipment, document, token hash, RLS and approval RPC
