@@ -575,6 +575,141 @@ export type Database = {
           },
         ]
       }
+      shipment_review_events: {
+        Row: {
+          actor_id: string | null
+          after_snapshot: Json | null
+          before_snapshot: Json | null
+          created_at: string
+          document_id: string | null
+          entity_id: string
+          entity_type: string
+          event_type: string
+          id: string
+          note: string
+          organization_id: string
+          shipment_id: string
+        }
+        Insert: {
+          actor_id?: string | null
+          after_snapshot?: Json | null
+          before_snapshot?: Json | null
+          created_at?: string
+          document_id?: string | null
+          entity_id: string
+          entity_type: string
+          event_type: string
+          id?: string
+          note: string
+          organization_id: string
+          shipment_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          after_snapshot?: Json | null
+          before_snapshot?: Json | null
+          created_at?: string
+          document_id?: string | null
+          entity_id?: string
+          entity_type?: string
+          event_type?: string
+          id?: string
+          note?: string
+          organization_id?: string
+          shipment_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shipment_review_events_shipment_org_fk"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "shipment_review_events_document_org_fk"
+            columns: ["organization_id", "document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
+      shipment_field_corrections: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          document_id: string
+          field_key: string
+          id: string
+          note: string
+          organization_id: string
+          original_value: Json | null
+          original_value_present: boolean
+          proposed_value: Json
+          reviewed_at: string | null
+          reviewed_by: string | null
+          shipment_id: string
+          shipment_original_value: Json | null
+          shipment_original_value_present: boolean
+          source_evidence: Json
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          document_id: string
+          field_key: string
+          id?: string
+          note: string
+          organization_id: string
+          original_value?: Json | null
+          original_value_present: boolean
+          proposed_value: Json
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          shipment_id: string
+          shipment_original_value?: Json | null
+          shipment_original_value_present?: boolean
+          source_evidence?: Json
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          document_id?: string
+          field_key?: string
+          id?: string
+          note?: string
+          organization_id?: string
+          original_value?: Json | null
+          original_value_present?: boolean
+          proposed_value?: Json
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          shipment_id?: string
+          shipment_original_value?: Json | null
+          shipment_original_value_present?: boolean
+          source_evidence?: Json
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shipment_field_corrections_shipment_org_fk"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "shipment_field_corrections_document_org_fk"
+            columns: ["organization_id", "document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
       shipments: {
         Row: {
           bill_of_lading_number: string | null
@@ -792,6 +927,31 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      decide_shipment_field_correction: {
+        Args: {
+          p_correction_id: string
+          p_decision: string
+          p_note?: string | null
+        }
+        Returns: Json
+      }
+      propose_shipment_field_correction: {
+        Args: {
+          p_document_id: string
+          p_field_key: string
+          p_note: string
+          p_proposed_value: Json
+        }
+        Returns: Json
+      }
+      resolve_shipment_discrepancy: {
+        Args: {
+          p_discrepancy_id: string
+          p_note: string
+          p_resolution: string
+        }
+        Returns: Json
+      }
       review_kyrqen_document: {
         Args: {
           p_decision: string
