@@ -23,20 +23,61 @@ begin;
 -- ---------------------------------------------------------------------------
 
 alter table public.organization_members
-  add column if not exists access_profile text
-  generated always as (
-    case role::text
-      when 'owner' then 'admin'
-      when 'admin' then 'admin'
-      when 'ops' then 'operator'
-      when 'finance' then 'auditor'
-      when 'viewer' then 'external_viewer'
-      else 'external_viewer'
-    end
-  ) stored;
+  add column if not exists access_profile text not null default 'external_viewer';
+
+update public.organization_members
+   set access_profile = case role::text
+     when 'owner' then 'admin'
+     when 'admin' then 'admin'
+     when 'ops' then 'operator'
+     when 'finance' then 'auditor'
+     when 'viewer' then 'external_viewer'
+     else 'external_viewer'
+   end;
+
+do $migration$
+begin
+  if not exists (
+    select 1
+      from pg_constraint
+     where conrelid = 'public.organization_members'::regclass
+       and conname = 'organization_members_access_profile_check'
+  ) then
+    alter table public.organization_members
+      add constraint organization_members_access_profile_check
+      check (access_profile in ('admin', 'operator', 'auditor', 'external_viewer'));
+  end if;
+end;
+$migration$;
+
+create or replace function private.kyrqen_sync_member_access_profile()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+begin
+  new.access_profile := case new.role::text
+    when 'owner' then 'admin'
+    when 'admin' then 'admin'
+    when 'ops' then 'operator'
+    when 'finance' then 'auditor'
+    when 'viewer' then 'external_viewer'
+    else 'external_viewer'
+  end;
+  return new;
+end;
+$function$;
+
+revoke all on function private.kyrqen_sync_member_access_profile() from public, anon, authenticated;
+drop trigger if exists organization_members_sync_access_profile on public.organization_members;
+create trigger organization_members_sync_access_profile
+  before insert or update of role, access_profile
+  on public.organization_members
+  for each row execute function private.kyrqen_sync_member_access_profile();
 
 comment on column public.organization_members.access_profile is
-  'Generated enterprise access profile: owner/admin -> admin, ops -> operator, finance -> auditor, viewer -> external_viewer.';
+  'Database-maintained enterprise profile: owner/admin -> admin, ops -> operator, finance -> auditor, viewer -> external_viewer.';
 
 create or replace function private.kyrqen_has_trade_access_profile(
   p_organization_id uuid,
