@@ -243,4 +243,6 @@ Apply migrations in timestamp order through the Supabase CLI or the project's no
 
 The migration was executed against the connected PostgreSQL schema inside an explicit transaction and rolled back. The validation also executed the preceding V5 enterprise command-center migration followed by this foundation migration in sequence, then rolled back the combined transaction. PostgreSQL returned no SQL errors. No live schema changes were committed by this validation.
 
-This validates DDL, function and trigger creation, RLS policy definitions, constraints, foreign keys and migration ordering. It does not replace authenticated end-to-end tests, which are part of the final integration step.
+This validates DDL, function and trigger creation, RLS policy definitions, constraints, foreign keys and migration ordering. A synthetic fixture was also executed inside the rolled-back transaction: an unresolved CRITICAL finding blocked document approval, resolving that finding allowed the same complete draft to be approved, and an attempted audit-event update was rejected by the immutability trigger. The fixture organization, shipment, document, finding and audit events were all rolled back.
+
+These checks do not replace authenticated browser/API end-to-end tests, which are part of the final integration step.
