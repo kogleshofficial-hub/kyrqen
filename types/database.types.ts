@@ -227,6 +227,8 @@ export type Database = {
           organization_id: string
           processed_at: string | null
           processing_error: string | null
+          processing_started_at: string | null
+          processing_attempts: number
           processing_status: string
           provider: string
           provider_message_id: string
@@ -242,6 +244,8 @@ export type Database = {
           organization_id: string
           processed_at?: string | null
           processing_error?: string | null
+          processing_started_at?: string | null
+          processing_attempts?: number
           processing_status?: string
           provider: string
           provider_message_id: string
@@ -257,6 +261,8 @@ export type Database = {
           organization_id?: string
           processed_at?: string | null
           processing_error?: string | null
+          processing_started_at?: string | null
+          processing_attempts?: number
           processing_status?: string
           provider?: string
           provider_message_id?: string
