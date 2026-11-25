@@ -150,6 +150,8 @@ export type Database = {
           processing_status: Database["public"]["Enums"]["document_status"]
           sha256: string
           shipment_id: string | null
+          source_email_attachment_name: string | null
+          source_email_message_id: string | null
           storage_path: string
           uploaded_by: string | null
         }
@@ -171,6 +173,8 @@ export type Database = {
           processing_status?: Database["public"]["Enums"]["document_status"]
           sha256: string
           shipment_id?: string | null
+          source_email_attachment_name?: string | null
+          source_email_message_id?: string | null
           storage_path: string
           uploaded_by?: string | null
         }
@@ -192,6 +196,8 @@ export type Database = {
           processing_status?: Database["public"]["Enums"]["document_status"]
           sha256?: string
           shipment_id?: string | null
+          source_email_attachment_name?: string | null
+          source_email_message_id?: string | null
           storage_path?: string
           uploaded_by?: string | null
         }
@@ -216,9 +222,13 @@ export type Database = {
         Row: {
           attachments_count: number
           id: string
+          match_status: string
+          matched_shipment_id: string | null
           organization_id: string
           processed_at: string | null
           processing_error: string | null
+          processing_started_at: string | null
+          processing_attempts: number
           processing_status: string
           provider: string
           provider_message_id: string
@@ -229,9 +239,13 @@ export type Database = {
         Insert: {
           attachments_count?: number
           id?: string
+          match_status?: string
+          matched_shipment_id?: string | null
           organization_id: string
           processed_at?: string | null
           processing_error?: string | null
+          processing_started_at?: string | null
+          processing_attempts?: number
           processing_status?: string
           provider: string
           provider_message_id: string
@@ -242,9 +256,13 @@ export type Database = {
         Update: {
           attachments_count?: number
           id?: string
+          match_status?: string
+          matched_shipment_id?: string | null
           organization_id?: string
           processed_at?: string | null
           processing_error?: string | null
+          processing_started_at?: string | null
+          processing_attempts?: number
           processing_status?: string
           provider?: string
           provider_message_id?: string
@@ -259,6 +277,201 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "organizations"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      counterparty_intake_tokens: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          id: string
+          label: string
+          max_files: number
+          max_total_bytes: number
+          organization_id: string
+          recipient_email: string | null
+          revoked_at: string | null
+          shipment_id: string
+          token_hash: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          expires_at: string
+          id?: string
+          label: string
+          max_files?: number
+          max_total_bytes?: number
+          organization_id: string
+          recipient_email?: string | null
+          revoked_at?: string | null
+          shipment_id: string
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          id?: string
+          label?: string
+          max_files?: number
+          max_total_bytes?: number
+          organization_id?: string
+          recipient_email?: string | null
+          revoked_at?: string | null
+          shipment_id?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "counterparty_intake_tokens_shipment_org_fk"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
+      counterparty_intake_uploads: {
+        Row: {
+          completed_at: string | null
+          content_type: string
+          contributor_email: string | null
+          contributor_name: string | null
+          contributor_note: string | null
+          created_at: string
+          document_id: string | null
+          expires_at: string
+          file_name: string
+          file_size: number
+          id: string
+          organization_id: string
+          sha256: string | null
+          shipment_id: string
+          status: string
+          storage_path: string
+          token_id: string
+        }
+        Insert: {
+          completed_at?: string | null
+          content_type: string
+          contributor_email?: string | null
+          contributor_name?: string | null
+          contributor_note?: string | null
+          created_at?: string
+          document_id?: string | null
+          expires_at: string
+          file_name: string
+          file_size: number
+          id?: string
+          organization_id: string
+          sha256?: string | null
+          shipment_id: string
+          status?: string
+          storage_path: string
+          token_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          content_type?: string
+          contributor_email?: string | null
+          contributor_name?: string | null
+          contributor_note?: string | null
+          created_at?: string
+          document_id?: string | null
+          expires_at?: string
+          file_name?: string
+          file_size?: number
+          id?: string
+          organization_id?: string
+          sha256?: string | null
+          shipment_id?: string
+          status?: string
+          storage_path?: string
+          token_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "counterparty_intake_uploads_document_org_fk"
+            columns: ["organization_id", "document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "counterparty_intake_uploads_shipment_org_fk"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "counterparty_intake_uploads_token_org_fk"
+            columns: ["organization_id", "token_id"]
+            isOneToOne: false
+            referencedRelation: "counterparty_intake_tokens"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
+      inbound_email_attachments: {
+        Row: {
+          content_type: string
+          created_at: string
+          document_id: string | null
+          email_event_id: string
+          file_name: string
+          file_size: number
+          id: string
+          organization_id: string
+          provider_attachment_id: string
+          sha256: string
+          status: string
+          storage_path: string
+        }
+        Insert: {
+          content_type: string
+          created_at?: string
+          document_id?: string | null
+          email_event_id: string
+          file_name: string
+          file_size: number
+          id?: string
+          organization_id: string
+          provider_attachment_id: string
+          sha256: string
+          status: string
+          storage_path: string
+        }
+        Update: {
+          content_type?: string
+          created_at?: string
+          document_id?: string | null
+          email_event_id?: string
+          file_name?: string
+          file_size?: number
+          id?: string
+          organization_id?: string
+          provider_attachment_id?: string
+          sha256?: string
+          status?: string
+          storage_path?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inbound_email_attachments_document_org_fk"
+            columns: ["organization_id", "document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "inbound_email_attachments_event_org_fk"
+            columns: ["organization_id", "email_event_id"]
+            isOneToOne: false
+            referencedRelation: "inbound_email_events"
+            referencedColumns: ["organization_id", "id"]
           },
         ]
       }
@@ -712,6 +925,7 @@ export type Database = {
       }
       shipments: {
         Row: {
+          air_waybill_number: string | null
           bill_of_lading_number: string | null
           booking_reference: string | null
           cargo_description: string | null
@@ -760,6 +974,7 @@ export type Database = {
           weight_unit: string | null
         }
         Insert: {
+          air_waybill_number?: string | null
           bill_of_lading_number?: string | null
           booking_reference?: string | null
           cargo_description?: string | null
@@ -808,6 +1023,7 @@ export type Database = {
           weight_unit?: string | null
         }
         Update: {
+          air_waybill_number?: string | null
           bill_of_lading_number?: string | null
           booking_reference?: string | null
           cargo_description?: string | null
@@ -950,6 +1166,49 @@ export type Database = {
           p_note: string
           p_resolution: string
         }
+        Returns: Json
+      }
+      complete_counterparty_intake_upload: {
+        Args: { p_token: string; p_upload_id: string; p_sha256: string }
+        Returns: Json
+      }
+      create_counterparty_intake_token: {
+        Args: {
+          p_expires_in_hours: number
+          p_label: string
+          p_max_files: number
+          p_max_total_bytes: number
+          p_recipient_email: string | null
+          p_shipment_id: string
+        }
+        Returns: Json
+      }
+      get_counterparty_intake_info: {
+        Args: { p_token: string }
+        Returns: Json
+      }
+      get_counterparty_upload_path: {
+        Args: { p_token: string; p_upload_id: string }
+        Returns: string
+      }
+      prepare_counterparty_intake_upload: {
+        Args: {
+          p_contributor_email: string | null
+          p_contributor_name: string | null
+          p_contributor_note: string | null
+          p_content_type: string
+          p_file_name: string
+          p_file_size: number
+          p_token: string
+        }
+        Returns: Json
+      }
+      reject_counterparty_intake_upload: {
+        Args: { p_reason: string | null; p_token: string; p_upload_id: string }
+        Returns: Json
+      }
+      revoke_counterparty_intake_token: {
+        Args: { p_token_id: string }
         Returns: Json
       }
       review_kyrqen_document: {
