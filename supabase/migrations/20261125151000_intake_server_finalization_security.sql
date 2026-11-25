@@ -127,11 +127,11 @@ begin
   v_storage_path := v_token.organization_id::text || '/portal/' || v_token.id::text || '/' || v_upload_id::text || '/' || v_file_name;
 
   insert into public.counterparty_intake_uploads (
-    organization_id, shipment_id, token_id, storage_path, file_name,
+    id, organization_id, shipment_id, token_id, storage_path, file_name,
     content_type, file_size, contributor_name, contributor_email,
     contributor_note, status, expires_at
   ) values (
-    v_token.organization_id, v_token.shipment_id, v_token.id, v_storage_path, v_file_name,
+    v_upload_id, v_token.organization_id, v_token.shipment_id, v_token.id, v_storage_path, v_file_name,
     p_content_type, p_file_size, v_contributor_name, v_contributor_email,
     v_contributor_note, 'reserved',
     least(v_token.expires_at, pg_catalog.now() + interval '30 minutes')
