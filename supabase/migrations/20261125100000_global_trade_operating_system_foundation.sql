@@ -886,7 +886,7 @@ create policy invoice_audits_insert
     created_by = (select auth.uid())
     and private.kyrqen_has_trade_access_profile(
       organization_id,
-      array['admin', 'operator']::text[]
+      array['admin', 'operator', 'auditor']::text[]
     )
   );
 
@@ -897,13 +897,13 @@ create policy invoice_audits_update
   using (
     private.kyrqen_has_trade_access_profile(
       organization_id,
-      array['admin', 'operator']::text[]
+      array['admin', 'operator', 'auditor']::text[]
     )
   )
   with check (
     private.kyrqen_has_trade_access_profile(
       organization_id,
-      array['admin', 'operator']::text[]
+      array['admin', 'operator', 'auditor']::text[]
     )
   );
 
@@ -926,7 +926,7 @@ create policy invoice_audit_line_items_insert
     created_by = (select auth.uid())
     and private.kyrqen_has_trade_access_profile(
       organization_id,
-      array['admin', 'operator']::text[]
+      array['admin', 'operator', 'auditor']::text[]
     )
   );
 
