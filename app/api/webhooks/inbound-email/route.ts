@@ -149,7 +149,7 @@ async function getResendAttachments(
       continue;
     }
 
-    let bytes = Buffer.alloc(0);
+    let bytes: Buffer<ArrayBufferLike> = Buffer.alloc(0);
     try {
       const downloadResponse = await fetch(downloadUrl, {
         method: "GET",
@@ -237,7 +237,7 @@ export async function POST(request: NextRequest) {
       sender: event.data.from?.slice(0, 254) ?? null,
       recipients: extractResendRecipientEmails(event),
       subject: event.data.subject?.slice(0, 998) ?? null,
-      receivedAt: event.data.created_at ?? event.created_at ?? null,
+      receivedAt: event.created_at ?? null,
       attachments,
       attachmentCount: event.data.attachments?.length ?? attachments.length
     };
