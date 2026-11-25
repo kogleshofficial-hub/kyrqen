@@ -46,7 +46,7 @@ begin
     'max_files', v_token.max_files,
     'uploaded_files', v_uploaded,
     'reserved_files', v_reserved,
-    'remaining_files', pg_catalog.greatest(0, v_token.max_files - v_uploaded - v_reserved),
+    'remaining_files', greatest(0, v_token.max_files - v_uploaded - v_reserved),
     'max_file_bytes', 4194304,
     'max_total_bytes', v_token.max_total_bytes,
     'recipient_email_required', v_token.recipient_email is not null
