@@ -150,6 +150,8 @@ export type Database = {
           processing_status: Database["public"]["Enums"]["document_status"]
           sha256: string
           shipment_id: string | null
+          source_email_attachment_name: string | null
+          source_email_message_id: string | null
           storage_path: string
           uploaded_by: string | null
         }
@@ -171,6 +173,8 @@ export type Database = {
           processing_status?: Database["public"]["Enums"]["document_status"]
           sha256: string
           shipment_id?: string | null
+          source_email_attachment_name?: string | null
+          source_email_message_id?: string | null
           storage_path: string
           uploaded_by?: string | null
         }
@@ -192,6 +196,8 @@ export type Database = {
           processing_status?: Database["public"]["Enums"]["document_status"]
           sha256?: string
           shipment_id?: string | null
+          source_email_attachment_name?: string | null
+          source_email_message_id?: string | null
           storage_path?: string
           uploaded_by?: string | null
         }
