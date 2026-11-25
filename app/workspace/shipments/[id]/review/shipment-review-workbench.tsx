@@ -495,7 +495,10 @@ export function ShipmentReviewWorkbench({
                       <span className={"review-correction-state review-correction-state-" + correction.status}>{readable(correction.status)}</span>
                     </div>
                     <div className="review-diff-values">
-                      <div><span>ORIGINAL</span><code>{JSON.stringify(correction.original_value_present ? correction.original_value : null)}</code></div>
+                      <div><span>DOCUMENT ORIGINAL</span><code>{JSON.stringify(correction.original_value_present ? correction.original_value : null)}</code></div>
+                      {correction.shipment_original_value_present ? (
+                        <div><span>SHIPMENT BEFORE PROPOSAL</span><code>{JSON.stringify(correction.shipment_original_value)}</code></div>
+                      ) : null}
                       <div><span>PROPOSED</span><code>{JSON.stringify(correction.proposed_value)}</code></div>
                     </div>
                     <p>{correction.note}</p>
