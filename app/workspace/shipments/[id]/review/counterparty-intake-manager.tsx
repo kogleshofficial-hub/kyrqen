@@ -64,6 +64,7 @@ export function CounterpartyIntakeManager({
   const [busy, setBusy] = useState(false);
   const [busyTokenId, setBusyTokenId] = useState("");
   const [copied, setCopied] = useState(false);
+  const [displayHref, setDisplayHref] = useState("");
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
 
@@ -96,6 +97,7 @@ export function CounterpartyIntakeManager({
       }
 
       setCreatedLink(result);
+      setDisplayHref(window.location.origin + result.path);
       setStatus("The private link has been created. Copy it now; the raw token is not stored or shown again.");
       router.refresh();
     } catch (caught) {
@@ -107,9 +109,8 @@ export function CounterpartyIntakeManager({
 
   async function copyLink() {
     if (!createdLink) return;
-    const href = window.location.origin + createdLink.path;
     try {
-      await navigator.clipboard.writeText(href);
+      await navigator.clipboard.writeText(displayHref);
       setCopied(true);
     } catch {
       setError("Clipboard access was unavailable. Copy the link from the text field.");
@@ -197,7 +198,7 @@ export function CounterpartyIntakeManager({
               <span>PRIVATE LINK / DISPLAYED ONCE</span>
               <strong>Expires {formatDate(createdLink.expiresAt)}</strong>
             </div>
-            <input readOnly value={windowSafeHref(createdLink.path)} aria-label="New counterparty intake link"/>
+            <input readOnly value={displayHref} aria-label="New counterparty intake link"/>
             <button type="button" className="button button-secondary" onClick={copyLink}>{copied ? "Copied" : "Copy link"}</button>
           </div>
         ) : null}
@@ -263,7 +264,3 @@ export function CounterpartyIntakeManager({
   );
 }
 
-function windowSafeHref(path: string): string {
-  // This runs during client rendering only; the server render uses a relative path.
-  return typeof window === "undefined" ? path : window.location.origin + path;
-}
