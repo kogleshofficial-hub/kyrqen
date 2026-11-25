@@ -43,6 +43,8 @@ type OrganizationRow = {
 type EventRow = {
   id: string;
   processing_status: string;
+  processing_started_at: string | null;
+  processing_attempts: number;
 };
 
 function normalizeReceivedAt(value: string | null): string {
@@ -105,7 +107,7 @@ async function claimInboundEvent(
 
   const { data: existing, error: readError } = await admin
     .from("inbound_email_events")
-    .select("id, processing_status")
+    .select("id, processing_status, processing_started_at, processing_attempts")
     .eq("provider", message.provider)
     .eq("provider_message_id", providerMessageId)
     .maybeSingle();
@@ -116,14 +118,21 @@ async function claimInboundEvent(
     if (existing.processing_status === "processed") {
       return { event: null, duplicateStatus: "duplicate" };
     }
-    if (existing.processing_status === "processing") {
+
+    const staleBefore = Date.now() - 5 * 60 * 1000;
+    const processingStartedAt = existing.processing_started_at
+      ? new Date(existing.processing_started_at).getTime()
+      : 0;
+    if (existing.processing_status === "processing" && processingStartedAt > staleBefore) {
       return { event: null, duplicateStatus: "in_progress" };
     }
 
-    const { data: reclaimed, error: reclaimError } = await admin
+    let reclaimQuery = admin
       .from("inbound_email_events")
       .update({
         processing_status: "processing",
+        processing_started_at: new Date().toISOString(),
+        processing_attempts: (existing.processing_attempts ?? 0) + 1,
         processing_error: null,
         processed_at: null,
         matched_shipment_id: matchedShipmentId,
@@ -134,8 +143,14 @@ async function claimInboundEvent(
         received_at: receivedAt
       })
       .eq("id", existing.id)
-      .eq("processing_status", existing.processing_status)
-      .select("id, processing_status")
+      .eq("processing_status", existing.processing_status);
+
+    reclaimQuery = existing.processing_started_at
+      ? reclaimQuery.eq("processing_started_at", existing.processing_started_at)
+      : reclaimQuery.is("processing_started_at", null);
+
+    const { data: reclaimed, error: reclaimError } = await reclaimQuery
+      .select("id, processing_status, processing_started_at, processing_attempts")
       .maybeSingle();
 
     if (reclaimError) throw new Error("inbound_event_reclaim_failed");
@@ -153,23 +168,25 @@ async function claimInboundEvent(
       subject: message.subject,
       attachments_count: message.attachmentCount,
       processing_status: "processing",
+      processing_started_at: new Date().toISOString(),
+      processing_attempts: 1,
       processing_error: null,
       received_at: receivedAt,
       match_status: matchStatus,
       matched_shipment_id: matchedShipmentId
     })
-    .select("id, processing_status")
+    .select("id, processing_status, processing_started_at, processing_attempts")
     .single();
 
   if (insertError || !inserted) {
     if (errorCode(insertError) === "23505") {
       const { data: raceWinner } = await admin
         .from("inbound_email_events")
-        .select("id, processing_status")
+        .select("id, processing_status, processing_started_at, processing_attempts")
         .eq("provider", message.provider)
         .eq("provider_message_id", providerMessageId)
         .maybeSingle();
-      if (raceWinner?.processing_status === "processed" || raceWinner?.processing_status === "partial") {
+      if (raceWinner?.processing_status === "processed") {
         return { event: null, duplicateStatus: "duplicate" };
       }
       return { event: null, duplicateStatus: "in_progress" };
@@ -337,6 +354,7 @@ async function processOrganizationMessage(
       .from("inbound_email_events")
       .update({
         processing_status: status,
+        processing_started_at: null,
         processing_error: errorSummary,
         processed_at: new Date().toISOString()
       })
@@ -359,6 +377,7 @@ async function processOrganizationMessage(
       .from("inbound_email_events")
       .update({
         processing_status: "failed",
+        processing_started_at: null,
         processing_error: error instanceof Error ? error.message.slice(0, 500) : "inbound_processing_failed",
         processed_at: new Date().toISOString()
       })
