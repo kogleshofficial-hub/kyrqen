@@ -161,8 +161,7 @@ begin
     if pg_catalog.jsonb_typeof(p_proposed_value) <> 'string'
        or v_string_value not in (
          'bill_of_lading', 'commercial_invoice', 'packing_list',
-         'customs_declaration', 'other', 'unknown',
-         'consignment_note', 'delivery_order', 'air_waybill'
+         'customs_declaration', 'other', 'unknown'
        ) then
       raise exception using errcode = '22023', message = 'The document type is not supported.';
     end if;
