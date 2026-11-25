@@ -54,7 +54,7 @@ const DecisionFormSchema = z.object({
   shipmentId: UUIDSchema,
   correctionId: UUIDSchema,
   decision: z.enum(["accept", "reject"]),
-  note: z.string().trim().max(2000).optional()
+  note: z.string().trim().min(3).max(2000)
 }).strict();
 
 const FindingFormSchema = z.object({
@@ -148,7 +148,7 @@ export async function decideFieldCorrectionAction(formData: FormData): Promise<n
   const { error } = await supabase.rpc("decide_shipment_field_correction", {
     p_correction_id: parsed.data.correctionId,
     p_decision: parsed.data.decision,
-    p_note: parsed.data.note?.trim() || null
+    p_note: parsed.data.note
   });
 
   if (error) {
