@@ -589,9 +589,11 @@ as $function$
        and member.user_id = (select auth.uid())
        and member.member_status = 'active'
        and (
-         p_allowed_roles is null
-         or member.role = any(p_allowed_roles)
-         or (member.role::text = 'operator' and 'ops' = any(coalesce(p_allowed_roles::text[], array[]::text[])))
+         (p_allowed_roles is null and member.role::text <> 'external_viewer')
+         or (p_allowed_roles is not null and (
+           member.role = any(p_allowed_roles)
+           or (member.role::text = 'operator' and 'ops' = any(coalesce(p_allowed_roles::text[], array[]::text[])))
+         ))
        )
   );
 $function$;
