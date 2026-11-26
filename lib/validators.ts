@@ -1,4 +1,50 @@
+import { z } from "zod";
 import { validateISO6346ContainerNumber } from "./compliance/iso6346.ts";
+
+export const MAX_FREIGHT_FILE_BYTES = 15 * 1024 * 1024;
+
+export const FREIGHT_MIME_TYPES = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp"
+] as const;
+
+export type FreightMimeType = typeof FREIGHT_MIME_TYPES[number];
+
+export const FreightDocumentTypeSchema = z.enum([
+  "bill_of_lading",
+  "consignment_note",
+  "commercial_invoice",
+  "delivery_order",
+  "packing_list",
+  "air_waybill",
+  "customs_declaration"
+]);
+
+export const FreightDocumentFieldsSchema = z.object({
+  document_type: FreightDocumentTypeSchema,
+  primary_reference_number: z.string().trim().min(1).max(200),
+  transport_mode: z.enum(["sea", "road", "air", "rail", "unknown"]).default("unknown"),
+  shipper: z.string().trim().max(500).nullable().default(null),
+  consignee: z.string().trim().max(500).nullable().default(null),
+  origin_port: z.string().trim().max(200).nullable().default(null),
+  destination_port: z.string().trim().max(200).nullable().default(null),
+  origin_unlocode: z.string().trim().regex(/^[A-Z]{2}[A-Z0-9]{3}$/).nullable().default(null),
+  destination_unlocode: z.string().trim().regex(/^[A-Z]{2}[A-Z0-9]{3}$/).nullable().default(null),
+  container_numbers: z.array(z.string().trim().min(1).max(20)).max(100).default([]),
+  gross_weight: z.number().finite().nonnegative().nullable().default(null),
+  weight_unit: z.string().trim().max(20).nullable().default(null),
+  net_weight: z.number().finite().nonnegative().nullable().default(null),
+  net_weight_unit: z.string().trim().max(20).nullable().default(null),
+  package_count: z.number().finite().int().nonnegative().nullable().default(null),
+  measurement_cbm: z.number().finite().nonnegative().nullable().default(null),
+  declared_value: z.number().finite().nonnegative().nullable().default(null),
+  declared_currency: z.string().trim().regex(/^[A-Z]{3}$/).nullable().default(null),
+  hs_codes: z.array(z.string().trim().regex(/^\d{6}(?:\d{2}(?:\d{2})?)?$/)).max(100).default([])
+}).strict();
+
+export type FreightDocumentFields = z.infer<typeof FreightDocumentFieldsSchema>;
 
 function nonEmptyText(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
@@ -14,10 +60,156 @@ function stringArray(value: unknown): string[] {
     : [];
 }
 
+export type FreightFileInspection = {
+  valid: boolean;
+  detectedMimeType: FreightMimeType | null;
+  error: string | null;
+};
+
+function bytesEqual(bytes: Uint8Array, offset: number, expected: readonly number[]): boolean {
+  return expected.every((value, index) => bytes[offset + index] === value);
+}
+
+export function inspectFreightFile(
+  bytes: Uint8Array,
+  declaredMimeType?: string | null,
+  maxBytes = MAX_FREIGHT_FILE_BYTES
+): FreightFileInspection {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1) {
+    return { valid: false, detectedMimeType: null, error: "The uploaded file is empty or unreadable." };
+  }
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || bytes.byteLength > maxBytes) {
+    return { valid: false, detectedMimeType: null, error: "The document exceeds the 15 MB upload limit." };
+  }
+
+  let detectedMimeType: FreightMimeType | null = null;
+  if (bytes.byteLength >= 5 && new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-") {
+    detectedMimeType = "application/pdf";
+  } else if (bytes.byteLength >= 8 && bytesEqual(bytes, 0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+    detectedMimeType = "image/png";
+  } else if (bytes.byteLength >= 3 && bytesEqual(bytes, 0, [0xff, 0xd8, 0xff])) {
+    detectedMimeType = "image/jpeg";
+  } else if (
+    bytes.byteLength >= 12
+    && new TextDecoder().decode(bytes.subarray(0, 4)) === "RIFF"
+    && new TextDecoder().decode(bytes.subarray(8, 12)) === "WEBP"
+  ) {
+    detectedMimeType = "image/webp";
+  }
+
+  if (!detectedMimeType) {
+    return { valid: false, detectedMimeType: null, error: "The file header is not a supported PDF, PNG, JPEG or WebP document." };
+  }
+  if (declaredMimeType && declaredMimeType.toLowerCase() !== detectedMimeType) {
+    return { valid: false, detectedMimeType, error: "The declared file type does not match its binary header." };
+  }
+
+  return { valid: true, detectedMimeType, error: null };
+}
+
+export function sanitizeFreightFilename(value: unknown): string {
+  const supplied = typeof value === "string" ? value : "";
+  const basename = supplied.split(/[\\/]/).pop() ?? "";
+  const sanitized = basename
+    .replace(/[^a-zA-Z0-9._-]/g, "_")
+    .replace(/\.\.+/g, "_")
+    .replace(/^\.+/, "")
+    .slice(0, 120);
+  return sanitized.length > 0 && sanitized !== "." && sanitized !== ".."
+    ? sanitized
+    : "freight-document";
+}
+
+/**
+ * Parses a printed freight quantity without truncating its fractional part.
+ * Examples: "18,830.00 KG" -> 18830, "310.50" -> 310.5,
+ * and "USD 13,425.00" -> 13425.
+ */
+export function parseFreightNumber(raw: unknown): number | null {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  if (typeof raw !== "string") return null;
+
+  let value = raw.trim();
+  if (!value) return null;
+
+  const negativeByParentheses = /^\(.*\)$/.test(value);
+  value = value
+    .replace(/[\u00a0\u202f]/g, "")
+    .replace(/[A-Za-z]/g, "")
+    .replace(/[$€£¥₹₩₽₺₫₱]/g, "")
+    .replace(/[^0-9,.'+-]/g, "")
+    .replace(/'/g, "");
+
+  if (!value || !/[0-9]/.test(value)) return null;
+
+  const sign = negativeByParentheses ? -1 : 1;
+  value = value.replace(/[+-]/g, "");
+  const lastComma = value.lastIndexOf(",");
+  const lastDot = value.lastIndexOf(".");
+  let normalized: string;
+
+  if (lastComma >= 0 && lastDot >= 0) {
+    const decimalSeparator = lastComma > lastDot ? "," : ".";
+    const groupingSeparator = decimalSeparator === "," ? "." : ",";
+    normalized = value.split(groupingSeparator).join("");
+    if (decimalSeparator === ",") normalized = normalized.replace(",", ".");
+    else normalized = normalized;
+  } else if (lastComma >= 0) {
+    const parts = value.split(",");
+    const tail = parts[parts.length - 1] ?? "";
+    if (parts.length > 1 && tail.length === 3 && parts.slice(1).every((part) => part.length === 3)) {
+      normalized = parts.join("");
+    } else if (parts.length > 2) {
+      const integerPart = parts.slice(0, -1).join("");
+      normalized = integerPart + "." + tail;
+    } else {
+      normalized = value.replace(",", ".");
+    }
+  } else if (lastDot >= 0) {
+    const parts = value.split(".");
+    if (parts.length > 2 && parts.slice(1).every((part) => part.length === 3)) {
+      normalized = parts.join("");
+    } else if (parts.length > 2) {
+      normalized = parts.slice(0, -1).join("") + "." + (parts.at(-1) ?? "");
+    } else {
+      normalized = value;
+    }
+  } else {
+    normalized = value;
+  }
+
+  const parsed = Number(normalized) * sign;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+const CURRENCY_SYMBOLS: Readonly<Record<string, string>> = Object.freeze({
+  "$": "USD",
+  "US$": "USD",
+  "USD$": "USD",
+  "RM": "MYR",
+  "MYR": "MYR",
+  "S$": "SGD",
+  "SGD": "SGD",
+  "€": "EUR",
+  "EUR": "EUR",
+  "£": "GBP",
+  "GBP": "GBP",
+  "¥": "CNY",
+  "CN¥": "CNY",
+  "CNY": "CNY"
+});
+
+export function normalizeCurrencyCode(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const normalized = raw.trim().toUpperCase().replace(/\s+/g, "");
+  if (!normalized) return null;
+  const mapped = CURRENCY_SYMBOLS[normalized];
+  if (mapped) return mapped;
+  return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
+}
+
 export function shouldValidateISO6346(documentType: string, fields: Record<string, unknown>): boolean {
-  if (documentType === "bill_of_lading") return true;
-  if (fields.transport_mode !== "sea") return false;
-  return ["packing_list", "delivery_order", "customs_declaration"].includes(documentType);
+  return documentType === "bill_of_lading" || stringArray(fields.container_numbers).length > 0;
 }
 
 export function isThreeLetterCurrencyCode(value: unknown): value is string {
