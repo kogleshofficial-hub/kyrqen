@@ -236,6 +236,37 @@ alter table public.reconciliation_findings
   add constraint reconciliation_findings_severity_check
   check (severity in ('critical', 'critical_review', 'warning', 'advisory'));
 
+create or replace function private.enforce_reconciliation_source_document_scope()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_document_id uuid;
+begin
+  foreach v_document_id in array coalesce(new.source_document_ids, array[]::uuid[]) loop
+    if not exists (
+      select 1
+        from public.documents as document
+       where document.id = v_document_id
+         and document.organization_id = new.organization_id
+    ) then
+      raise exception using
+        errcode = '23503',
+        message = 'Every reconciliation source document must belong to the same workspace as the finding.';
+    end if;
+  end loop;
+  return new;
+end;
+$function$;
+
+revoke all on function private.enforce_reconciliation_source_document_scope() from public, anon, authenticated;
+drop trigger if exists reconciliation_findings_enforce_document_scope on public.reconciliation_findings;
+create trigger reconciliation_findings_enforce_document_scope
+  before insert or update of organization_id, source_document_ids on public.reconciliation_findings
+  for each row execute function private.enforce_reconciliation_source_document_scope();
+
 create index if not exists reconciliation_findings_org_status_idx
   on public.reconciliation_findings (organization_id, status, created_at desc);
 create index if not exists reconciliation_findings_shipment_idx
@@ -437,29 +468,7 @@ $function$;
 revoke all on function private.prevent_reviewed_document_mutation() from public, anon, authenticated;
 drop trigger if exists documents_prevent_reviewed_mutation on public.documents;
 create trigger documents_prevent_reviewed_mutation
-  before update on public.documents
-  for each row execute function private.prevent_reviewed_document_mutation();
-
-create or replace function private.prevent_reviewed_document_mutation()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $function$
-begin
-  if old.extraction_review_status in ('approved', 'rejected') then
-    raise exception using
-      errcode = '55000',
-      message = 'Reviewed source documents are immutable.';
-  end if;
-  return new;
-end;
-$function$;
-
-revoke all on function private.prevent_reviewed_document_mutation() from public, anon, authenticated;
-drop trigger if exists documents_prevent_reviewed_mutation on public.documents;
-create trigger documents_prevent_reviewed_mutation
-  before update on public.documents
+  before update or delete on public.documents
   for each row execute function private.prevent_reviewed_document_mutation();
 
 create or replace function private.sync_document_extractions()
@@ -592,9 +601,11 @@ as $function$
        and member.user_id = (select auth.uid())
        and member.member_status = 'active'
        and (
-         p_allowed_roles is null
-         or member.role = any(p_allowed_roles)
-         or (member.role::text = 'operator' and 'ops' = any(coalesce(p_allowed_roles::text[], array[]::text[])))
+         (p_allowed_roles is null and member.role::text <> 'external_viewer')
+         or (p_allowed_roles is not null and (
+           member.role = any(p_allowed_roles)
+           or (member.role::text = 'operator' and 'ops' = any(coalesce(p_allowed_roles::text[], array[]::text[])))
+         ))
        )
   );
 $function$;
@@ -1174,6 +1185,25 @@ create policy audit_logs_v7_auditor_select
   for select to authenticated
   using (public.has_org_role(organization_id, array['owner', 'admin', 'auditor']));
 
+create or replace function private.prevent_org_tenant_reassignment()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+begin
+  if current_user not in ('postgres', 'service_role')
+     and new.organization_id is distinct from old.organization_id then
+    raise exception using
+      errcode = '42501',
+      message = 'A record cannot be reassigned to another workspace.';
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function private.prevent_org_tenant_reassignment() from public, anon, authenticated;
+
 -- Force RLS and install restrictive tenant boundaries on every existing and new
 -- organization-owned table. Existing permissive policies still enforce row-specific
 -- ownership and workflow rules; these restrictive policies are an additional gate.
@@ -1199,6 +1229,11 @@ begin
     execute format('alter table public.%I enable row level security', v_table.relname);
     execute format('alter table public.%I force row level security', v_table.relname);
     execute format('revoke all on table public.%I from anon', v_table.relname);
+    execute format('drop trigger if exists v7_prevent_org_reassignment on public.%I', v_table.relname);
+    execute format(
+      'create trigger v7_prevent_org_reassignment before update of organization_id on public.%I for each row execute function private.prevent_org_tenant_reassignment()',
+      v_table.relname
+    );
 
     execute format('drop policy if exists v7_tenant_select on public.%I', v_table.relname);
     execute format(
@@ -1309,25 +1344,6 @@ create policy v7_freight_documents_insert
   );
 
 drop policy if exists v7_freight_documents_update on storage.objects;
-create policy v7_freight_documents_update
-  on storage.objects
-  for update to authenticated
-  using (
-    bucket_id = 'freight-documents'
-    and case
-      when (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then public.has_org_role(((storage.foldername(name))[1])::uuid, array['owner', 'admin', 'ops', 'operator'])
-      else false
-    end
-  )
-  with check (
-    bucket_id = 'freight-documents'
-    and case
-      when (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      then public.has_org_role(((storage.foldername(name))[1])::uuid, array['owner', 'admin', 'ops', 'operator'])
-      else false
-    end
-  );
 
 drop policy if exists v7_freight_documents_delete on storage.objects;
 create policy v7_freight_documents_delete
