@@ -23,7 +23,7 @@ const InvoiceLineItemSchema = z.object({
   quantity_unit: z.string().trim().max(40).nullable(),
   unit_price: z.number().finite().nonnegative().nullable(),
   line_total: z.number().finite().nonnegative().nullable(),
-  currency: z.string().trim().regex(/^[A-Z]{3}$/).nullable()
+  currency: z.string().trim().max(12).nullable()
 }).strict();
 
 const ReviewFlagSchema = z.object({
