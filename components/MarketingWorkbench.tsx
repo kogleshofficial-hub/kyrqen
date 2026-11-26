@@ -7,6 +7,7 @@ type ScenarioId = "ocean" | "road" | "audit";
 const scenarios: Array<{
   id: ScenarioId;
   name: string;
+  actionLabel: string;
   eyebrow: string;
   description: string;
   reference: string;
@@ -18,6 +19,7 @@ const scenarios: Array<{
   {
     id: "ocean",
     name: "Ocean B/L",
+    actionLabel: "Simulate Ocean B/L",
     eyebrow: "SIMULATED MSC DOCUMENT",
     description: "A sea freight Bill of Lading with a container identifier, port pair and cargo weight.",
     reference: "MEDUSG123456",
@@ -36,6 +38,7 @@ const scenarios: Array<{
   {
     id: "road",
     name: "Road Consignment Note",
+    actionLabel: "Simulate Road Consignment Note",
     eyebrow: "SIMULATED ROAD DOCUMENT",
     description: "A regional road consignment note. No ocean container number is expected or required.",
     reference: "MYCN-2026-8841",
@@ -54,6 +57,7 @@ const scenarios: Array<{
   {
     id: "audit",
     name: "Multi-document weight audit",
+    actionLabel: "Test Multi-Doc Weight Mismatch Audit",
     eyebrow: "SIMULATED RECONCILIATION",
     description: "Compare the same shipment weight recorded on its Bill of Lading and Packing List.",
     reference: "B/L MEDUSG123456",
@@ -82,6 +86,19 @@ export function MarketingWorkbench() {
   const [containers, setContainers] = useState(8);
   const [demurrageDays, setDemurrageDays] = useState(1);
   const [dailyRate, setDailyRate] = useState(180);
+  const [auditReviewed, setAuditReviewed] = useState(false);
+
+  function resetPreview() {
+    setScenario("ocean");
+    setAuditReviewed(false);
+    setMonthlyShipments(500);
+    setManualMinutes(12);
+    setReviewMinutes(4);
+    setHourlyRate(24);
+    setContainers(8);
+    setDemurrageDays(1);
+    setDailyRate(180);
+  }
 
   const activeScenario = scenarios.find((item) => item.id === scenario) ?? scenarios[0];
   const estimate = useMemo(() => {
@@ -105,16 +122,22 @@ export function MarketingWorkbench() {
 
         <div className="grid gap-5 lg:grid-cols-[0.8fr_1.2fr]">
           <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-            <div className="px-3 pb-3 pt-2 text-[11px] font-bold tracking-[0.14em] text-slate-500">SELECT A TEST CASE</div>
+            <div className="flex items-center justify-between gap-3 px-3 pb-3 pt-2">
+              <p className="text-[11px] font-bold tracking-[0.14em] text-slate-500">SELECT A TEST CASE</p>
+              <button type="button" onClick={resetPreview} className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 text-[10px] font-semibold text-slate-700 hover:border-slate-400">Reset preview</button>
+            </div>
             {scenarios.map((item) => (
               <button
                 type="button"
                 key={item.id}
-                onClick={() => setScenario(item.id)}
+                onClick={() => {
+                  setScenario(item.id);
+                  setAuditReviewed(false);
+                }}
                 aria-pressed={scenario === item.id}
                 className={"mb-2 flex min-h-20 w-full flex-col items-start rounded-xl border px-4 py-3 text-left transition " + (scenario === item.id ? "border-slate-900 bg-slate-950 text-white" : "border-transparent bg-slate-50 text-slate-800 hover:border-slate-300 hover:bg-white")}
               >
-                <span className="text-sm font-semibold">{item.name}</span>
+                <span className="text-sm font-semibold">{item.actionLabel}</span>
                 <span className={"mt-1 text-xs " + (scenario === item.id ? "text-slate-300" : "text-slate-500")}>{item.description}</span>
               </button>
             ))}
@@ -156,7 +179,31 @@ export function MarketingWorkbench() {
                   <span className="h-2 w-2 rounded-full bg-current" />
                   {activeScenario.resultTone === "verified" ? "RULE CHECK COMPLETE" : "WEIGHT MISMATCH FOUND"}
                 </div>
-                <p className="mt-2 text-sm leading-6 text-slate-700">{activeScenario.result}</p>
+                <p className="mt-2 text-sm leading-6 text-slate-700">
+                  {activeScenario.id === "audit" && auditReviewed
+                    ? "The operator recorded a review in this simulation. The original values remain unchanged. This does not approve a real shipment."
+                    : activeScenario.result}
+                </p>
+                {activeScenario.id === "audit" ? (
+                  <button
+                    type="button"
+                    onClick={() => setAuditReviewed((current) => !current)}
+                    className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-amber-300 bg-white px-4 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                  >
+                    {auditReviewed ? "Undo simulated review" : "Record operator review"}
+                  </button>
+                ) : null}
+              </div>
+              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <p className="font-mono text-[10px] font-bold tracking-[0.14em] text-slate-500">APPROVAL GATE PREVIEW</p>
+                <p className="mt-2 text-sm font-semibold text-slate-900">
+                  {activeScenario.id === "audit" && !auditReviewed
+                    ? "Review needed before approval"
+                    : "Awaiting authorized operator approval"}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-slate-600">
+                  This sandbox does not create a shipment. A real approval requires an authenticated workspace operator and the database approval transaction.
+                </p>
               </div>
             </div>
           </div>
