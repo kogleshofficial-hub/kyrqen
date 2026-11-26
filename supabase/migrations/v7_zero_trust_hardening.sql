@@ -257,7 +257,7 @@ create table if not exists public.document_extraction_rate_limits (
 );
 
 create index if not exists document_extraction_rate_limits_window_idx
-  on public.document_extraction_rate_limits (organization_id, user_id, requested_at desc);
+  on public.document_extraction_rate_limits (organization_id, requested_at desc);
 
 alter table public.audit_logs
   add column if not exists prev_hash text,
@@ -397,6 +397,28 @@ create trigger audit_logs_prevent_mutation
   for each row execute function private.audit_logs_prevent_mutation();
 
 revoke update, delete, truncate on table public.audit_logs from public, anon, authenticated;
+
+create or replace function private.prevent_reviewed_document_mutation()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+begin
+  if old.extraction_review_status in ('approved', 'rejected') then
+    raise exception using
+      errcode = '55000',
+      message = 'Reviewed source documents are immutable.';
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function private.prevent_reviewed_document_mutation() from public, anon, authenticated;
+drop trigger if exists documents_prevent_reviewed_mutation on public.documents;
+create trigger documents_prevent_reviewed_mutation
+  before update on public.documents
+  for each row execute function private.prevent_reviewed_document_mutation();
 
 create or replace function private.sync_document_extractions()
 returns trigger
@@ -559,12 +581,11 @@ begin
   end if;
 
   perform pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended(p_organization_id::text || ':' || v_user_id::text, 0)
+    pg_catalog.hashtextextended(p_organization_id::text, 0)
   );
 
   delete from public.document_extraction_rate_limits as rate_limit
    where rate_limit.organization_id = p_organization_id
-     and rate_limit.user_id = v_user_id
      and rate_limit.requested_at < now() - interval '60 seconds';
 
   insert into public.document_extraction_rate_limits (organization_id, user_id)
@@ -574,7 +595,6 @@ begin
     into v_request_count
     from public.document_extraction_rate_limits as rate_limit
    where rate_limit.organization_id = p_organization_id
-     and rate_limit.user_id = v_user_id
      and rate_limit.requested_at >= now() - interval '60 seconds';
 
   return v_request_count <= 20;
