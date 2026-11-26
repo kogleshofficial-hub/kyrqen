@@ -91,6 +91,29 @@ const ShipmentExtractionSchema = z.object({
 type ShipmentExtraction = z.infer<typeof ShipmentExtractionSchema>;
 type WeightUnit = LogisticsWeightUnit;
 
+type StoredExtractionProvider =
+  | "groq_api"
+  | "openrouter_api"
+  | "deterministic_pdf_text"
+  | "groq_vision_api"
+  | "openrouter_vision_api"
+  | "deterministic_image_review";
+
+function toStoredExtractionProvider(
+  method: "groq_api" | "openrouter_api" | "deterministic_pdf_text" | "groq_vision_ocr" | "openrouter_vision_ocr" | "manual_review_required"
+): StoredExtractionProvider {
+  switch (method) {
+    case "groq_vision_ocr":
+      return "groq_vision_api";
+    case "openrouter_vision_ocr":
+      return "openrouter_vision_api";
+    case "manual_review_required":
+      return "deterministic_image_review";
+    default:
+      return method;
+  }
+}
+
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, {
     status,
@@ -1059,10 +1082,20 @@ export async function POST(request: Request) {
         if (extractionMethod === "deterministic_pdf_text") extractionMethod = ocrProvider;
       }
     } catch (error) {
-      await supabase.from("documents").update({
-        processing_status: "failed",
-        processing_error: "Extraction failed. The original file is retained for an authorized retry."
-      }).eq("id", documentId).eq("organization_id", organizationId);
+      const { error: failureFinalizeError } = await supabase.rpc("finalize_kyrqen_document", {
+        p_document_id: documentId!,
+        p_organization_id: organizationId!,
+        p_document_type: "unknown",
+        p_processing_status: "failed",
+        p_extracted_data: {} as Json,
+        p_field_evidence: {} as Json,
+        p_extraction_provider: "deterministic_pdf_text",
+        p_missing_fields: [],
+        p_processing_error: "Extraction failed. The original file is retained for an authorized retry."
+      });
+      if (failureFinalizeError) {
+        console.error("[Kyrqen] Failed extraction state could not be recorded:", failureFinalizeError.code);
+      }
 
       const message = error instanceof Error ? error.message : "unknown error";
       console.error("[Kyrqen] Document extraction failed:", message);
@@ -1119,21 +1152,34 @@ export async function POST(request: Request) {
     // Shipment creation/linking happens only in the authenticated, transactional review RPC.
     const shipmentId: string | null = null;
 
-    const { error: documentUpdateError } = await supabase.from("documents").update({
-      document_type: extraction.document_type,
-      processing_status: processingStatus,
-      extracted_data: extraction as unknown as Json,
-      field_evidence: fieldEvidence as unknown as Json,
-      missing_fields: [...missingFields],
-      processing_error: extractionWarnings.length > 0 ? extractionWarnings.join(" ").slice(0, 1000) : null
-    }).eq("id", documentId).eq("organization_id", organizationId);
+    const { error: documentFinalizeError } = await supabase.rpc("finalize_kyrqen_document", {
+      p_document_id: documentId!,
+      p_organization_id: organizationId!,
+      p_document_type: extraction.document_type,
+      p_processing_status: processingStatus,
+      p_extracted_data: extraction as unknown as Json,
+      p_field_evidence: fieldEvidence as unknown as Json,
+      p_extraction_provider: toStoredExtractionProvider(extractionMethod),
+      p_missing_fields: [...missingFields],
+      p_processing_error: extractionWarnings.length > 0 ? extractionWarnings.join(" ").slice(0, 1000) : ""
+    });
 
-    if (documentUpdateError) {
-      console.error("[Kyrqen] Document finalization failed:", documentUpdateError.code);
-      await supabase.from("documents").update({
-        processing_status: "failed",
-        processing_error: "Document finalization failed after extraction."
-      }).eq("id", documentId).eq("organization_id", organizationId);
+    if (documentFinalizeError) {
+      console.error("[Kyrqen] Document finalization RPC failed:", documentFinalizeError.code);
+      const { error: failureFinalizeError } = await supabase.rpc("finalize_kyrqen_document", {
+        p_document_id: documentId!,
+        p_organization_id: organizationId!,
+        p_document_type: "unknown",
+        p_processing_status: "failed",
+        p_extracted_data: {} as Json,
+        p_field_evidence: {} as Json,
+        p_extraction_provider: "deterministic_pdf_text",
+        p_missing_fields: [],
+        p_processing_error: "Document finalization failed after extraction."
+      });
+      if (failureFinalizeError) {
+        console.error("[Kyrqen] Finalization failure state could not be recorded:", failureFinalizeError.code);
+      }
       return json({ error: "Extraction completed, but the document record could not be finalized.", documentId }, 500);
     }
 
