@@ -117,7 +117,6 @@ function documentTypeLabel(value: string): string {
     consignment_note: "Consignment Note (CMR / AWB / Waybill)",
     packing_list: "Packing List",
     customs_declaration: "Customs Declaration",
-    consignment_note: "Consignment Note",
     delivery_order: "Delivery Order",
     air_waybill: "Air Waybill",
     other: "Other",
