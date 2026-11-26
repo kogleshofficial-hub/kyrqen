@@ -834,16 +834,18 @@ export async function POST(request: Request) {
       return json({ error: "Invalid multipart request." }, 400);
     }
 
-    const organizationResult = z.string().uuid().safeParse(formData.get("organizationId"));
+    const activeWorkspaceResult = z.string().uuid().safeParse(
+      cookieStore.get("kyrqen_active_workspace")?.value
+    );
     const fileValue = formData.get("file");
-    if (!organizationResult.success) {
-      return json({ error: "A valid organizationId is required." }, 400);
+    if (!activeWorkspaceResult.success) {
+      return json({ error: "Select an active workspace before uploading a document." }, 409);
     }
     if (!(fileValue instanceof File)) {
       return json({ error: "A PDF, JPG, PNG or WEBP document file is required." }, 400);
     }
 
-    organizationId = organizationResult.data.toLowerCase();
+    organizationId = activeWorkspaceResult.data.toLowerCase();
     const file = fileValue;
 
     if (file.size < 1) return json({ error: "The uploaded file is empty." }, 400);
