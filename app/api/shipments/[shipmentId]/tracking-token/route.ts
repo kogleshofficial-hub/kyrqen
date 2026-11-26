@@ -57,14 +57,15 @@ export async function POST(
 
   const { data: membership, error: membershipError } = await supabase
     .from("organization_members")
-    .select("role")
+    .select("role, member_status")
     .eq("organization_id", shipment.organization_id)
     .eq("user_id", auth.user.id)
+    .eq("member_status", "active")
     .maybeSingle();
 
   if (membershipError) return json({ error: "Unable to verify workspace access." }, 500);
-  if (!membership || !["owner", "admin", "ops"].includes(membership.role)) {
-    return json({ error: "Only workspace owners, admins and operations members can issue client tracking links." }, 403);
+  if (!membership || !["owner", "admin", "ops", "operator"].includes(membership.role)) {
+    return json({ error: "Only authorized workspace operators can issue client tracking links." }, 403);
   }
 
   const { data: approvedDocument, error: approvedError } = await supabase
@@ -82,9 +83,11 @@ export async function POST(
 
   const rawToken = randomBytes(32).toString("base64url");
   const tokenHash = createHash("sha256").update(rawToken).digest("hex");
-  const { error: registerError } = await supabase.rpc("register_kyrqen_tracking_token", {
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const { error: registerError } = await supabase.rpc("register_public_shipment_tracking_link", {
     p_shipment_id: shipment.id,
-    p_token_hash: tokenHash
+    p_token_hash: tokenHash,
+    p_expires_at: expiresAt
   });
 
   if (registerError) {
