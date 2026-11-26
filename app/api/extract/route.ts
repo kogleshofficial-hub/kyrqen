@@ -608,7 +608,7 @@ async function extractShipmentFieldsWithProvider(
   text: string,
   providers: ProviderConfig[]
 ): Promise<{ extraction: ProviderShipmentFields; provider: ExtractionProvider }> {
-  if (text.length < 80) {
+  if (text.length < 60) {
     throw new Error("Kyrqen could not find enough readable PDF text for AI extraction.");
   }
   if (text.length > MAX_PROVIDER_TEXT_CHARS) {
@@ -975,7 +975,7 @@ export async function POST(request: Request) {
 
       if (pdfFile) {
         local = await parseFreightPdfDeterministically(new Uint8Array(buffer), safeFileName);
-        if (local.text.length < 80 && visionProviders.length > 0) {
+        if (local.text.length < 60 && visionProviders.length > 0) {
           try {
             const totalPages = local.totalPages;
             const pageImages = await renderPdfPagesForVision(new Uint8Array(buffer), 3);
@@ -993,7 +993,7 @@ export async function POST(request: Request) {
             manualReviewOnly = true;
             extractionWarnings.push("Vision OCR was unavailable for this request. The original scanned PDF is stored privately as a draft for manual transcription.");
           }
-        } else if (local.text.length < 80) {
+        } else if (local.text.length < 60) {
           manualReviewOnly = true;
           extractionWarnings.push("No vision API key is configured. This scanned PDF has no usable text layer and requires manual transcription in the document review editor.");
         }
@@ -1026,7 +1026,7 @@ export async function POST(request: Request) {
       invalidContainerNumbers = local.invalidContainerNumbers;
 
       const textProviders = getExtractionProviders();
-      if (textProviders.length > 0 && local.text.length >= 80) {
+      if (textProviders.length > 0 && local.text.length >= 60) {
         try {
           const providerResult = await extractShipmentFieldsWithProvider(local.text, textProviders);
           rawExtraction = mergeProviderFields(local, providerResult.extraction);
@@ -1042,7 +1042,7 @@ export async function POST(request: Request) {
       } else {
         rawExtraction = shipmentExtractionFromLocal(local);
         extractionMethod = manualReviewOnly ? "manual_review_required" : "deterministic_pdf_text";
-        if (local.text.length >= 80) {
+        if (local.text.length >= 60) {
           extractionWarnings.push(
             textProviders.length === 0
               ? "No GROQ_API_KEY or OPENROUTER_API_KEY is configured for structured extraction. Kyrqen used deterministic local text rules."
