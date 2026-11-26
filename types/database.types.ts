@@ -224,6 +224,7 @@ export type Database = {
           extraction_review_status: string
           field_evidence: Json
           file_name: string
+          file_sha256: string
           file_size: number
           id: string
           missing_fields: string[]
@@ -234,6 +235,7 @@ export type Database = {
           shipment_id: string | null
           source_email_attachment_name: string | null
           source_email_message_id: string | null
+          storage_bucket: string
           storage_path: string
           uploaded_by: string | null
         }
@@ -248,6 +250,7 @@ export type Database = {
           extraction_review_status?: string
           field_evidence?: Json
           file_name: string
+          file_sha256: string
           file_size: number
           id?: string
           missing_fields?: string[]
@@ -258,6 +261,7 @@ export type Database = {
           shipment_id?: string | null
           source_email_attachment_name?: string | null
           source_email_message_id?: string | null
+          storage_bucket?: string
           storage_path: string
           uploaded_by?: string | null
         }
@@ -272,6 +276,7 @@ export type Database = {
           extraction_review_status?: string
           field_evidence?: Json
           file_name?: string
+          file_sha256?: string
           file_size?: number
           id?: string
           missing_fields?: string[]
@@ -282,6 +287,7 @@ export type Database = {
           shipment_id?: string | null
           source_email_attachment_name?: string | null
           source_email_message_id?: string | null
+          storage_bucket?: string
           storage_path?: string
           uploaded_by?: string | null
         }
@@ -560,18 +566,21 @@ export type Database = {
           created_at: string
           organization_id: string
           role: Database["public"]["Enums"]["organization_role"]
+          member_status: string
           user_id: string
         }
         Insert: {
           created_at?: string
           organization_id: string
           role?: Database["public"]["Enums"]["organization_role"]
+          member_status?: string
           user_id: string
         }
         Update: {
           created_at?: string
           organization_id?: string
           role?: Database["public"]["Enums"]["organization_role"]
+          member_status?: string
           user_id?: string
         }
         Relationships: [
@@ -586,29 +595,44 @@ export type Database = {
       }
       organizations: {
         Row: {
+          billing_cycle_start: string
           created_at: string
           created_by: string
+          current_month_shipments: number
           id: string
           inbound_email_alias: string
+          is_founding_partner: boolean
+          monthly_shipment_limit: number
           name: string
+          plan_tier: string
           slug: string
           updated_at: string
         }
         Insert: {
+          billing_cycle_start?: string
           created_at?: string
           created_by: string
+          current_month_shipments?: number
           id?: string
           inbound_email_alias: string
+          is_founding_partner?: boolean
+          monthly_shipment_limit?: number
           name: string
+          plan_tier?: string
           slug: string
           updated_at?: string
         }
         Update: {
+          billing_cycle_start?: string
           created_at?: string
           created_by?: string
+          current_month_shipments?: number
           id?: string
           inbound_email_alias?: string
+          is_founding_partner?: boolean
+          monthly_shipment_limit?: number
           name?: string
+          plan_tier?: string
           slug?: string
           updated_at?: string
         }
@@ -960,6 +984,30 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      approve_document_to_shipment: {
+        Args: { p_document_id: string }
+        Returns: string
+      }
+      consume_document_extraction_rate_limit: {
+        Args: { p_organization_id: string }
+        Returns: boolean
+      }
+      get_public_shipment_tracking: {
+        Args: { raw_token: string }
+        Returns: Json
+      }
+      has_org_role: {
+        Args: { allowed_roles: string[]; target_org_id: string }
+        Returns: boolean
+      }
+      is_org_member: {
+        Args: { target_org_id: string }
+        Returns: boolean
+      }
+      register_public_shipment_tracking_link: {
+        Args: { p_expires_at?: string; p_shipment_id: string; p_token_hash: string }
+        Returns: string
+      }
       begin_kyrqen_document_retry: {
         Args: { p_document_id: string; p_organization_id: string }
         Returns: Json
@@ -1042,7 +1090,7 @@ export type Database = {
         | "consignment_note"
         | "delivery_order"
         | "air_waybill"
-      organization_role: "owner" | "admin" | "ops" | "finance" | "viewer"
+      organization_role: "owner" | "admin" | "ops" | "operator" | "auditor" | "external_viewer" | "finance" | "viewer"
       shipment_status:
         | "document_received"
         | "booked"
@@ -1195,7 +1243,7 @@ export const Constants = {
         "delivery_order",
         "air_waybill",
       ],
-      organization_role: ["owner", "admin", "ops", "finance", "viewer"],
+      organization_role: ["owner", "admin", "ops", "operator", "auditor", "external_viewer", "finance", "viewer"],
       shipment_status: [
         "document_received",
         "booked",
