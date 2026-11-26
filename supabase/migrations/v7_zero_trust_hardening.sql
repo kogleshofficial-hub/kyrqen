@@ -913,8 +913,8 @@ $function$;
 revoke all on function public.get_public_shipment_tracking(text) from public;
 grant execute on function public.get_public_shipment_tracking(text) to anon, authenticated;
 
-revoke all on function public.get_kyrqen_public_tracking(text) from anon, authenticated;
-revoke all on function public.register_kyrqen_tracking_token(uuid, text) from anon, authenticated;
+revoke all on function public.get_kyrqen_public_tracking(text) from public, anon, authenticated;
+revoke all on function public.register_kyrqen_tracking_token(uuid, text) from public, anon, authenticated;
 
 -- The new public tracking RPC is the only anonymous path to shipment status.
 alter table public.public_tracking_links enable row level security;
@@ -1137,5 +1137,36 @@ create policy v7_freight_documents_delete
       else false
     end
   );
+
+
+-- Remove default PUBLIC execution from SECURITY DEFINER functions in the
+-- exposed public schema. Explicit application grants and the single anonymous
+-- tracking lookup are then retained.
+do $v7$
+declare
+  v_function record;
+begin
+  for v_function in
+    select procedure.oid::regprocedure as signature
+      from pg_proc as procedure
+      join pg_namespace as namespace on namespace.oid = procedure.pronamespace
+     where namespace.nspname = 'public'
+       and procedure.prosecdef
+  loop
+    execute format('revoke execute on function %s from public, anon', v_function.signature);
+  end loop;
+end;
+$v7$;
+
+grant execute on function public.is_org_member(uuid) to authenticated;
+grant execute on function public.has_org_role(uuid, text[]) to authenticated;
+grant execute on function public.consume_document_extraction_rate_limit(uuid) to authenticated;
+grant execute on function public.approve_document_to_shipment(uuid) to authenticated;
+grant execute on function public.register_public_shipment_tracking_link(uuid, text, timestamptz) to authenticated;
+grant execute on function public.get_public_shipment_tracking(text) to anon, authenticated;
+grant execute on function public.review_kyrqen_document(uuid, text) to authenticated;
+grant execute on function public.begin_kyrqen_document_retry(uuid, uuid) to authenticated;
+grant execute on function public.finalize_kyrqen_document(uuid, uuid, text, text, jsonb, jsonb, text, text[], text) to authenticated;
+grant execute on function public.update_kyrqen_document_draft(uuid, text, jsonb, jsonb, text[]) to authenticated;
 
 commit;
