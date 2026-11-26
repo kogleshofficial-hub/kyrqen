@@ -672,7 +672,7 @@ async function extractShipmentFieldsWithProvider(
       };
 
       if (provider.name === "openrouter_api") {
-        headers["HTTP-Referer"] = "https://kryqen.vercel.app";
+        headers["HTTP-Referer"] = "https://kyrqenpro.vercel.app";
         headers["X-Title"] = "Kyrqen";
       }
 
@@ -982,7 +982,7 @@ export async function POST(request: Request) {
             const ocr = await extractTextFromImages(pageImages, visionProviders);
             ocrProvider = ocr.provider;
             local = localParseFromOcr(ocr.transcription, safeFileName, totalPages);
-            extractionWarnings.push("Vision OCR was used because the PDF had fewer than 80 readable text characters. Verify every field against the original document.");
+            extractionWarnings.push("Vision OCR was used because the PDF had fewer than 60 readable text characters. Verify every field against the original document.");
             if (totalPages > pageImages.length) {
               extractionWarnings.push("This scanned PDF has " + totalPages + " pages. Vision OCR processed the first " + pageImages.length + " pages in this request; later pages may contain fields that were not extracted.");
             }
