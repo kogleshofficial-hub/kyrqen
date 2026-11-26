@@ -169,7 +169,7 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     invoice_number: invoiceNumber,
     invoice_kind: data.invoice_kind,
     consignment_note_kind: data.consignment_note_kind,
-    tracking_reference: trackingReference?.replace(/\s+/g, "").toUpperCase() ?? null,
+    tracking_reference: trackingReference?.toUpperCase() ?? null,
     booking_reference: cleanText(data.booking_reference)?.toUpperCase() ?? null,
     tracking_number: data.document_type === "commercial_invoice"
       ? null
@@ -1311,7 +1311,15 @@ export async function POST(request: Request) {
         ? "A printed container identifier failed ISO 6346 check-digit validation. Verify it against the source."
         : "This required field was not reliably extracted and must be checked by an operator."
     }));
-    const reviewFlags = [...extraction.review_flags, ...generatedFlags];
+    const lineItemReviewFlags = extraction.document_type === "commercial_invoice" && extraction.line_items.length > 0
+      ? [{
+          code: "AI_LINE_ITEMS_REQUIRE_SOURCE_REVIEW",
+          field: "line_items",
+          severity: "review" as const,
+          message: "Compare every extracted invoice row, HS code, quantity, unit price and line total against the printed invoice before approval."
+        }]
+      : [];
+    const reviewFlags = [...extraction.review_flags, ...generatedFlags, ...lineItemReviewFlags];
     extraction.review_flags = reviewFlags.slice(0, 200);
 
     const processingStatus = missingFields.length === 0 ? "processed" : "needs_review";
