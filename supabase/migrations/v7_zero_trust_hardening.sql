@@ -52,6 +52,15 @@ alter table public.organizations
   alter column monthly_shipment_limit set not null,
   alter column is_founding_partner set default false;
 
+update public.organizations as organization
+   set current_month_shipments = (
+         select pg_catalog.count(*)::integer
+           from public.shipments as shipment
+          where shipment.organization_id = organization.id
+            and shipment.created_at >= date_trunc('month', now())
+       ),
+       billing_cycle_start = date_trunc('month', now());
+
 do $v7$
 begin
   if not exists (
@@ -331,17 +340,22 @@ set search_path = public, pg_temp
 as $function$
 declare
   v_previous_hash text;
+  v_previous_created_at timestamptz;
 begin
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(new.organization_id::text, 0)
   );
 
-  select log.entry_hash
-    into v_previous_hash
+  select log.entry_hash, log.created_at
+    into v_previous_hash, v_previous_created_at
     from public.audit_logs as log
    where log.organization_id = new.organization_id
    order by log.created_at desc, log.id desc
    limit 1;
+
+  if v_previous_created_at is not null then
+    new.created_at := greatest(new.created_at, v_previous_created_at + interval '1 microsecond');
+  end if;
 
   new.prev_hash := coalesce(v_previous_hash, 'GENESIS');
   new.entry_hash := encode(
@@ -474,6 +488,7 @@ as $function$
      where member.organization_id = target_org_id
        and member.user_id = auth.uid()
        and member.member_status = 'active'
+       and member.role::text <> 'external_viewer'
   );
 $function$;
 
@@ -566,6 +581,36 @@ $function$;
 
 revoke all on function public.consume_document_extraction_rate_limit(uuid) from public, anon;
 grant execute on function public.consume_document_extraction_rate_limit(uuid) to authenticated;
+
+create or replace function private.prevent_org_plan_tampering()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+begin
+  if current_user not in ('postgres', 'service_role')
+    and (select auth.uid()) is not null
+    and (
+      new.plan_tier is distinct from old.plan_tier
+      or new.monthly_shipment_limit is distinct from old.monthly_shipment_limit
+      or new.current_month_shipments is distinct from old.current_month_shipments
+      or new.billing_cycle_start is distinct from old.billing_cycle_start
+      or new.is_founding_partner is distinct from old.is_founding_partner
+    ) then
+    raise exception using
+      errcode = '42501',
+      message = 'Workspace plan entitlements can only be changed by a trusted administrative process.';
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function private.prevent_org_plan_tampering() from public, anon, authenticated;
+drop trigger if exists organizations_prevent_plan_tampering_v7 on public.organizations;
+create trigger organizations_prevent_plan_tampering_v7
+  before update on public.organizations
+  for each row execute function private.prevent_org_plan_tampering();
 
 create or replace function private.enforce_kyrqen_shipment_quota()
 returns trigger
@@ -969,6 +1014,33 @@ create policy reconciliation_findings_v7_update
   for update to authenticated
   using (public.has_org_role(organization_id, array['owner', 'admin', 'ops', 'operator', 'auditor']))
   with check (public.has_org_role(organization_id, array['owner', 'admin', 'ops', 'operator', 'auditor']));
+
+-- Authenticated clients may append only the document extraction event emitted by
+-- the intake route. Approval, membership, billing and other audit entries are
+-- written by narrow SECURITY DEFINER transactions.
+drop policy if exists audit_logs_v7_insert_scope on public.audit_logs;
+create policy audit_logs_v7_insert_scope
+  on public.audit_logs as restrictive
+  for insert to authenticated
+  with check (
+    actor_id = auth.uid()
+    and action = 'document.extracted'
+    and entity_type = 'document'
+    and entity_id is not null
+    and public.is_org_member(organization_id)
+    and exists (
+      select 1
+        from public.documents as document
+       where document.id = audit_logs.entity_id
+         and document.organization_id = audit_logs.organization_id
+    )
+  );
+
+drop policy if exists audit_logs_v7_auditor_select on public.audit_logs;
+create policy audit_logs_v7_auditor_select
+  on public.audit_logs
+  for select to authenticated
+  using (public.has_org_role(organization_id, array['owner', 'admin', 'auditor']));
 
 -- Force RLS and install restrictive tenant boundaries on every existing and new
 -- organization-owned table. Existing permissive policies still enforce row-specific
