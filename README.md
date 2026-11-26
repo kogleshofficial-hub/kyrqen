@@ -12,7 +12,7 @@ The long-term direction is an intelligence layer for global trade. The current a
 - Supabase email/password authentication with cookie-based server-side sessions.
 - Organization workspaces, role-based membership and PostgreSQL row-level security.
 - Private Supabase Storage for uploaded PDF and image source documents.
-- Authenticated PDF, JPEG, PNG and WEBP upload with a 4 MiB size limit and binary signature validation.
+- Authenticated PDF, JPEG, PNG and WEBP upload with a 15 MB size limit and binary signature validation.
 - SHA-256 document fingerprints.
 - Local PDF text extraction using `unpdf`, followed by deterministic freight-field parsing and page/line evidence.
 - Seven supported freight document classes: Bill of Lading, commercial invoice, packing list, customs declaration, road consignment note, delivery order and air waybill.
@@ -73,9 +73,9 @@ Never put provider keys or a Supabase secret/service-role key in a `NEXT_PUBLIC_
 
 ## How the AI extraction pipeline works
 
-1. **The PDF is parsed locally first.** Kyrqen uses `unpdf` to read the embedded text layer. The current parser supports 1–40 pages and up to 32,000 extracted text characters.
+1. **The PDF is parsed locally first.** Kyrqen uses `unpdf` to read the embedded text layer. The current parser supports 1-40 pages and up to 32,000 extracted text characters.
 2. **Local rules create a traceable baseline.** Freight-specific labels and patterns extract fields such as bill-of-lading references, parties, ports, container numbers, weights and trade terms. Source-line evidence is retained for fields matched locally.
-3. **Scanned content uses a separate OCR step.** When a PDF has fewer than 80 readable embedded-text characters, Kyrqen renders at most the first three pages and sends those page images to the configured vision provider. Uploaded JPEG, PNG and WEBP files are sent to vision OCR as a single image.
+3. **Scanned content uses a separate OCR step.** When a PDF has fewer than 60 readable embedded-text characters, Kyrqen renders at most the first three pages and sends those page images to the configured vision provider. Uploaded JPEG, PNG and WEBP files are sent to vision OCR as a single image.
 4. **Structured extraction is optional.** When configured, Kyrqen sends the text transcription to the selected text provider and asks for a strict structured response.
 5. **Groq is attempted first.** Structured text extraction uses `openai/gpt-oss-120b`; vision OCR uses `qwen/qwen3.8-27b`.
 6. **OpenRouter is the fallback.** The route uses `openrouter/free`. Vision capability, free model availability, rate limits and capacity can vary; a provider error is reported and does not silently produce an OCR result.
@@ -107,22 +107,30 @@ The V5 revenue-protection and free-time migration is:
 
 Apply it after the core migrations. It adds shipment ETA/free-time and transport metadata columns, a deadline calculation trigger, an organization-scoped invoice-audit line-item table and a finance-role-only audit RPC. The migration is additive; verify the target project reference and review the Supabase migration result before enabling the new dashboard controls.
 
+The V7 zero-trust hardening migration is:
+
+`supabase/migrations/20261126120000_v7_zero_trust_hardening.sql`
+
+It adds active membership state, operator and auditor roles, forced RLS boundaries, same-workspace extraction and shipment-document relations, a hash-chained append-only audit log, monthly shipment quotas, critical-finding approval blocks, 60-second signed document access and expiring public tracking tokens. The new private `freight-documents` bucket accepts PDF, PNG, JPEG and WebP files up to 15 MB. Existing source files retain their original bucket reference.
+
+The V7 migration was syntax-checked against the connected PostgreSQL 17 schema inside a transaction that was rolled back. The live database has not been changed by this check. Review the SQL, confirm the project reference and take an appropriate backup before applying it. The `is_founding_partner` column defaults to false. Grant founding-partner status explicitly through a trusted administrative process.
+
 In Supabase Auth settings, configure the Site URL and redirect URLs for local development and the actual production domain. The production origin must match the deployed Vercel domain.
 
 ## PDF intake
 
 `POST /api/extract` accepts multipart form data containing:
 
-- `file`: a PDF, JPEG, PNG or WEBP file, maximum 4 MiB.
+- `file`: a PDF, JPEG, PNG or WEBP file, maximum 15 MB. The route checks the binary header and rejects a declared MIME type that does not match the actual file.
 - `organizationId`: the destination workspace UUID.
 - Header `x-kyrqen-request: 1`, sent by the same-origin dashboard UI.
-- PDFs must contain 1–40 pages. Searchable PDF text is parsed locally; if fewer than 80 readable characters are available, OCR attempts the first three pages only. Later pages are not processed in that request and the review warning calls this out.
+- PDFs must contain 1 to 40 pages. Searchable PDF text is parsed locally; if fewer than 60 readable characters are available, OCR attempts the first three pages only. Later pages are not processed in that request and the review warning calls this out.
 
-The route verifies the Supabase user, checks organization membership and role, validates the PDF signature, stores the original in private Storage, records a SHA-256 fingerprint, and extracts the fields.
+The route verifies the Supabase user, checks active membership and role in the selected organization, validates file signature and size, stores the original in the private `freight-documents` bucket under an organization UUID prefix, records a SHA-256 fingerprint and extracts the fields. The client-supplied organization ID selects a workspace only. The server confirms the signed-in user belongs to it before accepting the upload.
 
 Scanned PDFs and uploaded images can use the configured vision OCR path. If no vision provider key is configured or the provider is unavailable, the original file remains stored privately and requires manual review. For scanned PDFs, only the first three pages are OCR-processed per request; a longer document receives an explicit warning that later pages were not processed. Larger files must be split into smaller, authorised documents within the published limits.
 
-The extraction route never creates or links a shipment. It stores the source PDF, structured extraction and field evidence with review status pending. An authorized owner, admin or operations user must approve the document before the database transaction creates or links a shipment. Approval is blocked when the extraction is incomplete, required fields are missing, a package count is not a whole number, net weight exceeds gross weight, or a container number fails the ISO 6346 check digit. A rejection does not create a shipment. Existing linked records created before this gate are not automatically removed or rewritten. Do not treat extraction or validation as an authoritative customs, carrier or financial record; an operator must verify the values against the source documents.
+The extraction route never creates or links a shipment. It stores the original source, structured extraction and field evidence with review status pending. An authorized owner, admin, operations user or operator must approve the document before the database transaction creates or links a shipment. Approval uses the V7 atomic RPC, which checks active workspace membership, quota and unresolved critical findings before linking the document and recording the audit event. Approval is blocked when the extraction is incomplete, required fields are missing, a package count is not a whole number, net weight exceeds gross weight, or a container number fails the ISO 6346 check digit. A rejection does not create a shipment. Existing linked records created before this gate are not automatically removed or rewritten. Do not treat extraction or validation as an authoritative customs, carrier or financial record; an operator must verify the values against the source documents.
 
 ## Verification
 
@@ -140,7 +148,7 @@ Before any real customer pilot, test separate workspaces and users, verify that 
 
 ## Operational and privacy limits
 
-- The upload throttle is a best-effort database count, not a distributed rate limiter.
+- The upload route uses a database-backed sliding-window limit of 20 extraction requests per workspace per minute. Operators share the same workspace limit.
 - Extraction is synchronous and intended for small prototype documents, not high-volume ingestion.
 - OCR is provider-dependent, limited to three scanned PDF pages per request and is not a guarantee of accurate recognition.
 - Malware scanning, durable job queues, retry/dead-letter handling, comprehensive end-to-end tenant isolation tests and formal incident procedures are not yet implemented.
@@ -149,7 +157,9 @@ Before any real customer pilot, test separate workspaces and users, verify that 
 - Demurrage deadlines are estimates from the ETA and free-time days entered by an operator. Terminal agreements, local calendars and actual arrival/discharge events can change the deadline.
 - Provider uptime, rate limits, model availability and inference quality can change.
 - AI output can be wrong. ISO 6346 check digits and discrepancy rules are validation signals, not proof of shipment identity, legal compliance or customs status.
-- Row-level security and private Storage are important controls; they do not constitute SOC 2 certification or a guarantee of security.
+- V7 adds FORCE ROW LEVEL SECURITY to organization-scoped tables, active-member checks, restrictive tenant policies, role-specific destructive permissions and UUID-prefix checks on the new private bucket. Signed document links expire after 60 seconds. Public tracking tokens are stored as SHA-256 hashes, expire within 30 days and return only a fixed shipment-status field allowlist.
+- The existing `shipment-documents` bucket remains private for previously stored files. New authenticated intake uses `freight-documents`.
+- These controls are layered safeguards. They do not prove that every cross-tenant attack has been independently penetration-tested. They do not constitute SOC 2 certification or a guarantee of security.
 
 Do not use confidential customer freight documents in development. A pilot involving company data requires the company's written permission, appropriate data-handling terms and an adult/guardian to participate in any formal agreements.
 
