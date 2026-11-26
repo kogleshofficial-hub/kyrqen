@@ -768,6 +768,7 @@ end;
 $function$;
 
 revoke all on function private.prevent_org_plan_tampering() from public, anon, authenticated;
+drop trigger if exists organizations_prevent_plan_tampering on public.organizations;
 drop trigger if exists organizations_prevent_plan_tampering_v7 on public.organizations;
 create trigger organizations_prevent_plan_tampering_v7
   before update on public.organizations
