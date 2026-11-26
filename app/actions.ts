@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { runShipmentDiscrepancyAudit } from "@/lib/compliance/discrepancyEngine";
 import type { Json } from "@/types/database.types";
@@ -18,6 +19,41 @@ function makeSlug(name: string) {
 
   const suffix = randomUUID().replace(/-/g, "").slice(0, 6);
   return (base || "workspace") + "-" + suffix;
+}
+
+export async function setActiveWorkspaceAction(organizationId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(organizationId)) {
+    return { ok: false, error: "Choose a valid workspace." };
+  }
+
+  const supabase = await createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) {
+    return { ok: false, error: "Authentication is required to select a workspace." };
+  }
+
+  const { data: membership, error: membershipError } = await supabase
+    .from("organization_members")
+    .select("member_status")
+    .eq("organization_id", organizationId.toLowerCase())
+    .eq("user_id", authData.user.id)
+    .eq("member_status", "active")
+    .maybeSingle();
+
+  if (membershipError || !membership) {
+    return { ok: false, error: "This workspace is not available to your account." };
+  }
+
+  const cookieStore = await cookies();
+  cookieStore.set("kyrqen_active_workspace", organizationId.toLowerCase(), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 30
+  });
+
+  return { ok: true };
 }
 
 export async function createOrganizationAction(formData: FormData) {
