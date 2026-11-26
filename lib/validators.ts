@@ -133,7 +133,7 @@ export function parseFreightNumber(raw: unknown): number | null {
   if (!value) return null;
 
   const negativeByParentheses = /^\(.*\)$/.test(value);
-  const negativeSign = /^\s*-/.test(value) || /-\s*$/.test(value);
+  const negativeSign = value.includes("-");
   value = value
     .replace(/[\u00a0\u202f]/g, "")
     .replace(/[A-Za-z]/g, "")
