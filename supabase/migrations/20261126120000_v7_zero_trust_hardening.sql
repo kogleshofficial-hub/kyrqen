@@ -1,5 +1,5 @@
 -- Supabase CLI migration. Source mirror: supabase/migrations/v7_zero_trust_hardening.sql
--- Keep this file byte-for-byte synchronized with the source mirror.
+-- Keep this file synchronized with the source mirror.
 
 -- Kyrqen V7 zero-trust tenant, storage, audit and approval hardening.
 -- Additive migration for the existing Kyrqen schema. Existing document rows,
