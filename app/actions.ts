@@ -164,25 +164,21 @@ export async function reviewDocumentAction(formData: FormData) {
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) redirect("/login");
 
-  const { data, error } = await supabase.rpc("review_kyrqen_document", {
-    p_document_id: documentId,
-    p_decision: decision
-  });
-
-  if (error) {
-    console.error("[Kyrqen] Document review failed:", error.code);
-    const reason = error.code === "42501" ? "forbidden"
-      : error.code === "55000" ? "not_ready"
-        : "failed";
-    redirect("/dashboard?review_error=" + reason);
-  }
-
-  const result = data as unknown as {
-    decision?: string;
-    shipment_id?: string | null;
-  };
+  let shipmentId: string | null = null;
   if (decision === "approve") {
-    if (!result.shipment_id) redirect("/dashboard?review_error=failed");
+    const { data, error } = await supabase.rpc("approve_document_to_shipment", {
+      p_document_id: documentId
+    });
+    if (error) {
+      console.error("[Kyrqen] Atomic document approval failed:", error.code);
+      const reason = error.code === "42501" ? "forbidden"
+        : error.code === "55000" || error.code === "54000" ? "not_ready"
+          : "failed";
+      redirect("/dashboard?review_error=" + reason);
+    }
+    shipmentId = typeof data === "string" ? data : null;
+    if (!shipmentId) redirect("/dashboard?review_error=failed");
+
     const { data: documentScope, error: scopeError } = await supabase
       .from("documents")
       .select("organization_id")
@@ -197,11 +193,21 @@ export async function reviewDocumentAction(formData: FormData) {
     const auditUpdated = await refreshShipmentDiscrepancies(
       supabase,
       documentScope.organization_id,
-      result.shipment_id,
+      shipmentId,
       authData.user.id
     );
     revalidatePath("/dashboard");
     redirect("/dashboard?review=" + (auditUpdated ? "approved" : "approved_audit_warning"));
+  }
+
+  const { error: rejectError } = await supabase.rpc("review_kyrqen_document", {
+    p_document_id: documentId,
+    p_decision: "reject"
+  });
+  if (rejectError) {
+    console.error("[Kyrqen] Document rejection failed:", rejectError.code);
+    const reason = rejectError.code === "42501" ? "forbidden" : "failed";
+    redirect("/dashboard?review_error=" + reason);
   }
 
   revalidatePath("/dashboard");
