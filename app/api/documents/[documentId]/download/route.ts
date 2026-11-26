@@ -5,8 +5,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const BUCKET = "shipment-documents";
-
+ 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ documentId: string }> }
@@ -28,7 +27,7 @@ export async function GET(
   // The documents SELECT policy limits this lookup to organizations the user belongs to.
   const { data: document, error: documentError } = await supabase
     .from("documents")
-    .select("storage_path, file_name")
+    .select("organization_id, storage_bucket, storage_path, file_name")
     .eq("id", documentId)
     .maybeSingle();
 
@@ -40,9 +39,38 @@ export async function GET(
     );
   }
 
+  const { data: membership, error: membershipError } = await supabase
+    .from("organization_members")
+    .select("member_status")
+    .eq("organization_id", document.organization_id)
+    .eq("user_id", authData.user.id)
+    .eq("member_status", "active")
+    .maybeSingle();
+
+  if (membershipError || !membership) {
+    return NextResponse.json(
+      { error: "Document not found." },
+      { status: 404, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const bucket = document.storage_bucket || "shipment-documents";
+  const pathParts = document.storage_path.split("/");
+  if (
+    (bucket !== "freight-documents" && bucket !== "shipment-documents")
+    || pathParts.length < 3
+    || pathParts[0] !== document.organization_id
+    || pathParts.some((part) => part === "." || part === ".." || part.length === 0)
+  ) {
+    return NextResponse.json(
+      { error: "Document not found." },
+      { status: 404, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   const { data: signed, error: signingError } = await supabase.storage
-    .from(BUCKET)
-    .createSignedUrl(document.storage_path, 120, { download: document.file_name });
+    .from(bucket)
+    .createSignedUrl(document.storage_path, 60, { download: document.file_name });
 
   if (signingError || !signed?.signedUrl) {
     console.error("[Kyrqen] Private document signing failed:", signingError?.name ?? "unknown");
