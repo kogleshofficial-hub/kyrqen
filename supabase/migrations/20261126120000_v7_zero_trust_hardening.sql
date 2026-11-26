@@ -449,6 +449,34 @@ create trigger audit_logs_prevent_mutation
 
 revoke update, delete, truncate on table public.audit_logs from public, anon, authenticated;
 
+create or replace function private.prevent_document_preapproval_insert()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+begin
+  if current_user not in ('postgres', 'service_role')
+    and (
+      new.extraction_review_status is distinct from 'pending'
+      or new.shipment_id is not null
+      or new.approved_at is not null
+      or new.approved_by is not null
+    ) then
+    raise exception using
+      errcode = '42501',
+      message = 'A source document must be inserted as a pending, unlinked draft.';
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function private.prevent_document_preapproval_insert() from public, anon, authenticated;
+drop trigger if exists documents_prevent_preapproval_insert on public.documents;
+create trigger documents_prevent_preapproval_insert
+  before insert on public.documents
+  for each row execute function private.prevent_document_preapproval_insert();
+
 create or replace function private.prevent_document_shipment_link_bypass()
 returns trigger
 language plpgsql
@@ -743,6 +771,7 @@ end;
 $function$;
 
 revoke all on function private.prevent_org_plan_tampering() from public, anon, authenticated;
+drop trigger if exists organizations_prevent_plan_tampering on public.organizations;
 drop trigger if exists organizations_prevent_plan_tampering_v7 on public.organizations;
 create trigger organizations_prevent_plan_tampering_v7
   before update on public.organizations
@@ -811,8 +840,13 @@ security definer
 set search_path = public, pg_temp
 as $function$
 begin
-  if old.extraction_review_status is distinct from 'pending' then
+  if old.extraction_review_status is not distinct from new.extraction_review_status then
     return new;
+  end if;
+
+  if old.extraction_review_status is distinct from 'pending' then
+    raise exception using errcode = '55000',
+      message = 'A reviewed document cannot change its review state.';
   end if;
 
   if new.extraction_review_status = 'rejected' then
@@ -829,7 +863,8 @@ begin
   end if;
 
   if new.extraction_review_status is distinct from 'approved' then
-    return new;
+    raise exception using errcode = '55000',
+      message = 'A document review state can only change through the approval or rejection transaction.';
   end if;
 
   if pg_catalog.current_setting('kyrqen.approval_document_id', true)
@@ -854,7 +889,7 @@ begin
        and finding.severity in ('critical', 'critical_review')
        and finding.status = 'open'
        and (
-         (new.shipment_id is not null and finding.shipment_id = new.shipment_id)
+         finding.shipment_id = new.shipment_id
          or new.id = any(finding.source_document_ids)
        )
   ) then
