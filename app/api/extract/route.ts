@@ -1120,12 +1120,10 @@ export async function POST(request: Request) {
     const shipmentId: string | null = null;
 
     const { error: documentUpdateError } = await supabase.from("documents").update({
-      shipment_id: null,
       document_type: extraction.document_type,
       processing_status: processingStatus,
       extracted_data: extraction as unknown as Json,
       field_evidence: fieldEvidence as unknown as Json,
-      extraction_review_status: "pending",
       missing_fields: [...missingFields],
       processing_error: extractionWarnings.length > 0 ? extractionWarnings.join(" ").slice(0, 1000) : null
     }).eq("id", documentId).eq("organization_id", organizationId);
