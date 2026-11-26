@@ -32,6 +32,9 @@ alter table public.organizations
   add column if not exists billing_cycle_start timestamptz not null default date_trunc('month', now()),
   add column if not exists is_founding_partner boolean not null default false;
 
+alter table public.organizations
+  drop constraint if exists organizations_monthly_shipment_limit_check;
+
 update public.organizations
    set plan_tier = case when plan_tier in ('starter', 'growth', 'pro') then plan_tier else 'starter' end,
        monthly_shipment_limit = case
@@ -48,9 +51,6 @@ update public.organizations
 alter table public.organizations
   alter column monthly_shipment_limit set not null,
   alter column is_founding_partner set default false;
-
-alter table public.organizations
-  drop constraint if exists organizations_monthly_shipment_limit_check;
 
 do $v7$
 begin
@@ -510,7 +510,11 @@ as $function$
      where member.organization_id = p_organization_id
        and member.user_id = (select auth.uid())
        and member.member_status = 'active'
-       and (p_allowed_roles is null or member.role = any(p_allowed_roles))
+       and (
+         p_allowed_roles is null
+         or member.role = any(p_allowed_roles)
+         or (member.role::text = 'operator' and 'ops' = any(coalesce(p_allowed_roles::text[], array[]::text[])))
+       )
   );
 $function$;
 
@@ -519,7 +523,7 @@ revoke all on function public.has_org_role(uuid, text[]) from public, anon;
 grant execute on function public.is_org_member(uuid) to authenticated;
 grant execute on function public.has_org_role(uuid, text[]) to authenticated;
 
-create or replace function private.consume_document_extraction_rate_limit(p_organization_id uuid)
+create or replace function public.consume_document_extraction_rate_limit(p_organization_id uuid)
 returns boolean
 language plpgsql
 security definer
@@ -560,8 +564,8 @@ begin
 end;
 $function$;
 
-revoke all on function private.consume_document_extraction_rate_limit(uuid) from public, anon, authenticated;
-grant execute on function private.consume_document_extraction_rate_limit(uuid) to authenticated;
+revoke all on function public.consume_document_extraction_rate_limit(uuid) from public, anon;
+grant execute on function public.consume_document_extraction_rate_limit(uuid) to authenticated;
 
 create or replace function private.enforce_kyrqen_shipment_quota()
 returns trigger
@@ -793,7 +797,7 @@ begin
     organization_id, shipment_id, token_hash, expires_at, created_by
   ) values (
     v_organization_id, p_shipment_id, p_token_hash,
-    coalesce(p_expires_at, now() + interval '30 days'),
+    coalesce(least(p_expires_at, now() + interval '30 days'), now() + interval '30 days'),
     v_user_id
   )
   returning id into v_link_id;
@@ -926,6 +930,18 @@ alter table public.shipment_documents enable row level security;
 alter table public.shipment_documents force row level security;
 revoke all on public.shipment_documents from public, anon, authenticated;
 grant select on public.shipment_documents to authenticated;
+
+drop policy if exists document_extractions_v7_select on public.document_extractions;
+create policy document_extractions_v7_select
+  on public.document_extractions
+  for select to authenticated
+  using (public.is_org_member(organization_id));
+
+drop policy if exists shipment_documents_v7_select on public.shipment_documents;
+create policy shipment_documents_v7_select
+  on public.shipment_documents
+  for select to authenticated
+  using (public.is_org_member(organization_id));
 
 alter table public.reconciliation_findings enable row level security;
 alter table public.reconciliation_findings force row level security;
