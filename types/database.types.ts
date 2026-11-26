@@ -332,7 +332,7 @@ export type Database = {
           extraction_review_status?: string
           field_evidence?: Json
           file_name: string
-          file_sha256: string
+          file_sha256?: string
           file_size: number
           id?: string
           missing_fields?: string[]
