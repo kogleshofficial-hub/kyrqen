@@ -122,11 +122,10 @@ In Supabase Auth settings, configure the Site URL and redirect URLs for local de
 `POST /api/extract` accepts multipart form data containing:
 
 - `file`: a PDF, JPEG, PNG or WEBP file, maximum 15 MB. The route checks the binary header and rejects a declared MIME type that does not match the actual file.
-- `organizationId`: the destination workspace UUID.
 - Header `x-kyrqen-request: 1`, sent by the same-origin dashboard UI.
 - PDFs must contain 1 to 40 pages. Searchable PDF text is parsed locally; if fewer than 60 readable characters are available, OCR attempts the first three pages only. Later pages are not processed in that request and the review warning calls this out.
 
-The route verifies the Supabase user, checks active membership and role in the selected organization, validates file signature and size, stores the original in the private `freight-documents` bucket under an organization UUID prefix, records a SHA-256 fingerprint and extracts the fields. The client-supplied organization ID selects a workspace only. The server confirms the signed-in user belongs to it before accepting the upload.
+The dashboard sets the active workspace through a server action. The action verifies the signed-in user's active membership and stores the selected workspace UUID in an HttpOnly, SameSite cookie. The extraction API ignores multipart organization IDs and derives the workspace only from that server-set cookie. It then checks the active membership and upload role again, validates file signature and size, stores the original in the private `freight-documents` bucket under an organization UUID prefix, records a SHA-256 fingerprint and extracts the fields.
 
 Scanned PDFs and uploaded images can use the configured vision OCR path. If no vision provider key is configured or the provider is unavailable, the original file remains stored privately and requires manual review. For scanned PDFs, only the first three pages are OCR-processed per request; a longer document receives an explicit warning that later pages were not processed. Larger files must be split into smaller, authorised documents within the published limits.
 
