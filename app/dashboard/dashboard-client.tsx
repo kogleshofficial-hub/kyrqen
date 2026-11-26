@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { reviewDocumentAction } from "@/app/actions";
+import { reviewDocumentAction, setActiveWorkspaceAction } from "@/app/actions";
 import { SplitScreenReviewStudio } from "@/components/SplitScreenReviewStudio";
 import { CommandPalette, type CommandShipmentRecord } from "@/components/CommandPalette";
 import { ActiveShipmentsBoard } from "@/components/ActiveShipmentsBoard";
@@ -335,12 +335,16 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       return;
     }
 
-    const body = new FormData();
-    body.append("file", file);
-    body.append("organizationId", organizationId);
-
     setBusy(true);
     try {
+      const workspaceResult = await setActiveWorkspaceAction(organizationId);
+      if (!workspaceResult.ok) {
+        throw new Error(workspaceResult.error);
+      }
+
+      const body = new FormData();
+      body.append("file", file);
+
       const response = await fetch("/api/extract", {
         method: "POST",
         headers: { "x-kyrqen-request": "1" },
@@ -459,7 +463,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         </section>
 
         <section className="panel">
-          <div className="panel-header"><h2>Document intake</h2><span>PDF OR IMAGE / UP TO 4 MB</span></div>
+          <div className="panel-header"><h2>Document intake</h2><span>PDF OR IMAGE / UP TO 15 MB</span></div>
           <form className="upload-panel-body" onSubmit={handleUpload}>
             <label className="field-label" htmlFor="upload-organization">Save to workspace</label>
             <select
