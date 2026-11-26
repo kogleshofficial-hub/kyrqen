@@ -90,6 +90,7 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
       ["tracking_reference", "Unified document reference"],
       ["invoice_number", "Invoice number"],
       ["invoice_kind", "Invoice type"],
+      ["consignment_note_kind", "Consignment note subtype"],
       ["bill_of_lading_number", "Master Bill of Lading"],
       ["house_bill_of_lading_number", "House Bill of Lading"],
       ["booking_reference", "Booking reference"],
