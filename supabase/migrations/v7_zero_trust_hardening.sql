@@ -682,6 +682,21 @@ begin
     return new;
   end if;
 
+  if pg_catalog.current_setting('kyrqen.approval_document_id', true)
+       is distinct from new.id::text
+    or (select auth.uid()) is null
+    or not private.is_org_member(
+      new.organization_id,
+      array['owner', 'admin', 'ops']::public.organization_role[]
+    )
+    or new.shipment_id is null
+    or new.approved_at is null
+    or new.approved_by is distinct from (select auth.uid()) then
+    raise exception using
+      errcode = '42501',
+      message = 'A pending document can only be approved through the authorized shipment approval transaction.';
+  end if;
+
   if exists (
     select 1
       from public.reconciliation_findings as finding
@@ -762,7 +777,9 @@ begin
       message = 'Approval is blocked while unresolved critical reconciliation findings exist.';
   end if;
 
+  perform pg_catalog.set_config('kyrqen.approval_document_id', v_document.id::text, true);
   v_result := public.review_kyrqen_document(p_document_id, 'approve');
+  perform pg_catalog.set_config('kyrqen.approval_document_id', '', true);
   v_shipment_id := nullif(v_result ->> 'shipment_id', '')::uuid;
 
   if v_shipment_id is null then
@@ -797,6 +814,48 @@ $function$;
 
 revoke all on function public.approve_document_to_shipment(uuid) from public, anon;
 grant execute on function public.approve_document_to_shipment(uuid) to authenticated;
+
+create or replace function public.reject_kyrqen_document(p_document_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $function$
+declare
+  v_document public.documents%rowtype;
+begin
+  if (select auth.uid()) is null then
+    raise exception using errcode = '42501', message = 'Authentication required.';
+  end if;
+
+  select document.*
+    into v_document
+    from public.documents as document
+   where document.id = p_document_id
+   for update;
+
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Document not found.';
+  end if;
+
+  if not public.has_org_role(
+    v_document.organization_id,
+    array['owner', 'admin', 'ops', 'operator']
+  ) then
+    raise exception using errcode = '42501', message = 'You do not have permission to reject this document.';
+  end if;
+
+  if v_document.extraction_review_status <> 'pending' or v_document.shipment_id is not null then
+    raise exception using errcode = '55000', message = 'Only pending, unlinked documents can be rejected.';
+  end if;
+
+  perform public.review_kyrqen_document(p_document_id, 'reject');
+end;
+$function$;
+
+revoke all on function public.reject_kyrqen_document(uuid) from public, anon, authenticated;
+grant execute on function public.reject_kyrqen_document(uuid) to authenticated;
+revoke all on function public.review_kyrqen_document(uuid, text) from public, anon, authenticated;
 
 create or replace function public.register_public_shipment_tracking_link(
   p_shipment_id uuid,
@@ -1236,7 +1295,7 @@ grant execute on function public.consume_document_extraction_rate_limit(uuid) to
 grant execute on function public.approve_document_to_shipment(uuid) to authenticated;
 grant execute on function public.register_public_shipment_tracking_link(uuid, text, timestamptz) to authenticated;
 grant execute on function public.get_public_shipment_tracking(text) to anon, authenticated;
-grant execute on function public.review_kyrqen_document(uuid, text) to authenticated;
+grant execute on function public.reject_kyrqen_document(uuid) to authenticated;
 grant execute on function public.begin_kyrqen_document_retry(uuid, uuid) to authenticated;
 grant execute on function public.finalize_kyrqen_document(uuid, uuid, text, text, jsonb, jsonb, text, text[], text) to authenticated;
 grant execute on function public.update_kyrqen_document_draft(uuid, text, jsonb, jsonb, text[]) to authenticated;
