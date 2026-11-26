@@ -917,7 +917,15 @@ begin
   if v_user_id is null then
     raise exception using errcode = '42501', message = 'Authentication required.';
   end if;
-  if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}
+
+  if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then
+    raise exception using errcode = '22023', message = 'A valid SHA-256 token hash is required.';
+  end if;
+
+  if p_expires_at is not null
+     and (p_expires_at <= now() or p_expires_at > now() + interval '30 days') then
+    raise exception using errcode = '22023', message = 'Tracking link expiry must be within the next 30 days.';
+  end if;
 
   select shipment.organization_id
     into v_organization_id
@@ -930,11 +938,12 @@ begin
   end if;
 
   if not exists (
-    select 1 from public.documents as document
-    where document.organization_id = v_organization_id
-      and document.shipment_id = p_shipment_id
-      and document.extraction_review_status = 'approved'
-      and document.approved_at is not null
+    select 1
+      from public.documents as document
+     where document.organization_id = v_organization_id
+       and document.shipment_id = p_shipment_id
+       and document.extraction_review_status = 'approved'
+       and document.approved_at is not null
   ) then
     raise exception using errcode = '55000', message = 'A tracking link requires an approved source document.';
   end if;
@@ -942,7 +951,9 @@ begin
   insert into public.public_tracking_links (
     organization_id, shipment_id, token_hash, expires_at, created_by
   ) values (
-    v_organization_id, p_shipment_id, p_token_hash,
+    v_organization_id,
+    p_shipment_id,
+    p_token_hash,
     coalesce(least(p_expires_at, now() + interval '30 days'), now() + interval '30 days'),
     v_user_id
   )
