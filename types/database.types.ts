@@ -100,6 +100,8 @@ export type Database = {
           id: string
           metadata: Json
           organization_id: string
+          prev_hash: string
+          entry_hash: string
         }
         Insert: {
           action: string
@@ -110,6 +112,8 @@ export type Database = {
           id?: string
           metadata?: Json
           organization_id: string
+          prev_hash?: string
+          entry_hash?: string
         }
         Update: {
           action?: string
@@ -120,6 +124,8 @@ export type Database = {
           id?: string
           metadata?: Json
           organization_id?: string
+          prev_hash?: string
+          entry_hash?: string
         }
         Relationships: [
           {
@@ -129,6 +135,35 @@ export type Database = {
             referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
+        ]
+      }
+      document_extraction_rate_limits: {
+        Row: {
+          id: number
+          organization_id: string
+          user_id: string
+          requested_at: string
+        }
+        Insert: {
+          id?: never
+          organization_id: string
+          user_id: string
+          requested_at?: string
+        }
+        Update: {
+          id?: never
+          organization_id?: string
+          user_id?: string
+          requested_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "document_extraction_rate_limits_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          }
         ]
       }
       document_reconciliations: {
@@ -210,6 +245,53 @@ export type Database = {
             referencedRelation: "shipments"
             referencedColumns: ["organization_id", "id"]
           },
+        ]
+      }
+      document_extractions: {
+        Row: {
+          id: string
+          organization_id: string
+          document_id: string
+          file_sha256: string
+          extraction_provider: string
+          extracted_data: Json
+          field_evidence: Json
+          processing_status: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          document_id: string
+          file_sha256: string
+          extraction_provider: string
+          extracted_data: Json
+          field_evidence?: Json
+          processing_status: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          document_id?: string
+          file_sha256?: string
+          extraction_provider?: string
+          extracted_data?: Json
+          field_evidence?: Json
+          processing_status?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "document_extractions_org_document_fk"
+            columns: ["organization_id", "document_id"]
+            isOneToOne: true
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          }
         ]
       }
       documents: {
@@ -638,6 +720,47 @@ export type Database = {
         }
         Relationships: []
       }
+      public_tracking_links: {
+        Row: {
+          id: string
+          organization_id: string
+          shipment_id: string
+          token_hash: string
+          expires_at: string
+          revoked_at: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          shipment_id: string
+          token_hash: string
+          expires_at?: string
+          revoked_at?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          shipment_id?: string
+          token_hash?: string
+          expires_at?: string
+          revoked_at?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "public_tracking_links_shipment_org_fk"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          }
+        ]
+      }
       public_tracking_secrets: {
         Row: {
           created_at: string
@@ -672,6 +795,81 @@ export type Database = {
             referencedRelation: "shipments"
             referencedColumns: ["organization_id", "id"]
           },
+        ]
+      }
+      reconciliation_findings: {
+        Row: {
+          id: string
+          organization_id: string
+          shipment_id: string
+          finding_code: string
+          field_key: string
+          severity: string
+          status: string
+          title: string
+          description: string
+          expected_value: Json | null
+          observed_value: Json | null
+          source_document_ids: string[]
+          created_by: string | null
+          resolved_by: string | null
+          resolved_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          shipment_id: string
+          finding_code: string
+          field_key: string
+          severity: string
+          status?: string
+          title: string
+          description: string
+          expected_value?: Json | null
+          observed_value?: Json | null
+          source_document_ids?: string[]
+          created_by?: string | null
+          resolved_by?: string | null
+          resolved_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          shipment_id?: string
+          finding_code?: string
+          field_key?: string
+          severity?: string
+          status?: string
+          title?: string
+          description?: string
+          expected_value?: Json | null
+          observed_value?: Json | null
+          source_document_ids?: string[]
+          created_by?: string | null
+          resolved_by?: string | null
+          resolved_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reconciliation_findings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reconciliation_findings_shipment_org_fk"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          }
         ]
       }
       shipment_discrepancies: {
@@ -744,6 +942,45 @@ export type Database = {
             referencedRelation: "shipments"
             referencedColumns: ["organization_id", "id"]
           },
+        ]
+      }
+      shipment_documents: {
+        Row: {
+          organization_id: string
+          shipment_id: string
+          document_id: string
+          linked_by: string | null
+          linked_at: string
+        }
+        Insert: {
+          organization_id: string
+          shipment_id: string
+          document_id: string
+          linked_by?: string | null
+          linked_at?: string
+        }
+        Update: {
+          organization_id?: string
+          shipment_id?: string
+          document_id?: string
+          linked_by?: string | null
+          linked_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shipment_documents_org_shipment_fk"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "shipment_documents_org_document_fk"
+            columns: ["organization_id", "document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          }
         ]
       }
       shipments: {
