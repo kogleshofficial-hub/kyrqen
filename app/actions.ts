@@ -200,9 +200,8 @@ export async function reviewDocumentAction(formData: FormData) {
     redirect("/dashboard?review=" + (auditUpdated ? "approved" : "approved_audit_warning"));
   }
 
-  const { error: rejectError } = await supabase.rpc("review_kyrqen_document", {
-    p_document_id: documentId,
-    p_decision: "reject"
+  const { error: rejectError } = await supabase.rpc("reject_kyrqen_document", {
+    p_document_id: documentId
   });
   if (rejectError) {
     console.error("[Kyrqen] Document rejection failed:", rejectError.code);
