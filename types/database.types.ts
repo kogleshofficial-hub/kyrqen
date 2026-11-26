@@ -1004,6 +1004,10 @@ export type Database = {
         Args: { target_org_id: string }
         Returns: boolean
       }
+      reject_kyrqen_document: {
+        Args: { p_document_id: string }
+        Returns: undefined
+      }
       register_public_shipment_tracking_link: {
         Args: { p_expires_at?: string; p_shipment_id: string; p_token_hash: string }
         Returns: string
