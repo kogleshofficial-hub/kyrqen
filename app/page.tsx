@@ -167,7 +167,7 @@ export default function HomePage() {
           <BrandMark className="gap-2" />
           <span>Freight document operations. Source evidence before approval.</span>
           <div className="flex flex-wrap gap-x-5 gap-y-3">
-            <a href="mailto:koglesh.KYRQEN@gmail.com" className="hover:text-slate-900">Founding Pilot Contact</a>
+            <a href="mailto:koglesh.kyrqen@gmail.com" className="hover:text-slate-900">Founding Pilot Contact</a>
             <Link href="/login" className="hover:text-slate-900">Sign in</Link>
             <Link href="/signup" className="hover:text-slate-900">Founding pilot</Link>
           </div>
