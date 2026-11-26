@@ -133,6 +133,7 @@ export function parseFreightNumber(raw: unknown): number | null {
   if (!value) return null;
 
   const negativeByParentheses = /^\(.*\)$/.test(value);
+  const negativeSign = /^\s*-/.test(value) || /-\s*$/.test(value);
   value = value
     .replace(/[\u00a0\u202f]/g, "")
     .replace(/[A-Za-z]/g, "")
@@ -142,7 +143,7 @@ export function parseFreightNumber(raw: unknown): number | null {
 
   if (!value || !/[0-9]/.test(value)) return null;
 
-  const sign = negativeByParentheses ? -1 : 1;
+  const sign = negativeByParentheses || negativeSign ? -1 : 1;
   value = value.replace(/[+-]/g, "");
   const lastComma = value.lastIndexOf(",");
   const lastDot = value.lastIndexOf(".");
