@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BrandMark } from "@/components/BrandMark";
 import { MarketingWorkbench } from "@/components/MarketingWorkbench";
 
 export const metadata: Metadata = {
-  title: "Kyrqen | Freight document operations",
+  title: "KYRQEN | Freight document operations",
   description: "Extract freight document data, review source evidence and reconcile shipment records before an operator approves them."
 };
 
@@ -46,8 +47,7 @@ export default function HomePage() {
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-5">
           <Link href="/" className="flex items-center gap-3" aria-label="Kyrqen home">
-            <span className="grid h-9 w-9 place-items-center rounded-lg bg-slate-950 text-lg font-bold text-white">K</span>
-            <span className="text-xl font-semibold tracking-tight">kyrqen</span>
+            <BrandMark />
           </Link>
           <nav className="hidden items-center gap-8 text-xs font-medium text-slate-600 md:flex" aria-label="Main navigation">
             <a href="#workbench" className="transition hover:text-slate-950">Workbench</a>
@@ -69,7 +69,7 @@ export default function HomePage() {
           </div>
           <h1 className="max-w-2xl text-5xl font-semibold leading-[1.04] tracking-[-0.055em] text-slate-950 sm:text-6xl lg:text-[68px]">Stop re-typing shipping PDFs by hand.</h1>
           <p className="mt-7 max-w-xl text-base leading-8 text-slate-600">
-            Drop in a Bill of Lading, Consignment Note, commercial invoice, or packing list. Kyrqen extracts container numbers, weights, ports, and HS codes, checks for cross-document mismatches, and gives your team a verified draft to approve.
+            Drop in a Bill of Lading, Consignment Note, commercial invoice, or packing list. Kyrqen extracts container numbers, weights, ports, and HS codes, checks for mismatches across your documents, and gives your team a clean draft to approve and share with clients.
           </p>
           <div className="mt-9 flex flex-col gap-3 sm:flex-row">
             <Link href="/signup" className="inline-flex min-h-12 items-center justify-center rounded-lg bg-slate-950 px-6 text-sm font-semibold text-white shadow-sm hover:bg-slate-800">Start Free Founding Pilot <span aria-hidden="true" className="ml-3">↗</span></Link>
@@ -164,9 +164,13 @@ export default function HomePage() {
 
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-5 py-8 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <Link href="/" className="flex items-center gap-2 font-semibold text-slate-900"><span className="grid h-7 w-7 place-items-center rounded-md bg-slate-950 text-xs text-white">K</span>kyrqen</Link>
+          <BrandMark className="gap-2" />
           <span>Freight document operations. Source evidence before approval.</span>
-          <div className="flex gap-5"><Link href="/login" className="hover:text-slate-900">Sign in</Link><Link href="/signup" className="hover:text-slate-900">Founding pilot</Link></div>
+          <div className="flex flex-wrap gap-x-5 gap-y-3">
+            <a href="mailto:koglesh.KYRQEN@gmail.com" className="hover:text-slate-900">Founding Pilot Contact</a>
+            <Link href="/login" className="hover:text-slate-900">Sign in</Link>
+            <Link href="/signup" className="hover:text-slate-900">Founding pilot</Link>
+          </div>
         </div>
       </footer>
     </main>
