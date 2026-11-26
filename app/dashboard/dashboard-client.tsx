@@ -324,8 +324,8 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       setError("Select an organization workspace.");
       return;
     }
-    if (file.size > 4 * 1024 * 1024) {
-      setError("The selected document is larger than 4 MB.");
+    if (file.size > 15 * 1024 * 1024) {
+      setError("The selected document is larger than 15 MB.");
       return;
     }
     const allowedMimeTypes = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
