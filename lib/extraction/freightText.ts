@@ -183,7 +183,7 @@ const LABEL_ALIASES = {
   ],
   invoice_number: [
     "Commercial Invoice Number", "Commercial Invoice No", "Proforma Invoice Number",
-    "Proforma Invoice No", "Invoice Number", "Invoice No", "Invoice #", "Invoice"
+    "Proforma Invoice No", "Proforma Invoice No.", "Commercial Invoice No.", "Invoice Number", "Invoice No", "Invoice No.", "Invoice #", "Invoice"
   ]
 } as const;
 
