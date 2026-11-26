@@ -68,9 +68,14 @@ export async function GET(
     );
   }
 
+  const shouldDownload = request.nextUrl.searchParams.get("download") === "1";
   const { data: signed, error: signingError } = await supabase.storage
     .from(bucket)
-    .createSignedUrl(document.storage_path, 60, { download: document.file_name });
+    .createSignedUrl(
+      document.storage_path,
+      60,
+      shouldDownload ? { download: document.file_name } : {}
+    );
 
   if (signingError || !signed?.signedUrl) {
     console.error("[Kyrqen] Private document signing failed:", signingError?.name ?? "unknown");
