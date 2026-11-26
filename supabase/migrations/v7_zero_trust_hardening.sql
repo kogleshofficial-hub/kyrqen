@@ -1726,7 +1726,7 @@ grant execute on function public.consume_document_extraction_rate_limit(uuid) to
 grant execute on function public.approve_document_to_shipment(uuid) to authenticated;
 grant execute on function public.register_public_shipment_tracking_link(uuid, text, timestamptz) to authenticated;
 grant execute on function public.get_public_shipment_tracking(text) to anon, authenticated;
-grant execute on function public.review_kyrqen_document(uuid, text) to authenticated;
+grant execute on function public.reject_kyrqen_document(uuid) to authenticated;
 grant execute on function public.begin_kyrqen_document_retry(uuid, uuid) to authenticated;
 grant execute on function public.finalize_kyrqen_document(uuid, uuid, text, text, jsonb, jsonb, text, text[], text) to authenticated;
 grant execute on function public.update_kyrqen_document_draft(uuid, text, jsonb, jsonb, text[]) to authenticated;
