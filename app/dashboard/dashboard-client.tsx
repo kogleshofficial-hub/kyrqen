@@ -372,7 +372,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                   </div>
                 ) : null}
 
-                {Array.isArray(result.extraction?.line_items) ? (
+                {result.extraction && Array.isArray(result.extraction.line_items) ? (
                   <section className="extraction-group">
                     <h3>Invoice line items ({result.extraction.line_items.length})</h3>
                     {result.extraction.line_items.length > 0 ? (
@@ -408,7 +408,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                   </section>
                 ) : null}
 
-                {Array.isArray(result.extraction?.review_flags) && result.extraction.review_flags.length > 0 ? (
+                {result.extraction && Array.isArray(result.extraction.review_flags) && result.extraction.review_flags.length > 0 ? (
                   <section className="discrepancy-panel" aria-label="Extraction review flags">
                     <div className="discrepancy-heading">
                       <h3>Extraction review flags</h3>
