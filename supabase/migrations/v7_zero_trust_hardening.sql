@@ -420,6 +420,28 @@ create trigger documents_prevent_reviewed_mutation
   before update on public.documents
   for each row execute function private.prevent_reviewed_document_mutation();
 
+create or replace function private.prevent_reviewed_document_mutation()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+begin
+  if old.extraction_review_status in ('approved', 'rejected') then
+    raise exception using
+      errcode = '55000',
+      message = 'Reviewed source documents are immutable.';
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function private.prevent_reviewed_document_mutation() from public, anon, authenticated;
+drop trigger if exists documents_prevent_reviewed_mutation on public.documents;
+create trigger documents_prevent_reviewed_mutation
+  before update on public.documents
+  for each row execute function private.prevent_reviewed_document_mutation();
+
 create or replace function private.sync_document_extractions()
 returns trigger
 language plpgsql
