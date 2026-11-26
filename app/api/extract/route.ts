@@ -16,10 +16,28 @@ const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_UPLOADS_PER_MINUTE = 8;
 const ALLOWED_ROLES = ["owner", "admin", "ops"] as const;
 
+const InvoiceLineItemSchema = z.object({
+  description: z.string().trim().min(1).max(1000),
+  hs_code: z.string().trim().max(24).nullable(),
+  quantity: z.number().finite().nonnegative().nullable(),
+  quantity_unit: z.string().trim().max(40).nullable(),
+  unit_price: z.number().finite().nonnegative().nullable(),
+  line_total: z.number().finite().nonnegative().nullable(),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).nullable()
+}).strict();
+
+const ReviewFlagSchema = z.object({
+  code: z.string().trim().min(1).max(100),
+  field: z.string().trim().min(1).max(100),
+  severity: z.enum(["warning", "review"]),
+  message: z.string().trim().min(1).max(1000)
+}).strict();
+
 const ShipmentExtractionSchema = z.object({
   document_type: z.enum([
     "bill_of_lading",
     "commercial_invoice",
+    "consignment_note",
     "packing_list",
     "customs_declaration",
     "other",
@@ -29,6 +47,10 @@ const ShipmentExtractionSchema = z.object({
   shipment_reference: z.string().nullable(),
   bill_of_lading_number: z.string().nullable(),
   house_bill_of_lading_number: z.string().nullable(),
+  invoice_number: z.string().nullable(),
+  invoice_kind: z.enum(["commercial", "proforma"]).nullable(),
+  consignment_note_kind: z.enum(["cmr", "air_waybill", "road_waybill", "courier_waybill", "other"]).nullable(),
+  tracking_reference: z.string().nullable(),
   booking_reference: z.string().nullable(),
   tracking_number: z.string().nullable(),
   carrier: z.string().nullable(),
@@ -37,11 +59,13 @@ const ShipmentExtractionSchema = z.object({
   shipper: z.string().nullable(),
   consignee: z.string().nullable(),
   notify_party: z.string().nullable(),
+  origin: z.string().nullable(),
+  destination: z.string().nullable(),
   origin_port: z.string().nullable(),
   destination_port: z.string().nullable(),
   origin_unlocode: z.string().nullable(),
   destination_unlocode: z.string().nullable(),
-  container_numbers: z.array(z.string()).max(100),
+  container_numbers: z.array(z.string().trim().min(1).max(32)).max(100),
   gross_weight: z.number().nullable(),
   weight_unit: z.string().nullable(),
   net_weight: z.number().nullable(),
@@ -54,10 +78,14 @@ const ShipmentExtractionSchema = z.object({
   freight_payment_terms: z.enum(["prepaid", "collect", "third_party"]).nullable(),
   declared_value: z.number().nullable(),
   declared_currency: z.string().nullable(),
+  total_value: z.number().nullable(),
+  currency: z.string().nullable(),
   hs_codes: z.array(z.string()).max(100),
-  cargo_description: z.string().nullable()
+  cargo_description: z.string().nullable(),
+  line_items: z.array(InvoiceLineItemSchema).max(250),
+  low_confidence_fields: z.array(z.string().trim().min(1).max(100)).max(100),
+  review_flags: z.array(ReviewFlagSchema).max(200)
 }).strict();
-
 type ShipmentExtraction = z.infer<typeof ShipmentExtractionSchema>;
 type WeightUnit = "kg" | "lb" | "mt" | "ton";
 
@@ -96,26 +124,70 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
   const hsCodes = [...new Set(data.hs_codes
     .map((code) => code.replace(/[. -]/g, ""))
     .filter((code) => /^\d{6}(?:\d{2}(?:\d{2})?)?$/.test(code)))];
+  const invoiceNumber = cleanText(data.invoice_number)?.toUpperCase() ?? null;
+  const billReference = cleanText(data.bill_of_lading_number)?.toUpperCase()
+    ?? cleanText(data.house_bill_of_lading_number)?.toUpperCase() ?? null;
+  const transportReference = cleanText(data.tracking_reference)
+    ?? cleanText(data.tracking_number);
+  const trackingReference = data.document_type === "commercial_invoice"
+    ? invoiceNumber ?? cleanText(data.tracking_reference)
+    : data.document_type === "bill_of_lading"
+      ? billReference ?? cleanText(data.tracking_reference)
+      : transportReference ?? billReference ?? invoiceNumber;
+  const origin = cleanText(data.origin) ?? cleanText(data.origin_port);
+  const destination = cleanText(data.destination) ?? cleanText(data.destination_port);
+  const declaredValue = data.total_value ?? data.declared_value;
+  const declaredCurrency = cleanText(data.currency)?.toUpperCase()
+    ?? cleanText(data.declared_currency)?.toUpperCase() ?? null;
+  const normalizedLineItems = data.line_items.map((item) => ({
+    description: cleanText(item.description) ?? "Unlabelled line item",
+    hs_code: cleanText(item.hs_code)?.replace(/[. -]/g, "") ?? null,
+    quantity: item.quantity !== null && Number.isFinite(item.quantity) && item.quantity >= 0 ? item.quantity : null,
+    quantity_unit: cleanText(item.quantity_unit),
+    unit_price: item.unit_price !== null && Number.isFinite(item.unit_price) && item.unit_price >= 0 ? item.unit_price : null,
+    line_total: item.line_total !== null && Number.isFinite(item.line_total) && item.line_total >= 0 ? item.line_total : null,
+    currency: cleanText(item.currency)?.toUpperCase().match(/^[A-Z]{3}$/)?.[0] ?? declaredCurrency
+  }));
+  const flags = [...data.review_flags];
+  for (const field of [...new Set(data.low_confidence_fields)]) {
+    flags.push({
+      code: "LOW_CONFIDENCE_FIELD",
+      field,
+      severity: "review",
+      message: "The extraction model marked this value as low confidence. Verify it against the original source."
+    });
+  }
 
   return {
     document_type: data.document_type,
     classification_source: data.classification_source,
-    shipment_reference: cleanText(data.shipment_reference),
+    shipment_reference: cleanText(data.shipment_reference)
+      ?? (data.document_type === "commercial_invoice" ? invoiceNumber : null)
+      ?? (data.document_type === "consignment_note" ? trackingReference : null),
     bill_of_lading_number: cleanText(data.bill_of_lading_number)?.toUpperCase() ?? null,
     house_bill_of_lading_number: cleanText(data.house_bill_of_lading_number)?.toUpperCase() ?? null,
+    invoice_number: invoiceNumber,
+    invoice_kind: data.invoice_kind,
+    consignment_note_kind: data.consignment_note_kind,
+    tracking_reference: trackingReference?.replace(/\s+/g, "").toUpperCase() ?? null,
     booking_reference: cleanText(data.booking_reference)?.toUpperCase() ?? null,
-    tracking_number: cleanText(data.tracking_number)?.replace(/\s+/g, "").toUpperCase() ?? null,
+    tracking_number: data.document_type === "commercial_invoice"
+      ? null
+      : (cleanText(data.tracking_number) ?? (data.document_type === "consignment_note" ? trackingReference : null))
+        ?.replace(/\s+/g, "").toUpperCase() ?? null,
     carrier: cleanText(data.carrier),
     scac: scacCandidate && /^[A-Z0-9]{4}$/.test(scacCandidate) ? scacCandidate : null,
     vessel_or_flight_number: cleanText(data.vessel_or_flight_number),
     shipper: cleanText(data.shipper),
     consignee: cleanText(data.consignee),
     notify_party: cleanText(data.notify_party),
-    origin_port: cleanText(data.origin_port),
-    destination_port: cleanText(data.destination_port),
+    origin,
+    destination,
+    origin_port: origin,
+    destination_port: destination,
     origin_unlocode: originLocode && /^[A-Z]{2}[A-Z0-9]{3}$/.test(originLocode) ? originLocode : null,
     destination_unlocode: destinationLocode && /^[A-Z]{2}[A-Z0-9]{3}$/.test(destinationLocode) ? destinationLocode : null,
-    container_numbers: [...new Set(data.container_numbers.map((item) => item.trim().toUpperCase()).filter(Boolean))],
+    container_numbers: [...new Set(data.container_numbers.map((item) => item.trim().replace(/\s+/g, "").toUpperCase()).filter(Boolean))],
     gross_weight: data.gross_weight !== null && Number.isFinite(data.gross_weight) && data.gross_weight > 0
       ? data.gross_weight : null,
     weight_unit: normalizeWeightUnit(data.weight_unit),
@@ -130,14 +202,17 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     incoterms: incotermCandidate && validIncoterms.has(incotermCandidate) ? incotermCandidate : null,
     trade_terms: tradeTerms,
     freight_payment_terms: data.freight_payment_terms,
-    declared_value: data.declared_value !== null && Number.isFinite(data.declared_value) && data.declared_value >= 0
-      ? data.declared_value : null,
-    declared_currency: cleanText(data.declared_currency)?.toUpperCase().match(/^[A-Z]{3}$/)?.[0] ?? null,
+    declared_value: declaredValue !== null && Number.isFinite(declaredValue) && declaredValue >= 0 ? declaredValue : null,
+    declared_currency: declaredCurrency?.match(/^[A-Z]{3}$/)?.[0] ?? null,
+    total_value: declaredValue !== null && Number.isFinite(declaredValue) && declaredValue >= 0 ? declaredValue : null,
+    currency: declaredCurrency?.match(/^[A-Z]{3}$/)?.[0] ?? null,
     hs_codes: hsCodes,
-    cargo_description: cleanText(data.cargo_description)
+    cargo_description: cleanText(data.cargo_description),
+    line_items: normalizedLineItems,
+    low_confidence_fields: [...new Set(data.low_confidence_fields)],
+    review_flags: flags.slice(0, 200)
   };
 }
-
 function isPdf(buffer: Buffer) {
   return buffer.subarray(0, 1024).includes(Buffer.from("%PDF-"));
 }
@@ -145,25 +220,48 @@ function isPdf(buffer: Buffer) {
 const MAX_PROVIDER_TEXT_CHARS = 24_000;
 
 const ProviderShipmentFieldsSchema = z.object({
-  document_type: z.enum([
-    "bill_of_lading",
-    "commercial_invoice",
-    "packing_list",
-    "customs_declaration",
-    "other",
-    "unknown"
-  ]),
+  document_type: ShipmentExtractionSchema.shape.document_type,
+  invoice_kind: ShipmentExtractionSchema.shape.invoice_kind,
+  consignment_note_kind: ShipmentExtractionSchema.shape.consignment_note_kind,
+  tracking_reference: z.string().nullable(),
+  invoice_number: z.string().nullable(),
+  shipment_reference: z.string().nullable(),
+  bill_of_lading_number: z.string().nullable(),
+  house_bill_of_lading_number: z.string().nullable(),
+  booking_reference: z.string().nullable(),
   tracking_number: z.string().nullable(),
   carrier: z.string().nullable(),
+  scac: z.string().nullable(),
+  vessel_or_flight_number: z.string().nullable(),
   shipper: z.string().nullable(),
   consignee: z.string().nullable(),
+  notify_party: z.string().nullable(),
+  origin: z.string().nullable(),
+  destination: z.string().nullable(),
   origin_port: z.string().nullable(),
   destination_port: z.string().nullable(),
+  origin_unlocode: z.string().nullable(),
+  destination_unlocode: z.string().nullable(),
   container_numbers: z.array(z.string()).max(100),
   gross_weight: z.number().nullable(),
-  trade_terms: z.string().nullable()
+  weight_unit: z.string().nullable(),
+  net_weight: z.number().nullable(),
+  net_weight_unit: z.string().nullable(),
+  package_count: z.number().nullable(),
+  package_unit: z.string().nullable(),
+  measurement_cbm: z.number().nullable(),
+  incoterms: z.string().nullable(),
+  trade_terms: z.string().nullable(),
+  freight_payment_terms: z.enum(["prepaid", "collect", "third_party"]).nullable(),
+  declared_value: z.number().nullable(),
+  declared_currency: z.string().nullable(),
+  total_value: z.number().nullable(),
+  currency: z.string().nullable(),
+  hs_codes: z.array(z.string()).max(100),
+  cargo_description: z.string().nullable(),
+  line_items: z.array(InvoiceLineItemSchema).max(250),
+  low_confidence_fields: z.array(z.string()).max(100)
 }).strict();
-
 type ProviderShipmentFields = z.infer<typeof ProviderShipmentFieldsSchema>;
 type ExtractionProvider = "groq_api" | "openrouter_api";
 type ProviderConfig = {
@@ -178,35 +276,501 @@ type LocalPdfParse = Awaited<ReturnType<typeof parseFreightPdfDeterministically>
 const providerJsonSchema = {
   type: "object",
   properties: {
-    document_type: {
-      type: "string",
-      enum: ["bill_of_lading", "commercial_invoice", "packing_list", "customs_declaration", "other", "unknown"]
-    },
-    tracking_number: { anyOf: [{ type: "string" }, { type: "null" }] },
-    carrier: { anyOf: [{ type: "string" }, { type: "null" }] },
-    shipper: { anyOf: [{ type: "string" }, { type: "null" }] },
-    consignee: { anyOf: [{ type: "string" }, { type: "null" }] },
-    origin_port: { anyOf: [{ type: "string" }, { type: "null" }] },
-    destination_port: { anyOf: [{ type: "string" }, { type: "null" }] },
-    container_numbers: { type: "array", items: { type: "string" }, maxItems: 100 },
-    gross_weight: { anyOf: [{ type: "number" }, { type: "null" }] },
-    trade_terms: { anyOf: [{ type: "string" }, { type: "null" }] }
+  "document_type": {
+    "type": "string",
+    "enum": [
+      "bill_of_lading",
+      "commercial_invoice",
+      "consignment_note",
+      "packing_list",
+      "customs_declaration",
+      "other",
+      "unknown"
+    ]
   },
-  required: [
-    "document_type",
-    "tracking_number",
-    "carrier",
-    "shipper",
-    "consignee",
-    "origin_port",
-    "destination_port",
-    "container_numbers",
-    "gross_weight",
-    "trade_terms"
-  ],
+  "invoice_kind": {
+    "anyOf": [
+      {
+        "type": "string",
+        "enum": [
+          "commercial",
+          "proforma"
+        ]
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "consignment_note_kind": {
+    "anyOf": [
+      {
+        "type": "string",
+        "enum": [
+          "cmr",
+          "air_waybill",
+          "road_waybill",
+          "courier_waybill",
+          "other"
+        ]
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "tracking_reference": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "invoice_number": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "shipment_reference": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "bill_of_lading_number": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "house_bill_of_lading_number": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "booking_reference": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "tracking_number": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "carrier": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "scac": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "vessel_or_flight_number": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "shipper": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "consignee": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "notify_party": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "origin": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "destination": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "origin_port": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "destination_port": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "origin_unlocode": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "destination_unlocode": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "container_numbers": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    },
+    "maxItems": 100
+  },
+  "gross_weight": {
+    "anyOf": [
+      {
+        "type": "number"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "weight_unit": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "net_weight": {
+    "anyOf": [
+      {
+        "type": "number"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "net_weight_unit": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "package_count": {
+    "anyOf": [
+      {
+        "type": "number"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "package_unit": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "measurement_cbm": {
+    "anyOf": [
+      {
+        "type": "number"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "incoterms": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "trade_terms": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "freight_payment_terms": {
+    "anyOf": [
+      {
+        "type": "string",
+        "enum": [
+          "prepaid",
+          "collect",
+          "third_party"
+        ]
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "declared_value": {
+    "anyOf": [
+      {
+        "type": "number"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "declared_currency": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "total_value": {
+    "anyOf": [
+      {
+        "type": "number"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "currency": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "hs_codes": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    },
+    "maxItems": 100
+  },
+  "cargo_description": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ]
+  },
+  "line_items": {
+    "type": "array",
+    "maxItems": 250,
+    "items": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "hs_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quantity_unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit_price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "line_total": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "description",
+        "hs_code",
+        "quantity",
+        "quantity_unit",
+        "unit_price",
+        "line_total",
+        "currency"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "low_confidence_fields": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    },
+    "maxItems": 100
+  }
+},
+  required: ["document_type","invoice_kind","consignment_note_kind","tracking_reference","invoice_number","shipment_reference","bill_of_lading_number","house_bill_of_lading_number","booking_reference","tracking_number","carrier","scac","vessel_or_flight_number","shipper","consignee","notify_party","origin","destination","origin_port","destination_port","origin_unlocode","destination_unlocode","container_numbers","gross_weight","weight_unit","net_weight","net_weight_unit","package_count","package_unit","measurement_cbm","incoterms","trade_terms","freight_payment_terms","declared_value","declared_currency","total_value","currency","hs_codes","cargo_description","line_items","low_confidence_fields"],
   additionalProperties: false
 };
-
 function getExtractionProviders(): ProviderConfig[] {
   const providers: ProviderConfig[] = [];
   const groqKey = process.env.GROQ_API_KEY?.trim();
