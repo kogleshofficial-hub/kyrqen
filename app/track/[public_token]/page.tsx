@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { BrandMark } from "@/components/BrandMark";
 
 export const metadata: Metadata = {
   title: "Shipment tracking | KYRQEN",
@@ -114,10 +115,7 @@ export default async function PublicTrackingPage({
     <main className="min-h-screen bg-[#FAFAFA] px-4 py-8 text-slate-950 sm:px-6 sm:py-12">
       <div className="mx-auto w-full max-w-3xl">
         <header className="mb-7 flex items-center justify-between gap-3">
-          <a href="/" className="flex items-center gap-2.5" aria-label="KYRQEN home">
-            <span className="grid h-9 w-9 place-items-center rounded-lg bg-slate-950 text-base font-bold text-white">K</span>
-            <span className="text-lg font-semibold tracking-[0.12em]">KYRQEN</span>
-          </a>
+          <BrandMark />
           <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[9px] font-bold tracking-[0.12em] text-slate-700">PUBLIC SHIPMENT STATUS</span>
         </header>
 
