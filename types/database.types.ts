@@ -1229,6 +1229,7 @@ export type Database = {
       document_type:
         | "bill_of_lading"
         | "commercial_invoice"
+        | "consignment_note"
         | "packing_list"
         | "customs_declaration"
         | "other"
@@ -1378,6 +1379,7 @@ export const Constants = {
       document_type: [
         "bill_of_lading",
         "commercial_invoice",
+        "consignment_note",
         "packing_list",
         "customs_declaration",
         "other",

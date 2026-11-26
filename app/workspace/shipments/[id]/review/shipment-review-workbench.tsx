@@ -32,6 +32,14 @@ type EvidenceRecord = {
 
 const FIELD_LABELS: Record<string, string> = {
   document_type: "Document type",
+  tracking_reference: "Unified document reference",
+  invoice_number: "Invoice number",
+  invoice_kind: "Invoice type",
+  consignment_note_kind: "Consignment note subtype",
+  origin: "Origin (port / airport / receipt place)",
+  destination: "Destination (port / airport / delivery place)",
+  total_value: "Invoice total value",
+  currency: "Invoice currency",
   bill_of_lading_number: "Master Bill of Lading",
   house_bill_of_lading_number: "House Bill of Lading",
   booking_reference: "Booking reference",
@@ -68,7 +76,8 @@ const GROUPS: Array<{ title: string; keys: string[] }> = [
   {
     title: "Document & references",
     keys: [
-      "document_type", "bill_of_lading_number", "house_bill_of_lading_number",
+      "document_type", "tracking_reference", "invoice_number", "invoice_kind",
+      "consignment_note_kind", "bill_of_lading_number", "house_bill_of_lading_number",
       "booking_reference", "shipment_reference", "tracking_number"
     ]
   },
@@ -76,8 +85,8 @@ const GROUPS: Array<{ title: string; keys: string[] }> = [
     title: "Parties, carrier & routing",
     keys: [
       "shipper", "consignee", "notify_party", "carrier", "scac",
-      "vessel_or_flight_number", "origin_port", "origin_unlocode",
-      "destination_port", "destination_unlocode"
+      "vessel_or_flight_number", "origin", "origin_port", "origin_unlocode",
+      "destination", "destination_port", "destination_unlocode"
     ]
   },
   {
@@ -85,7 +94,7 @@ const GROUPS: Array<{ title: string; keys: string[] }> = [
     keys: [
       "container_numbers", "gross_weight", "weight_unit", "net_weight",
       "net_weight_unit", "package_count", "package_unit", "measurement_cbm",
-      "cargo_description", "hs_codes"
+      "cargo_description", "hs_codes", "total_value", "currency"
     ]
   },
   {
@@ -104,10 +113,10 @@ function readable(value: string): string {
 function documentTypeLabel(value: string): string {
   const labels: Record<string, string> = {
     bill_of_lading: "Bill of Lading",
-    commercial_invoice: "Commercial Invoice",
+    commercial_invoice: "Commercial / Proforma Invoice",
+    consignment_note: "Consignment Note (CMR / AWB / Waybill)",
     packing_list: "Packing List",
     customs_declaration: "Customs Declaration",
-    consignment_note: "Consignment Note",
     delivery_order: "Delivery Order",
     air_waybill: "Air Waybill",
     other: "Other",
@@ -124,7 +133,7 @@ function displayValue(value: unknown, key: string, data: Record<string, unknown>
     if (key === "gross_weight") return value.toLocaleString("en-US") + " " + String(data.weight_unit ?? "");
     if (key === "net_weight") return value.toLocaleString("en-US") + " " + String(data.net_weight_unit ?? data.weight_unit ?? "");
     if (key === "measurement_cbm") return value.toLocaleString("en-US") + " CBM";
-    if (key === "declared_value") return value.toLocaleString("en-US") + " " + String(data.declared_currency ?? "");
+    if (key === "declared_value" || key === "total_value") return value.toLocaleString("en-US") + " " + String(data.currency ?? data.declared_currency ?? "");
     if (key === "package_count") return value.toLocaleString("en-US") + (data.package_unit ? " " + String(data.package_unit) : "");
     return value.toLocaleString("en-US");
   }
@@ -191,6 +200,17 @@ export function ShipmentReviewWorkbench({
   const [selectedField, setSelectedField] = useState(initialField);
   const [proposedValue, setProposedValue] = useState(() => jsonForCorrection(firstDocument?.extracted_data?.[initialField]));
   const evidence = selectedDocument?.field_evidence?.[selectedField] as EvidenceRecord | undefined;
+  const lineItems = Array.isArray(extraction.line_items)
+    ? extraction.line_items as Array<Record<string, unknown>>
+    : [];
+  const reviewFlags = Array.isArray(extraction.review_flags)
+    ? extraction.review_flags as Array<Record<string, unknown>>
+    : [];
+  const nonCorrectableFields = new Set([
+    "document_type", "tracking_reference", "invoice_number", "invoice_kind",
+    "consignment_note_kind", "origin", "destination", "total_value", "currency",
+    "line_items", "low_confidence_fields", "review_flags"
+  ]);
 
   const availableFields = useMemo(() => {
     const keys = Object.keys(extraction);
@@ -342,6 +362,57 @@ export function ShipmentReviewWorkbench({
                 })}
               </div>
 
+              {lineItems.length > 0 ? (
+                <section className="review-field-group">
+                  <h3>Commercial invoice line items ({lineItems.length})</h3>
+                  <div className="shipment-table-wrap">
+                    <table className="shipment-table">
+                      <thead>
+                        <tr><th>DESCRIPTION</th><th>HS CODE</th><th>QUANTITY</th><th>UNIT PRICE</th><th>LINE TOTAL</th><th>CURRENCY</th></tr>
+                      </thead>
+                      <tbody>
+                        {lineItems.map((item, index) => (
+                          <tr key={String(index)}>
+                            <td>{String(item.description ?? "Not extracted")}</td>
+                            <td>{String(item.hs_code ?? "—")}</td>
+                            <td>{item.quantity === null || item.quantity === undefined
+                              ? "—"
+                              : String(item.quantity) + (item.quantity_unit ? " " + String(item.quantity_unit) : "")}</td>
+                            <td>{item.unit_price === null || item.unit_price === undefined
+                              ? "—"
+                              : Number(item.unit_price).toLocaleString("en-US")}</td>
+                            <td>{item.line_total === null || item.line_total === undefined
+                              ? "—"
+                              : Number(item.line_total).toLocaleString("en-US")}</td>
+                            <td>{String(item.currency ?? extraction.currency ?? "—")}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              ) : null}
+
+              {reviewFlags.length > 0 ? (
+                <section className="review-field-group">
+                  <h3>Operator review flags ({reviewFlags.length})</h3>
+                  <div className="review-finding-list">
+                    {reviewFlags.map((flag, index) => (
+                      <article className="review-finding-card" key={String(index)}>
+                        <div className="review-finding-title-row">
+                          <div>
+                            <span className="review-severity review-severity-warning">{String(flag.severity ?? "review")}</span>
+                            <h3>{String(flag.field ?? "Field")}</h3>
+                          </div>
+                          <span className="review-finding-status">{String(flag.code ?? "Review")}</span>
+                        </div>
+                        <p>{String(flag.message ?? "Verify this value against the original PDF.")}</p>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+
               <section className="review-correction-editor">
                 <div className="review-editor-heading">
                   <div>
@@ -368,7 +439,7 @@ export function ShipmentReviewWorkbench({
                   )}
                 </div>
 
-                {canReview ? (
+                {canReview && !nonCorrectableFields.has(selectedField) ? (
                   <form action={proposeFieldCorrectionAction} className="review-correction-form">
                     <input type="hidden" name="shipmentId" value={shipmentId}/>
                     <input type="hidden" name="documentId" value={selectedDocument.id}/>
@@ -403,7 +474,9 @@ export function ShipmentReviewWorkbench({
                   </form>
                 ) : (
                   <div className="review-readonly-note">
-                    Your workspace role is read-only for corrections. An owner, admin or operator must submit and decide changes.
+                    {canReview
+                      ? "This is a structured extraction field. Verify or resolve it against the original PDF; this workbench does not write it through the shipment-field correction API."
+                      : "Your workspace role is read-only for corrections. An owner, admin or operator must submit and decide changes."}
                   </div>
                 )}
               </section>

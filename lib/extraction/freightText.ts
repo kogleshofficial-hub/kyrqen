@@ -3,6 +3,7 @@ import { validateISO6346ContainerNumber } from "../compliance/iso6346.ts";
 export type FreightDocumentType =
   | "bill_of_lading"
   | "commercial_invoice"
+  | "consignment_note"
   | "packing_list"
   | "customs_declaration"
   | "other"
@@ -47,6 +48,29 @@ export type FreightTextExtraction = {
   declared_currency: string | null;
   hs_codes: string[];
   cargo_description: string | null;
+  invoice_number: string | null;
+  invoice_kind: "commercial" | "proforma" | null;
+  consignment_note_kind: "cmr" | "air_waybill" | "road_waybill" | "courier_waybill" | "other" | null;
+  tracking_reference: string | null;
+  origin: string | null;
+  destination: string | null;
+  total_value: number | null;
+  currency: string | null;
+  line_items: Array<{
+    description: string;
+    hs_code: string | null;
+    quantity: number | null;
+    quantity_unit: string | null;
+    unit_price: number | null;
+    line_total: number | null;
+    currency: string | null;
+  }>;
+  review_flags: Array<{
+    code: string;
+    field: string;
+    severity: "warning" | "review";
+    message: string;
+  }>;
 };
 
 export type FreightTextParseResult = {
@@ -107,8 +131,12 @@ const LABEL_ALIASES = {
     "Booking Number", "Booking No"
   ],
   tracking_number: [
-    "Carrier Tracking Number", "Tracking Number", "Tracking No",
-    "Waybill Number", "Waybill No"
+    "Air Waybill Number", "Air Waybill No", "Air Waybill #", "AWB Number", "AWB No", "AWB #",
+    "Master Air Waybill Number", "Master Air Waybill No", "House Air Waybill Number",
+    "Consignment Note Number", "Consignment Note No", "CN Number", "CN No",
+    "CMR Number", "CMR No", "Road Waybill Number", "Road Waybill No",
+    "Courier Waybill Number", "Courier Waybill No", "Carrier Tracking Number",
+    "Tracking Number", "Tracking No", "Waybill Number", "Waybill No"
   ],
   carrier: ["Ocean Carrier", "Shipping Line", "Carrier Name", "Carrier"],
   scac: ["SCAC Code", "SCAC"],
@@ -120,11 +148,15 @@ const LABEL_ALIASES = {
   consignee: ["Consignee / Importer", "Consignee/Importer", "Consignee", "Importer", "Buyer"],
   notify_party: ["Notify Party", "Also Notify"],
   origin_port: [
-    "Port of Loading", "Port of Load", "Loading Port", "Place of Receipt", "Origin Port"
+    "Airport of Departure", "Airport of Origin", "Departure Airport", "Origin Airport",
+    "Port of Loading", "Port of Load", "Loading Port", "Place of Receipt",
+    "Place of Taking Over", "Origin Place", "Place of Origin", "Origin"
   ],
   destination_port: [
+    "Airport of Destination", "Destination Airport", "Arrival Airport",
     "Port of Discharge", "Discharge Port", "Port of Destination",
-    "Place of Delivery", "Final Destination", "Destination Port"
+    "Place of Delivery", "Place of Final Destination", "Final Destination",
+    "Delivery Place", "Destination Port", "Destination"
   ],
   origin_unlocode: ["Origin UN/LOCODE", "Port of Loading UN/LOCODE", "UN/LOCODE of Origin"],
   destination_unlocode: ["Destination UN/LOCODE", "Port of Discharge UN/LOCODE", "UN/LOCODE of Destination"],
@@ -140,11 +172,18 @@ const LABEL_ALIASES = {
   freight_payment_terms: [
     "Freight Payment Terms", "Payment of Freight", "Freight Terms", "Freight"
   ],
-  declared_value: ["Invoice Total", "Total Invoice Value", "Total Amount", "Declared Value", "Invoice Value"],
-  declared_currency: ["Currency", "Invoice Currency", "Currency Code"],
+  declared_value: [
+    "Total Declared Value", "Invoice Total", "Total Invoice Value", "Grand Total",
+    "Total Amount Due", "Total Amount", "Declared Value", "Invoice Value"
+  ],
+  declared_currency: ["Invoice Currency", "Currency Code", "Currency"],
   hs_codes: ["HS Code", "HS Codes", "Harmonized System Code", "Tariff Code"],
   cargo_description: [
     "Description of Goods", "Cargo Description", "Goods Description", "Commodity Description"
+  ],
+  invoice_number: [
+    "Commercial Invoice Number", "Commercial Invoice No", "Proforma Invoice Number",
+    "Proforma Invoice No", "Proforma Invoice No.", "Commercial Invoice No.", "Invoice Number", "Invoice No", "Invoice No.", "Invoice #"
   ]
 } as const;
 
@@ -266,6 +305,14 @@ function classifyDocument(lines: string[], fileName: string): {
   const headingCandidates: Array<{ type: FreightDocumentType; pattern: RegExp }> = [
     { type: "bill_of_lading", pattern: /^(?:(?:ORIGINAL|COPY|NON NEGOTIABLE|NEGOTIABLE) )?(?:OCEAN )?BILL OF LADING(?: SEA WAYBILL)?$/ },
     { type: "bill_of_lading", pattern: /^SEA WAYBILL$/ },
+    { type: "consignment_note", pattern: /^(?:AIR )?WAYBILL$/ },
+    { type: "consignment_note", pattern: /^(?:AIR )?WAY BILL$/ },
+    { type: "consignment_note", pattern: /^(?:HOUSE |MASTER )?(?:AIR )?WAYBILL$/ },
+    { type: "consignment_note", pattern: /^(?:ROAD )?(?:CONSIGNMENT NOTE|WAYBILL)$/ },
+    { type: "consignment_note", pattern: /^(?:INTERNATIONAL )?CMR(?: CONSIGNMENT NOTE)?$/ },
+    { type: "consignment_note", pattern: /^COURIER WAYBILL$/ },
+    { type: "consignment_note", pattern: /^CONSIGNMENT NOTE$/ },
+    { type: "commercial_invoice", pattern: /^(?:PRO ?FORMA|PROFORMA) INVOICE$/ },
     { type: "commercial_invoice", pattern: /^(?:COMMERCIAL )?INVOICE$/ },
     { type: "packing_list", pattern: /^(?:DETAILED )?PACKING LIST$/ },
     { type: "customs_declaration", pattern: /^(?:CUSTOMS|IMPORT|EXPORT) DECLARATION$/ }
@@ -280,7 +327,10 @@ function classifyDocument(lines: string[], fileName: string): {
   if (/\b(?:bill of lading|b l|bol|sea waybill)\b/.test(name)) {
     return { type: "bill_of_lading", source: "file_name" };
   }
-  if (/\bcommercial invoice\b/.test(name)) {
+  if (/\b(?:consignment note|cmr|air waybill|awb|road waybill|courier waybill)\b/.test(name)) {
+    return { type: "consignment_note", source: "file_name" };
+  }
+  if (/\b(?:commercial invoice|pro ?forma invoice|invoice)\b/.test(name)) {
     return { type: "commercial_invoice", source: "file_name" };
   }
   if (/\bpacking list\b/.test(name)) {
@@ -290,6 +340,10 @@ function classifyDocument(lines: string[], fileName: string): {
     return { type: "customs_declaration", source: "file_name" };
   }
   return { type: "unknown", source: "unclassified" };
+}
+
+function titleLinesForKind(lines: string[]): string {
+  return lines.slice(0, 18).join(" ").toUpperCase();
 }
 
 function parseWeight(value: string | null): { amount: number | null; unit: string | null } {
@@ -381,6 +435,7 @@ export function parseFreightDocumentText(text: string, fileName = ""): FreightTe
   const cbmRaw = readAndRecord(lines, "measurement_cbm", evidence);
   const declaredRaw = readAndRecord(lines, "declared_value", evidence);
   const currencyRaw = readAndRecord(lines, "declared_currency", evidence);
+  const invoiceNumber = readAndRecord(lines, "invoice_number", evidence);
   const hsRaw = readAndRecord(lines, "hs_codes", evidence);
   const cargo = readAndRecord(lines, "cargo_description", evidence);
   const terms = extractTerms(lines, evidence);
@@ -402,6 +457,20 @@ export function parseFreightDocumentText(text: string, fileName = ""): FreightTe
   const originLocode = originLocodeRaw?.replace(/\s+/g, "").toUpperCase() ?? null;
   const destinationLocode = destinationLocodeRaw?.replace(/\s+/g, "").toUpperCase() ?? null;
 
+  const titleText = titleLinesForKind(lines);
+  const invoiceKind: FreightTextExtraction["invoice_kind"] = /PRO\s*FORMA|PROFORMA/.test(titleText) ? "proforma"
+    : classification.type === "commercial_invoice" ? "commercial" : null;
+  const consignmentKind: FreightTextExtraction["consignment_note_kind"] =
+    /\bCMR\b/.test(titleText) ? "cmr"
+      : /AIR\s*WAY\s*BILL|\bAWB\b/.test(titleText) ? "air_waybill"
+        : /COURIER/.test(titleText) ? "courier_waybill"
+          : /ROAD\s*(?:WAY\s*BILL|CONSIGNMENT)|\bCMR\b/.test(titleText) ? "road_waybill"
+            : classification.type === "consignment_note" ? "other" : null;
+  const reference = classification.type === "commercial_invoice"
+    ? invoiceNumber
+    : classification.type === "consignment_note"
+      ? tracking
+      : billOfLading ?? houseBill;
   const extraction: FreightTextExtraction = {
     document_type: classification.type,
     classification_source: classification.source,
@@ -433,7 +502,24 @@ export function parseFreightDocumentText(text: string, fileName = ""): FreightTe
     declared_value: Number.isFinite(declaredAmount) && declaredAmount >= 0 ? declaredAmount : null,
     declared_currency: /^[A-Z]{3}$/.test(currency) ? currency : null,
     hs_codes: [...new Set(hsCodes)],
-    cargo_description: cargo
+    cargo_description: cargo,
+    invoice_number: invoiceNumber,
+    invoice_kind: invoiceKind,
+    consignment_note_kind: consignmentKind,
+    tracking_reference: reference,
+    origin: origin,
+    destination: destination,
+    total_value: Number.isFinite(declaredAmount) && declaredAmount >= 0 ? declaredAmount : null,
+    currency: /^[A-Z]{3}$/.test(currency) ? currency : null,
+    line_items: [],
+    review_flags: classification.type === "commercial_invoice"
+      ? [{
+          code: "LINE_ITEMS_NOT_DETERMINISTICALLY_PARSED",
+          field: "line_items",
+          severity: "review",
+          message: "Invoice line items require structured extraction or operator review; deterministic text parsing did not identify a reliable item table."
+        }]
+      : []
   };
 
   const invalidContainerNumbers = extraction.container_numbers

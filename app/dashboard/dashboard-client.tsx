@@ -87,6 +87,10 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
     title: "Document & references",
     fields: [
       ["document_type", "Document type"],
+      ["tracking_reference", "Unified document reference"],
+      ["invoice_number", "Invoice number"],
+      ["invoice_kind", "Invoice type"],
+      ["consignment_note_kind", "Consignment note subtype"],
       ["bill_of_lading_number", "Master Bill of Lading"],
       ["house_bill_of_lading_number", "House Bill of Lading"],
       ["booking_reference", "Booking reference"],
@@ -103,9 +107,11 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
       ["carrier", "Carrier"],
       ["scac", "SCAC"],
       ["vessel_or_flight_number", "Vessel / voyage / flight"],
-      ["origin_port", "Port of loading / origin"],
+      ["origin", "Origin (port / airport / receipt place)"],
+      ["origin_port", "Normalized origin / port"],
       ["origin_unlocode", "Origin UN/LOCODE"],
-      ["destination_port", "Port of discharge / destination"],
+      ["destination", "Destination (port / airport / delivery place)"],
+      ["destination_port", "Normalized destination / port"],
       ["destination_unlocode", "Destination UN/LOCODE"]
     ]
   },
@@ -126,8 +132,10 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
     fields: [
       ["incoterms", "Incoterms"],
       ["freight_payment_terms", "Freight payment"],
-      ["declared_value", "Declared / invoice value"],
-      ["declared_currency", "Currency"]
+      ["total_value", "Invoice total value"],
+      ["currency", "Invoice currency"],
+      ["declared_value", "Legacy declared value"],
+      ["declared_currency", "Legacy declared currency"]
     ]
   }
 ];
@@ -140,7 +148,8 @@ function documentTypeLabel(value: unknown) {
   if (typeof value !== "string") return "Unclassified";
   const labels: Record<string, string> = {
     bill_of_lading: "Bill of Lading",
-    commercial_invoice: "Commercial Invoice",
+    commercial_invoice: "Commercial / Proforma Invoice",
+    consignment_note: "Consignment Note (CMR / AWB / Waybill)",
     packing_list: "Packing List",
     customs_declaration: "Customs Declaration",
     other: "Other",
@@ -163,7 +172,7 @@ function formatValue(value: unknown, key: string, extraction: ExtractionData): s
     if (key === "gross_weight") return value.toLocaleString("en-US") + " " + String(extraction.weight_unit ?? "");
     if (key === "net_weight") return value.toLocaleString("en-US") + " " + String(extraction.net_weight_unit ?? extraction.weight_unit ?? "");
     if (key === "measurement_cbm") return value.toLocaleString("en-US") + " CBM";
-    if (key === "declared_value") return value.toLocaleString("en-US") + " " + String(extraction.declared_currency ?? "");
+    if (key === "declared_value" || key === "total_value") return value.toLocaleString("en-US") + " " + String(extraction.currency ?? extraction.declared_currency ?? "");
     if (key === "package_count") return value.toLocaleString("en-US") + (extraction.package_unit ? " " + String(extraction.package_unit) : "");
     return value.toLocaleString("en-US");
   }
@@ -284,7 +293,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
             <label className="upload-drop" htmlFor="shipment-pdf">
               <span className="upload-icon">↑</span>
               <strong>{file ? file.name : "Choose a shipping document"}</strong>
-              <span>{file ? formatFileSize(file.size) + " selected" : "PDF only · Bill of Lading, invoice, packing list"}</span>
+              <span>{file ? formatFileSize(file.size) + " selected" : "PDF only · B/L, invoice, AWB, CMR, road waybill, packing list"}</span>
               <input
                 ref={fileInputRef}
                 id="shipment-pdf"
@@ -324,7 +333,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 </div>
                 <p className="extraction-review-note">
                   {result.validation?.requires_human_review
-                    ? "Review required: resolve the missing fields or validation issues. No shipment record has been created."
+                    ? "Operator review required: inspect the missing or low-confidence fields and compare them with the original PDF. No shipment record has been created."
                     : "Extraction is awaiting an authorized operator's approval. No shipment record has been created yet."}
                 </p>
 
@@ -362,6 +371,62 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                       </section>
                     ))}
                   </div>
+                ) : null}
+
+                {result.extraction && Array.isArray(result.extraction.line_items) ? (
+                  <section className="extraction-group">
+                    <h3>Invoice line items ({result.extraction.line_items.length})</h3>
+                    {result.extraction.line_items.length > 0 ? (
+                      <div className="shipment-table-wrap">
+                        <table className="shipment-table">
+                          <thead>
+                            <tr><th>DESCRIPTION</th><th>HS CODE</th><th>QUANTITY</th><th>UNIT PRICE</th><th>LINE TOTAL</th><th>CURRENCY</th></tr>
+                          </thead>
+                          <tbody>
+                            {result.extraction.line_items.map((rawItem, index) => {
+                              const item = rawItem && typeof rawItem === "object"
+                                ? rawItem as Record<string, unknown>
+                                : {};
+                              return (
+                                <tr key={String(index)}>
+                                  <td>{String(item.description ?? "Not extracted")}</td>
+                                  <td>{String(item.hs_code ?? "—")}</td>
+                                  <td>{item.quantity === null || item.quantity === undefined
+                                    ? "—"
+                                    : String(item.quantity) + (item.quantity_unit ? " " + String(item.quantity_unit) : "")}</td>
+                                  <td>{item.unit_price === null || item.unit_price === undefined ? "—" : Number(item.unit_price).toLocaleString("en-US")}</td>
+                                  <td>{item.line_total === null || item.line_total === undefined ? "—" : Number(item.line_total).toLocaleString("en-US")}</td>
+                                  <td>{String(item.currency ?? result.extraction?.currency ?? "—")}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="extraction-warning">No reliably identified invoice rows. Review the invoice table manually; Kyrqen will not invent line items.</p>
+                    )}
+                  </section>
+                ) : null}
+
+                {result.extraction && Array.isArray(result.extraction.review_flags) && result.extraction.review_flags.length > 0 ? (
+                  <section className="discrepancy-panel" aria-label="Extraction review flags">
+                    <div className="discrepancy-heading">
+                      <h3>Extraction review flags</h3>
+                      <span>{result.extraction.review_flags.length} flag(s)</span>
+                    </div>
+                    {result.extraction.review_flags.map((rawFlag, index) => {
+                      const flag = rawFlag && typeof rawFlag === "object"
+                        ? rawFlag as Record<string, unknown>
+                        : {};
+                      return (
+                        <div className="extraction-warning" key={String(index)}>
+                          <strong>{String(flag.field ?? "Field")} · {String(flag.severity ?? "review")}</strong>
+                          <span>{String(flag.message ?? "Verify this value against the source document.")}</span>
+                        </div>
+                      );
+                    })}
+                  </section>
                 ) : null}
 
                 {result.invalid_container_numbers?.map((item) => (
