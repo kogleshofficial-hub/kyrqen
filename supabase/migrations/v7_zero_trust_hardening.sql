@@ -446,6 +446,67 @@ create trigger audit_logs_prevent_mutation
 
 revoke update, delete, truncate on table public.audit_logs from public, anon, authenticated;
 
+create or replace function private.prevent_document_shipment_link_bypass()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if old.shipment_id is distinct from new.shipment_id
+     and new.shipment_id is not null
+     and (
+       pg_catalog.current_setting('kyrqen.approval_document_id', true) is distinct from new.id::text
+       or new.extraction_review_status is distinct from 'approved'
+       or new.approved_by is distinct from (select auth.uid())
+       or new.approved_at is null
+     ) then
+    raise exception using
+      errcode = '42501',
+      message = 'A source document can only be linked to a shipment by the atomic approval transaction.';
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function private.prevent_document_shipment_link_bypass() from public, anon, authenticated;
+drop trigger if exists documents_prevent_direct_shipment_link on public.documents;
+create trigger documents_prevent_direct_shipment_link
+  before update of shipment_id on public.documents
+  for each row execute function private.prevent_document_shipment_link_bypass();
+
+create or replace function private.prevent_document_source_metadata_mutation()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+begin
+  if current_user not in ('postgres', 'service_role')
+    and (
+      new.sha256 is distinct from old.sha256
+      or new.file_sha256 is distinct from old.file_sha256
+      or new.storage_bucket is distinct from old.storage_bucket
+      or new.storage_path is distinct from old.storage_path
+      or new.file_name is distinct from old.file_name
+      or new.content_type is distinct from old.content_type
+      or new.file_size is distinct from old.file_size
+      or new.uploaded_by is distinct from old.uploaded_by
+    ) then
+    raise exception using
+      errcode = '42501',
+      message = 'Original document file metadata and SHA-256 fingerprints cannot be changed.';
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function private.prevent_document_source_metadata_mutation() from public, anon, authenticated;
+drop trigger if exists documents_prevent_source_metadata_mutation on public.documents;
+create trigger documents_prevent_source_metadata_mutation
+  before update on public.documents
+  for each row execute function private.prevent_document_source_metadata_mutation();
+
 create or replace function private.prevent_reviewed_document_mutation()
 returns trigger
 language plpgsql
@@ -747,8 +808,24 @@ security definer
 set search_path = public, pg_temp
 as $function$
 begin
-  if old.extraction_review_status is distinct from 'pending'
-    or new.extraction_review_status is distinct from 'approved' then
+  if old.extraction_review_status is distinct from 'pending' then
+    return new;
+  end if;
+
+  if new.extraction_review_status = 'rejected' then
+    if pg_catalog.current_setting('kyrqen.reject_document_id', true) is distinct from new.id::text
+      or (select auth.uid()) is null
+      or not private.is_org_member(
+        new.organization_id,
+        array['owner', 'admin', 'ops']::public.organization_role[]
+      ) then
+      raise exception using errcode = '42501',
+        message = 'A pending document can only be rejected through the authorized rejection transaction.';
+    end if;
+    return new;
+  end if;
+
+  if new.extraction_review_status is distinct from 'approved' then
     return new;
   end if;
 
@@ -919,7 +996,9 @@ begin
     raise exception using errcode = '55000', message = 'Only pending, unlinked documents can be rejected.';
   end if;
 
+  perform pg_catalog.set_config('kyrqen.reject_document_id', v_document.id::text, true);
   perform public.review_kyrqen_document(p_document_id, 'reject');
+  perform pg_catalog.set_config('kyrqen.reject_document_id', '', true);
 end;
 $function$;
 
