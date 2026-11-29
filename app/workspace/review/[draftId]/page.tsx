@@ -248,11 +248,21 @@ export default async function DraftReviewPage({
                             : null}
                         {source.bounding_box && typeof source.bounding_box === "object" ? (
                           <em>
-                            Normalized source box: {Number((source.bounding_box as Record<string, unknown>).x ?? 0).toFixed(4)},
+                            Normalized source-line box: {Number((source.bounding_box as Record<string, unknown>).x ?? 0).toFixed(4)},
                             {Number((source.bounding_box as Record<string, unknown>).y ?? 0).toFixed(4)},
                             {Number((source.bounding_box as Record<string, unknown>).width ?? 0).toFixed(4)},
                             {Number((source.bounding_box as Record<string, unknown>).height ?? 0).toFixed(4)}
                           </em>
+                        ) : null}
+                        {typeof source.page_number === "number" && source.source_document_id === document.id ? (
+                          <a
+                            className="draft-source-page-link"
+                            href={"/api/documents/" + document.id + "/download?inline=1#page=" + source.page_number}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Open source page {source.page_number} ↗
+                          </a>
                         ) : null}
                         <em>Confidence score: {typeof source.confidence_score === "number" ? source.confidence_score.toFixed(2) : "not calibrated"}</em>
                       </article>
