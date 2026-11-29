@@ -160,10 +160,15 @@ export async function reviewDocumentAction(formData: FormData) {
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) redirect("/login");
 
-  const { data, error } = await supabase.rpc("review_kyrqen_document", {
-    p_document_id: documentId,
-    p_decision: decision
-  });
+  const overrideReason = String(formData.get("overrideReason") ?? "").trim();
+  const { data, error } = decision === "approve"
+    ? await supabase.rpc("approve_shipment_draft", {
+        p_document_id: documentId,
+        p_override_reason: overrideReason || null
+      })
+    : await supabase.rpc("reject_kyrqen_document", {
+        p_document_id: documentId
+      });
 
   if (error) {
     console.error("[Kyrqen] Document review failed:", error.code);
