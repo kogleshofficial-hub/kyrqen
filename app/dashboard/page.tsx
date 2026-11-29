@@ -32,6 +32,13 @@ type DocumentRecord = {
   file_size: number;
   missing_fields: string[];
   processing_error: string | null;
+  extracted_data: Record<string, unknown> | null;
+  field_evidence: Record<string, {
+    source_line: string;
+    matched_label: string;
+    line_number: number;
+    method: string;
+  }> | null;
   created_at: string;
 };
 
@@ -70,7 +77,7 @@ export default async function DashboardPage({
         .limit(30),
       supabase
         .from("documents")
-        .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, approved_at, file_name, file_size, missing_fields, processing_error, created_at", { count: "exact" })
+        .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, approved_at, file_name, file_size, missing_fields, processing_error, extracted_data, field_evidence, created_at", { count: "exact" })
         .in("organization_id", organizationIds)
         .order("created_at", { ascending: false })
         .limit(20),
