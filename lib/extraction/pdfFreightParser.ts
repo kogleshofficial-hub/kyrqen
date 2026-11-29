@@ -44,19 +44,24 @@ async function buildPositionedEvidencePages(
   for (let index = 0; index < positioned.items.length; index += 1) {
     const pageNumber = index + 1;
     const page = await pdf.getPage(pageNumber);
-    const viewport = page.getViewport({ scale: 1, rotation: 0 });
+    const viewport = page.getViewport({ scale: 1 });
+    const transform = viewport.transform;
+    const transformPoint = (x: number, y: number) => ({
+      x: transform[0] * x + transform[2] * y + transform[4],
+      y: transform[1] * x + transform[3] * y + transform[5]
+    });
 
     const items = positioned.items[index].map((item) => {
-      const rectangle = viewport.convertToViewportRectangle([
-        item.x,
-        item.y,
-        item.x + item.width,
-        item.y + item.height
-      ]);
-      const x1 = Math.min(rectangle[0], rectangle[2]);
-      const y1 = Math.min(rectangle[1], rectangle[3]);
-      const x2 = Math.max(rectangle[0], rectangle[2]);
-      const y2 = Math.max(rectangle[1], rectangle[3]);
+      const corners = [
+        transformPoint(item.x, item.y),
+        transformPoint(item.x + item.width, item.y),
+        transformPoint(item.x, item.y + item.height),
+        transformPoint(item.x + item.width, item.y + item.height)
+      ];
+      const x1 = Math.min(...corners.map((point) => point.x));
+      const y1 = Math.min(...corners.map((point) => point.y));
+      const x2 = Math.max(...corners.map((point) => point.x));
+      const y2 = Math.max(...corners.map((point) => point.y));
 
       return {
         str: item.str,
