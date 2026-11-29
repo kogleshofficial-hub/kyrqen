@@ -148,12 +148,25 @@ async function refreshShipmentDiscrepancies(
   return true;
 }
 
+function reviewReturnPath(formData: FormData): string {
+  const candidate = String(formData.get("returnTo") ?? "");
+  if (candidate === "/workspace/queue" || candidate === "/dashboard") return candidate;
+  if (/^\/workspace\/review\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidate)) {
+    return candidate;
+  }
+  if (/^\/workspace\/shipments\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidate)) {
+    return candidate;
+  }
+  return "/dashboard";
+}
+
 export async function reviewDocumentAction(formData: FormData) {
   const documentId = String(formData.get("documentId") ?? "");
   const decision = String(formData.get("decision") ?? "");
+  const returnTo = reviewReturnPath(formData);
 
   if (!DOCUMENT_ID_PATTERN.test(documentId) || !["approve", "reject"].includes(decision)) {
-    redirect("/dashboard?review_error=invalid");
+    redirect(returnTo + "?review_error=invalid");
   }
 
   const supabase = await createClient();
@@ -175,7 +188,7 @@ export async function reviewDocumentAction(formData: FormData) {
     const reason = error.code === "42501" ? "forbidden"
       : error.code === "55000" ? "not_ready"
         : "failed";
-    redirect("/dashboard?review_error=" + reason);
+    redirect(returnTo + "?review_error=" + reason);
   }
 
   const result = data as unknown as {
@@ -183,7 +196,10 @@ export async function reviewDocumentAction(formData: FormData) {
     shipment_id?: string | null;
   };
   if (decision === "approve") {
-    if (!result.shipment_id) redirect("/dashboard?review_error=failed");
+    if (!result.shipment_id) redirect(returnTo + "?review_error=failed");
+    const destination = returnTo === "/workspace/queue"
+      ? "/workspace/shipments/" + result.shipment_id
+      : returnTo;
     const { data: documentScope, error: scopeError } = await supabase
       .from("documents")
       .select("organization_id")
@@ -192,7 +208,8 @@ export async function reviewDocumentAction(formData: FormData) {
 
     if (scopeError || !documentScope) {
       revalidatePath("/dashboard");
-      redirect("/dashboard?review=approved_audit_warning");
+      revalidatePath("/workspace/queue");
+      redirect(destination + "?review=approved_audit_warning");
     }
 
     const auditUpdated = await refreshShipmentDiscrepancies(
@@ -202,11 +219,14 @@ export async function reviewDocumentAction(formData: FormData) {
       authData.user.id
     );
     revalidatePath("/dashboard");
-    redirect("/dashboard?review=" + (auditUpdated ? "approved" : "approved_audit_warning"));
+    revalidatePath("/workspace/queue");
+    revalidatePath("/workspace/shipments/" + result.shipment_id);
+    redirect(destination + "?review=" + (auditUpdated ? "approved" : "approved_audit_warning"));
   }
 
   revalidatePath("/dashboard");
-  redirect("/dashboard?review=rejected");
+  revalidatePath("/workspace/queue");
+  redirect(returnTo + "?review=rejected");
 }
 
 const SUPPORTING_DOCUMENT_SUBTYPES = new Set([
