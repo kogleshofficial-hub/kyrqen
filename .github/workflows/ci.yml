@@ -2,17 +2,15 @@ name: Kyrqen CI
 
 on:
   push:
-    branches: [main]
+    branches: ["main", "feat/**"]
   pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    branches: ["main"]
 
 permissions:
   contents: read
 
 jobs:
   verify:
-    name: Lint, typecheck and production build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -22,24 +20,20 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version: "24"
           cache: npm
 
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Unit and regression tests
+      - name: Run regression tests
         run: npm test
 
       - name: Lint
         run: npm run lint
 
-      - name: Typecheck
+      - name: Type check
         run: npm run typecheck
 
       - name: Production build
         run: npm run build
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
-          NEXT_PUBLIC_APP_URL: https://kryqen.vercel.app
