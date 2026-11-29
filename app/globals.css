@@ -922,3 +922,21 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .draft-field-card > div { flex-direction: column; gap: 5px; }
   .draft-field-card > div > strong { text-align: left; }
 }
+
+
+/* Pre-approval reconciliation and source-page affordances */
+.draft-reconciliation-findings { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.draft-reconciliation-findings h4 { margin: 0; color: #c7d1dd; font-size: 9px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; }
+.draft-finding { padding: 10px 11px; border: 1px solid rgba(148,163,184,.16); border-left-width: 3px; border-radius: 5px; background: rgba(100,116,139,.045); }
+.draft-finding > div { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.draft-finding > div strong { color: #dce4ed; font-size: 9px; }
+.draft-finding > div span { flex-shrink: 0; color: #9da9b7; font-size: 7px; font-weight: 850; letter-spacing: .5px; text-transform: uppercase; }
+.draft-finding p { margin: 6px 0; color: #a3afbd; font-size: 8px; line-height: 1.65; }
+.draft-finding small { color: #748397; font-size: 7px; }
+.draft-finding-critical_review { border-left-color: #dc6262; background: rgba(220,38,38,.055); }
+.draft-finding-critical_review > div span { color: #ee9292; }
+.draft-finding-warning { border-left-color: #d89a4e; background: rgba(217,119,6,.045); }
+.draft-finding-warning > div span { color: #e3b476; }
+.draft-finding-advisory { border-left-color: #8192a8; }
+.draft-source-page-link { display: inline-flex; width: fit-content; margin-top: 8px; color: #d99a80; font-size: 8px; font-weight: 750; text-decoration: none; }
+.draft-source-page-link:hover { color: #f1b39a; text-decoration: underline; }
