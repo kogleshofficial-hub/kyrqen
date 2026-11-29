@@ -1218,6 +1218,18 @@ export type Database = {
         }
         Returns: Json
       }
+      register_kyrqen_document_upload: {
+        Args: {
+          p_content_type: string
+          p_document_id: string
+          p_file_name: string
+          p_file_size: number
+          p_organization_id: string
+          p_sha256: string
+          p_storage_path: string
+        }
+        Returns: Json
+      }
       review_kyrqen_document: {
         Args: {
           p_decision: string
