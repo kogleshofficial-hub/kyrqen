@@ -295,10 +295,6 @@ export async function linkSupportingDocumentAction(formData: FormData) {
   redirect("/dashboard?link=success");
 }
 
-  revalidatePath("/dashboard");
-  redirect("/dashboard?link=" + (auditError ? "audit_warning" : "success"));
-}
-
 export async function signOutAction() {
   const supabase = await createClient();
   await supabase.auth.signOut();
