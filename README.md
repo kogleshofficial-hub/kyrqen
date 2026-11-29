@@ -102,7 +102,7 @@ In Supabase Auth settings, configure the Site URL and redirect URLs for local de
 - `organizationId`: the destination workspace UUID.
 - Header `x-kyrqen-request: 1`, sent by the same-origin dashboard UI.
 
-The route verifies the Supabase user, checks organization membership and role, validates the PDF signature, stores the original in private Storage, records a SHA-256 fingerprint, and extracts the fields.
+The route verifies the Supabase user, checks organization membership and role, validates the PDF signature, stores the original in private Storage, calculates a SHA-256 fingerprint, and registers the pending document through an authenticated workspace-scoped database RPC. Authenticated clients do not receive direct document or shipment write privileges. A database trigger serializes and rejects duplicate SHA-256 fingerprints within the same organization across document ingestion paths. Historical duplicate rows are preserved for manual reconciliation; they are not silently deleted.
 
 Scanned/image-only PDFs without an embedded text layer are not automatically OCR-processed in this release. They remain private and require OCR/manual review; Kyrqen must not imply that a scan was successfully read. Larger PDFs must be split into smaller, authorised documents within the published limits.
 
