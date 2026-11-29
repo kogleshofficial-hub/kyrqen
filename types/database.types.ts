@@ -1230,9 +1230,15 @@ export type Database = {
         }
         Returns: Json
       }
-      review_kyrqen_document: {
+      approve_shipment_draft: {
         Args: {
-          p_decision: string
+          p_document_id: string
+          p_override_reason?: string | null
+        }
+        Returns: Json
+      }
+      reject_kyrqen_document: {
+        Args: {
           p_document_id: string
         }
         Returns: Json
