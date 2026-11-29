@@ -294,11 +294,21 @@ function classifyDocument(lines: string[], fileName: string): {
   if (/\b(?:consignment note|consignment|connote|cmr)\b/.test(name)) {
     return { type: "consignment_note", source: "file_name" };
   }
-  if (/\b(?:delivery order|d o|do)\b/.test(name)) {
+  if (/\bdelivery order\b/.test(name)) {
     return { type: "delivery_order", source: "file_name" };
   }
   if (/\b(?:air waybill|airway bill|awb)\b/.test(name)) {
     return { type: "air_waybill", source: "file_name" };
+  }
+  if (/\b(?:credit note|credit memo)\b/.test(name)
+    || /\bpurchase order\b/.test(name)
+    || /\bproforma invoice\b/.test(name)
+    || /\bcertificate of origin\b/.test(name)
+    || /\barrival notice\b/.test(name)
+    || /\bbooking confirmation\b/.test(name)
+    || /\bshipping instructions?\b/.test(name)
+    || /\bproof of delivery\b/.test(name)) {
+    return { type: "other", source: "file_name" };
   }
   if (/\b(?:bill of lading|b l|bol|sea waybill)\b/.test(name)) {
     return { type: "bill_of_lading", source: "file_name" };
