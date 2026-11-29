@@ -223,8 +223,8 @@ begin
         expected_check_digit, check_digit_valid, override_reason, override_by
       ) values (
         v_document.organization_id, v_shipment_id, v_document.id, v_container,
-        pg_catalog.left(v_container, 3), pg_catalog.substring(v_container from 4 for 1),
-        pg_catalog.substring(v_container from 5 for 6), pg_catalog.right(v_container, 1),
+        pg_catalog.left(v_container, 3), pg_catalog.substr(v_container, 4, 1),
+        pg_catalog.substr(v_container, 5, 6), pg_catalog.right(v_container, 1),
         v_expected, (v_expected = v_supplied),
         case when v_expected = v_supplied then null else v_override_reason end,
         case when v_expected = v_supplied then null else v_actor end
