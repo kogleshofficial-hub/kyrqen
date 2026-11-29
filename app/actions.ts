@@ -277,55 +277,23 @@ export async function linkSupportingDocumentAction(formData: FormData) {
 
   if (shipmentError || !shipment) redirect("/dashboard?link_error=shipment");
 
-  const { error: draftError } = await supabase.rpc("update_kyrqen_document_draft", {
+  const { error: linkError } = await supabase.rpc("link_kyrqen_supporting_document", {
     p_document_id: documentId,
-    p_document_type: document.document_type,
-    p_extracted_data: extraction as Json,
-    p_field_evidence: (document.field_evidence ?? {}) as Json,
-    p_missing_fields: []
+    p_shipment_id: shipment.id
   });
 
-  if (draftError) {
-    console.error("[Kyrqen] Supporting document draft update failed:", draftError.code);
-    redirect("/dashboard?link_error=failed");
+  if (linkError) {
+    console.error("[Kyrqen] Supporting document association failed:", linkError.code);
+    const reason = linkError.code === "42501" ? "forbidden"
+      : linkError.code === "55000" ? "fields"
+        : linkError.code === "P0002" ? "shipment"
+          : "failed";
+    redirect("/dashboard?link_error=" + reason);
   }
 
-  const { data: linkedDocument, error: linkError } = await supabase
-    .from("documents")
-    .update({ shipment_id: shipment.id })
-    .eq("id", documentId)
-    .eq("organization_id", document.organization_id)
-    .is("shipment_id", null)
-    .eq("extraction_review_status", "pending")
-    .select("id")
-    .maybeSingle();
-
-  if (linkError || !linkedDocument) {
-    // Restore the guard marker so a partial failure cannot make this document eligible
-    // for the new-shipment approval path.
-    const { error: restoreError } = await supabase.rpc("update_kyrqen_document_draft", {
-      p_document_id: documentId,
-      p_document_type: document.document_type,
-      p_extracted_data: extraction as Json,
-      p_field_evidence: (document.field_evidence ?? {}) as Json,
-      p_missing_fields: ["existing_shipment_association_required"]
-    });
-    if (restoreError) console.error("[Kyrqen] Supporting document safety marker restore failed:", restoreError.code);
-    console.error("[Kyrqen] Supporting document link failed:", linkError?.code ?? "no row updated");
-    redirect("/dashboard?link_error=failed");
-  }
-
-  const { error: auditError } = await supabase.from("audit_logs").insert({
-    organization_id: document.organization_id,
-    actor_id: authData.user.id,
-    action: "document.linked_to_existing_shipment",
-    entity_type: "document",
-    entity_id: documentId,
-    metadata: {
-      shipment_id: shipment.id,
-      document_subtype: subtype
-    }
-  });
+  revalidatePath("/dashboard");
+  redirect("/dashboard?link=success");
+}
 
   revalidatePath("/dashboard");
   redirect("/dashboard?link=" + (auditError ? "audit_warning" : "success"));
