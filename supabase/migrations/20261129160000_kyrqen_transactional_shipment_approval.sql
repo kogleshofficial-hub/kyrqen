@@ -50,7 +50,7 @@ create table public.shipment_containers (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null,
   shipment_id uuid not null,
-  source_document_id uuid not null references public.documents(id) on delete restrict,
+  source_document_id uuid not null,
   container_number text not null,
   owner_code text not null,
   equipment_category text not null,
@@ -78,11 +78,17 @@ create table public.shipment_containers (
   constraint shipment_containers_org_shipment_fk
     foreign key (organization_id, shipment_id)
     references public.shipments(organization_id, id)
-    on delete cascade
+    on delete cascade,
+  constraint shipment_containers_org_document_fk
+    foreign key (organization_id, source_document_id)
+    references public.documents(organization_id, id)
+    on delete restrict
 );
 
 create index shipment_containers_org_container_idx
   on public.shipment_containers (organization_id, container_number);
+create index shipment_containers_org_document_idx
+  on public.shipment_containers (organization_id, source_document_id);
 create index shipment_containers_org_shipment_idx
   on public.shipment_containers (organization_id, shipment_id);
 
