@@ -1,11 +1,26 @@
 import { extractText, getDocumentProxy } from "unpdf";
 import { parseFreightDocumentText } from "@/lib/extraction/freightText";
+import { parseTradeDocumentFields, type TradeDocumentEvidence } from "@/lib/extraction/tradeDocumentParser";
 
 const MAX_PDF_PAGES = 40;
 const MAX_TEXT_CHARACTERS = 32_000;
 const MAX_IMAGE_PIXELS = 16_777_216;
 
-export type DeterministicPdfParseResult = ReturnType<typeof parseFreightDocumentText> & {
+type BaseParse = ReturnType<typeof parseFreightDocumentText>;
+export type DeterministicPdfParseResult = Omit<BaseParse, "extraction" | "fieldEvidence"> & {
+  extraction: BaseParse["extraction"] & {
+    document_specific_fields: ReturnType<typeof parseTradeDocumentFields>["document_specific_fields"];
+    line_items: Array<{
+      description: string;
+      quantity: number | null;
+      unit: string | null;
+      unit_price: number | null;
+      amount: number | null;
+      tax_rate: number | null;
+      hs_code: string | null;
+    }>;
+  };
+  fieldEvidence: BaseParse["fieldEvidence"] & Record<string, TradeDocumentEvidence>;
   /** Extracted text is passed to the selected AI provider only when configured. */
   text: string;
   totalPages: number;
@@ -37,8 +52,20 @@ export async function parseFreightPdfDeterministically(
     throw new Error("PDF_TEXT_LIMIT: This document contains more than 32,000 characters of extractable text.");
   }
 
+  const freightResult = parseFreightDocumentText(text, fileName);
+  const tradeResult = parseTradeDocumentFields(text);
+
   return {
-    ...parseFreightDocumentText(text, fileName),
+    ...freightResult,
+    extraction: {
+      ...freightResult.extraction,
+      document_specific_fields: tradeResult.document_specific_fields,
+      line_items: []
+    },
+    fieldEvidence: {
+      ...freightResult.fieldEvidence,
+      ...tradeResult.fieldEvidence
+    },
     text,
     totalPages: pdf.numPages,
     textCharacters: text.length
