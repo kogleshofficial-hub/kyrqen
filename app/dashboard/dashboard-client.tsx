@@ -3,7 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { reviewDocumentAction } from "@/app/actions";
+import { linkSupportingDocumentAction, reviewDocumentAction } from "@/app/actions";
 
 type Organization = { id: string; name: string; slug: string };
 type Shipment = {
@@ -507,6 +507,17 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 <tr><td className="table-empty" colSpan={6}>No documents in this workspace yet.<br />Upload a freight, commercial or supporting trade document to begin.</td></tr>
               ) : documents.map((document) => {
                 const pendingReview = document.extraction_review_status === "pending";
+                const storedData = document.extracted_data;
+                const storedSpecific = storedData?.document_specific_fields;
+                const storedSubtype = storedSpecific && typeof storedSpecific === "object" && !Array.isArray(storedSpecific)
+                  ? (storedSpecific as Record<string, unknown>).document_subtype
+                  : null;
+                const needsExistingShipmentLink = document.document_type === "other"
+                  && typeof storedSubtype === "string"
+                  && ["credit_note", "purchase_order", "proforma_invoice", "certificate_of_origin", "arrival_notice", "booking_confirmation", "shipping_instruction", "proof_of_delivery"].includes(storedSubtype)
+                  && pendingReview
+                  && !document.shipment_id;
+                const organizationShipments = shipments.filter((shipment) => shipment.organization_id === document.organization_id);
                 const canApprove = pendingReview
                   && document.processing_status === "processed"
                   && document.missing_fields.length === 0;
@@ -566,6 +577,31 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                             ? "Resolve missing fields before approval."
                             : "Awaiting validation before approval."}
                         </small>
+                      ) : null}
+                      {needsExistingShipmentLink ? (
+                        organizationShipments.length > 0 ? (
+                          <form action={linkSupportingDocumentAction} className="document-review-form">
+                            <input type="hidden" name="documentId" value={document.id} />
+                            <label className="field-label" htmlFor={"existing-shipment-" + document.id}>Associate with existing shipment</label>
+                            <select
+                              className="upload-select"
+                              id={"existing-shipment-" + document.id}
+                              name="shipmentId"
+                              required
+                              defaultValue=""
+                            >
+                              <option value="" disabled>Select a shipment…</option>
+                              {organizationShipments.map((shipment) => (
+                                <option value={shipment.id} key={shipment.id}>
+                                  {shipment.reference ?? shipment.tracking_number ?? "Shipment"} · {shipment.origin_port ?? "Origin"} → {shipment.destination_port ?? "Destination"}
+                                </option>
+                              ))}
+                            </select>
+                            <button className="button button-secondary review-action-button" type="submit">Link to existing shipment</button>
+                          </form>
+                        ) : (
+                          <small className="document-review-note">This supporting document requires an existing shipment, but this workspace has no shipment records yet.</small>
+                        )
                       ) : null}
                       {canReject ? (
                         <form action={reviewDocumentAction} className="document-review-form">
