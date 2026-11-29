@@ -51,7 +51,12 @@ function averageReviewSeconds(rows: Array<{ created_at: string; approved_at: str
   return durations.reduce((sum, value) => sum + value, 0) / durations.length;
 }
 
-export default async function OperationalQueuePage() {
+export default async function OperationalQueuePage({
+  searchParams
+}: {
+  searchParams: Promise<{ review?: string; review_error?: string }>;
+}) {
+  const query = await searchParams;
   const supabase = await createClient();
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) redirect("/login");
@@ -220,6 +225,10 @@ export default async function OperationalQueuePage() {
         {errorCount ? (
           <div className="dashboard-alert" role="alert">Some queue data could not be loaded. Displayed records may be incomplete; refresh before making a review decision.</div>
         ) : null}
+        {query.review === "rejected" ? <div className="review-banner review-banner-success" role="status">The document draft was rejected. No shipment was created.</div> : null}
+        {query.review_error === "not_ready" ? <div className="review-banner review-banner-error" role="alert">Approval was blocked by unresolved required fields or deterministic validation checks.</div> : null}
+        {query.review_error === "forbidden" ? <div className="review-banner review-banner-error" role="alert">Your workspace role does not permit that review action.</div> : null}
+        {query.review_error && !["not_ready", "forbidden"].includes(query.review_error) ? <div className="review-banner review-banner-error" role="alert">The review action failed. Refresh and inspect the document before retrying.</div> : null}
 
         <div className="dashboard-metrics queue-metrics">
           <div className="metric-card"><span>Awaiting review</span><strong>{(pendingResult.count ?? 0).toLocaleString("en-US")}</strong><small>All visible workspace documents</small></div>
