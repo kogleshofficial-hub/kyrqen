@@ -40,7 +40,8 @@ begin
 
   if p_file_name is null
      or pg_catalog.length(p_file_name) not between 1 and 150
-     or p_file_name !~ '^[A-Za-z0-9][A-Za-z0-9._-]*\.pdf$'
+     or p_file_name !~ '^[A-Za-z0-9._-]+$'
+     or p_file_name !~* '\\.pdf$'
      or p_file_name in ('.', '..') then
     raise exception using errcode = '22023', message = 'The PDF file name is invalid.';
   end if;
