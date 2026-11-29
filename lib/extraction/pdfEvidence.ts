@@ -27,6 +27,7 @@ export type ResolvedFieldEvidence = EvidenceSource & {
   bounding_box: NormalizedBoundingBox | null;
   raw_snippet: string | null;
   confidence_score: number | null;
+  bounding_box_scope: "source_line" | null;
 };
 
 export type PdfEvidencePage = {
@@ -47,6 +48,7 @@ function normalizeEvidenceText(value: string): string {
   return value
     .normalize("NFKC")
     .replace(/[\u00a0\t]+/g, " ")
+    .replace(/\s+([:;,])/g, "$1")
     .replace(/\s+/g, " ")
     .trim()
     .toLocaleLowerCase("en");
@@ -190,7 +192,8 @@ export function resolvePdfFieldEvidence(
       page_number: null,
       bounding_box: null,
       raw_snippet: null,
-      confidence_score: null
+      confidence_score: null,
+      bounding_box_scope: null
     };
 
     if (source.method === "file_name" || !source.source_line.trim()) {
@@ -199,19 +202,25 @@ export function resolvePdfFieldEvidence(
     }
 
     const expected = normalizeEvidenceText(source.source_line);
-    let match: { page: PdfEvidencePage; line: { text: string; items: PositionedPdfTextItem[] } } | null = null;
+    const exactMatches: Array<{ page: PdfEvidencePage; line: { text: string; items: PositionedPdfTextItem[] } }> = [];
+    const partialMatches: Array<{ page: PdfEvidencePage; line: { text: string; items: PositionedPdfTextItem[] } }> = [];
 
     for (const page of pages) {
       const lines = groupPdfTextItemsIntoLines(page.items);
-      const found = lines.find((line) => {
+      for (const line of lines) {
         const actual = normalizeEvidenceText(line.text);
-        return actual === expected || actual.includes(expected);
-      });
-      if (found) {
-        match = { page, line: found };
-        break;
+        if (actual === expected) {
+          exactMatches.push({ page, line });
+        } else if (actual.includes(expected)) {
+          partialMatches.push({ page, line });
+        }
       }
     }
+
+    // Exact matches take precedence. If a matching line appears more than once,
+    // leave its location unresolved rather than pointing to an arbitrary page.
+    const candidates = exactMatches.length > 0 ? exactMatches : partialMatches;
+    const match = candidates.length === 1 ? candidates[0] : null;
 
     if (match) {
       base.page_number = match.page.page_number;
@@ -221,6 +230,7 @@ export function resolvePdfFieldEvidence(
         match.page.height
       );
       base.raw_snippet = match.line.text;
+      base.bounding_box_scope = base.bounding_box ? "source_line" : null;
     }
 
     resolved[fieldKey] = base;
