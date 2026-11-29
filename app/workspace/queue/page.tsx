@@ -18,6 +18,13 @@ function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
+function searchableText(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (Array.isArray(value)) return value.map(searchableText).join(" ");
+  if (typeof value === "object") return Object.values(value as Record<string, unknown>).map(searchableText).join(" ");
+  return String(value);
+}
+
 function documentLabel(value: string): string {
   const labels: Record<string, string> = {
     bill_of_lading: "B/L",
@@ -185,6 +192,7 @@ export default async function OperationalQueuePage({
         : documentLabel(document.document_type),
       flags,
       confidence: "Not scored",
+      searchText: searchableText(extraction),
       uploadedAt: document.created_at,
       status,
       href: document.shipment_id
@@ -235,7 +243,7 @@ export default async function OperationalQueuePage({
           <div className="metric-card"><span>Awaiting review</span><strong>{(pendingResult.count ?? 0).toLocaleString("en-US")}</strong><small>All visible workspace documents</small></div>
           <div className="metric-card"><span>Critical mismatches</span><strong>{(criticalResult.count ?? 0).toLocaleString("en-US")}</strong><small>Open critical findings on linked shipments</small></div>
           <div className="metric-card"><span>Approved today</span><strong>{(approvedResult.count ?? 0).toLocaleString("en-US")}</strong><small>Today, Malaysia time</small></div>
-          <div className="metric-card"><span>Average review time</span><strong>{average === null ? "—" : average < 60 ? Math.round(average) + "s" : Math.floor(average / 60) + "m " + Math.round(average % 60) + "s"}</strong><small>Latest 100 approved documents with timestamps</small></div>
+          <div className="metric-card"><span>Avg. time to approval</span><strong>{average === null ? "—" : average < 60 ? Math.round(average) + "s" : Math.floor(average / 60) + "m " + Math.round(average % 60) + "s"}</strong><small>Upload → approval duration · latest 100 approvals</small></div>
         </div>
 
         <section className="panel queue-panel">
