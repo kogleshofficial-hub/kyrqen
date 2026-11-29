@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test lib/compliance/iso6346.test.mjs lib/compliance/discrepancyEngine.test.mjs lib/compliance/tradeValidator.test.mjs lib/extraction/freightText.test.mjs lib/extraction/tradeDocumentParser.test.mjs lib/intake/inbound-email.test.mjs"
+    "test": "node --experimental-strip-types --test lib/compliance/iso6346.test.mjs lib/compliance/discrepancyEngine.test.mjs lib/compliance/tradeValidator.test.mjs lib/extraction/freightText.test.mjs lib/extraction/tradeDocumentParser.test.mjs lib/extraction/pdfEvidence.test.mjs lib/intake/inbound-email.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",
