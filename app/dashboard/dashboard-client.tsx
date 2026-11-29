@@ -417,7 +417,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                                   <span>{readableFieldName(key)}</span>
                                   <strong>{String(value)}</strong>
                                   {evidence ? (
-                                    <small>Source line {evidence.line_number} · {evidence.matched_label}: {evidence.source_line}</small>
+                                    <small>{evidence.method === "file_name" ? "Filename hint: " + evidence.source_line : "Source line " + evidence.line_number + " · " + evidence.matched_label + ": " + evidence.source_line}</small>
                                   ) : (
                                     <small>AI-extracted value · verify against the original</small>
                                   )}
@@ -516,6 +516,8 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                   && typeof storedSubtype === "string"
                   && ["credit_note", "purchase_order", "proforma_invoice", "certificate_of_origin", "arrival_notice", "booking_confirmation", "shipping_instruction", "proof_of_delivery"].includes(storedSubtype)
                   && pendingReview
+                  && document.missing_fields.length === 1
+                  && document.missing_fields[0] === "existing_shipment_association_required"
                   && !document.shipment_id;
                 const organizationShipments = shipments.filter((shipment) => shipment.organization_id === document.organization_id);
                 const canApprove = pendingReview
@@ -544,7 +546,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                                   <div key={key}>
                                     <strong>{readableFieldName(key)}</strong>
                                     <span>{formatSavedValue(value)}</span>
-                                    {evidence ? <small>Source line {evidence.line_number} · {evidence.matched_label}</small> : null}
+                                    {evidence ? <small>{evidence.method === "file_name" ? "Filename hint · " + evidence.source_line : "Source line " + evidence.line_number + " · " + evidence.matched_label}</small> : null}
                                   </div>
                                 );
                               })}
