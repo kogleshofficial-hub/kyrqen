@@ -139,6 +139,7 @@ export type Database = {
           created_at: string
           document_type: Database["public"]["Enums"]["document_type"]
           extracted_data: Json | null
+          extraction_provider: string | null
           extraction_review_status: string
           field_evidence: Json
           file_name: string
@@ -162,6 +163,7 @@ export type Database = {
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_provider?: string | null
           extraction_review_status?: string
           field_evidence?: Json
           file_name: string
@@ -185,6 +187,7 @@ export type Database = {
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
           extracted_data?: Json | null
+          extraction_provider?: string | null
           extraction_review_status?: string
           field_evidence?: Json
           file_name?: string
@@ -1218,6 +1221,20 @@ export type Database = {
         }
         Returns: Json
       }
+      finalize_kyrqen_document: {
+        Args: {
+          p_document_id: string
+          p_organization_id: string
+          p_document_type: string
+          p_processing_status: string
+          p_extracted_data: Json
+          p_field_evidence: Json
+          p_extraction_provider: string
+          p_missing_fields: string[]
+          p_processing_error: string | null
+        }
+        Returns: Json
+      }
     }
     Enums: {
       document_status:
@@ -1229,6 +1246,13 @@ export type Database = {
       document_type:
         | "bill_of_lading"
         | "commercial_invoice"
+        | "credit_note"
+        | "purchase_order"
+        | "certificate_of_origin"
+        | "proforma_invoice"
+        | "consignment_note"
+        | "delivery_order"
+        | "air_waybill"
         | "packing_list"
         | "customs_declaration"
         | "other"
@@ -1378,6 +1402,13 @@ export const Constants = {
       document_type: [
         "bill_of_lading",
         "commercial_invoice",
+        "credit_note",
+        "purchase_order",
+        "certificate_of_origin",
+        "proforma_invoice",
+        "consignment_note",
+        "delivery_order",
+        "air_waybill",
         "packing_list",
         "customs_declaration",
         "other",
