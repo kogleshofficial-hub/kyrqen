@@ -53,7 +53,7 @@ export async function parseFreightPdfDeterministically(
   }
 
   const freightResult = parseFreightDocumentText(text, fileName);
-  const tradeResult = parseTradeDocumentFields(text);
+  const tradeResult = parseTradeDocumentFields(text, fileName);
 
   return {
     ...freightResult,
