@@ -5,6 +5,9 @@ export type FreightDocumentType =
   | "commercial_invoice"
   | "packing_list"
   | "customs_declaration"
+  | "consignment_note"
+  | "delivery_order"
+  | "air_waybill"
   | "other"
   | "unknown";
 
@@ -266,9 +269,20 @@ function classifyDocument(lines: string[], fileName: string): {
   const headingCandidates: Array<{ type: FreightDocumentType; pattern: RegExp }> = [
     { type: "bill_of_lading", pattern: /^(?:(?:ORIGINAL|COPY|NON NEGOTIABLE|NEGOTIABLE) )?(?:OCEAN )?BILL OF LADING(?: SEA WAYBILL)?$/ },
     { type: "bill_of_lading", pattern: /^SEA WAYBILL$/ },
+    { type: "consignment_note", pattern: /^(?:INTERNATIONAL )?(?:ROAD )?CONSIGNMENT NOTE$|^CONNOTE$|^CMR$/ },
+    { type: "delivery_order", pattern: /^(?:DELIVERY ORDER|D\/O)$/ },
+    { type: "air_waybill", pattern: /^(?:MASTER )?AIR ?WAYBILL$|^AWB$/ },
     { type: "commercial_invoice", pattern: /^(?:COMMERCIAL )?INVOICE$/ },
     { type: "packing_list", pattern: /^(?:DETAILED )?PACKING LIST$/ },
-    { type: "customs_declaration", pattern: /^(?:CUSTOMS|IMPORT|EXPORT) DECLARATION$/ }
+    { type: "customs_declaration", pattern: /^(?:CUSTOMS|IMPORT|EXPORT) DECLARATION$/ },
+    { type: "other", pattern: /^CREDIT (?:NOTE|MEMO)$/ },
+    { type: "other", pattern: /^PURCHASE ORDER$/ },
+    { type: "other", pattern: /^PROFORMA INVOICE$/ },
+    { type: "other", pattern: /^CERTIFICATE OF ORIGIN$/ },
+    { type: "other", pattern: /^ARRIVAL NOTICE$/ },
+    { type: "other", pattern: /^BOOKING CONFIRMATION$/ },
+    { type: "other", pattern: /^SHIPPING INSTRUCTIONS?$/ },
+    { type: "other", pattern: /^PROOF OF DELIVERY$/ }
   ];
 
   for (const line of titleLines) {
@@ -277,6 +291,25 @@ function classifyDocument(lines: string[], fileName: string): {
   }
 
   const name = fileName.toLowerCase().replace(/[_-]+/g, " ");
+  if (/\b(?:consignment note|consignment|connote|cmr)\b/.test(name)) {
+    return { type: "consignment_note", source: "file_name" };
+  }
+  if (/\bdelivery order\b/.test(name)) {
+    return { type: "delivery_order", source: "file_name" };
+  }
+  if (/\b(?:air waybill|airway bill|awb)\b/.test(name)) {
+    return { type: "air_waybill", source: "file_name" };
+  }
+  if (/\b(?:credit note|credit memo)\b/.test(name)
+    || /\bpurchase order\b/.test(name)
+    || /\bproforma invoice\b/.test(name)
+    || /\bcertificate of origin\b/.test(name)
+    || /\barrival notice\b/.test(name)
+    || /\bbooking confirmation\b/.test(name)
+    || /\bshipping instructions?\b/.test(name)
+    || /\bproof of delivery\b/.test(name)) {
+    return { type: "other", source: "file_name" };
+  }
   if (/\b(?:bill of lading|b l|bol|sea waybill)\b/.test(name)) {
     return { type: "bill_of_lading", source: "file_name" };
   }

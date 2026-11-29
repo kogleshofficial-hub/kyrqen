@@ -204,6 +204,97 @@ export async function reviewDocumentAction(formData: FormData) {
   redirect("/dashboard?review=rejected");
 }
 
+const SUPPORTING_DOCUMENT_SUBTYPES = new Set([
+  "credit_note",
+  "purchase_order",
+  "proforma_invoice",
+  "certificate_of_origin",
+  "arrival_notice",
+  "booking_confirmation",
+  "shipping_instruction",
+  "proof_of_delivery"
+]);
+
+export async function linkSupportingDocumentAction(formData: FormData) {
+  const documentId = String(formData.get("documentId") ?? "");
+  const shipmentId = String(formData.get("shipmentId") ?? "");
+
+  if (!DOCUMENT_ID_PATTERN.test(documentId) || !DOCUMENT_ID_PATTERN.test(shipmentId)) {
+    redirect("/dashboard?link_error=invalid");
+  }
+
+  const supabase = await createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) redirect("/login");
+
+  const { data: document, error: documentError } = await supabase
+    .from("documents")
+    .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, extracted_data, field_evidence, missing_fields")
+    .eq("id", documentId)
+    .maybeSingle();
+
+  if (documentError || !document) redirect("/dashboard?link_error=not_found");
+  if (document.shipment_id || document.extraction_review_status !== "pending" || document.processing_status !== "needs_review") {
+    redirect("/dashboard?link_error=state");
+  }
+
+  const extraction = document.extracted_data && typeof document.extracted_data === "object" && !Array.isArray(document.extracted_data)
+    ? document.extracted_data as Record<string, unknown>
+    : null;
+  const specific = extraction?.document_specific_fields && typeof extraction.document_specific_fields === "object" && !Array.isArray(extraction.document_specific_fields)
+    ? extraction.document_specific_fields as Record<string, unknown>
+    : null;
+  const subtype = specific?.document_subtype;
+
+  if (document.document_type !== "other" || typeof subtype !== "string" || !SUPPORTING_DOCUMENT_SUBTYPES.has(subtype)) {
+    redirect("/dashboard?link_error=type");
+  }
+
+  const missingFields = Array.isArray(document.missing_fields)
+    ? document.missing_fields.filter((field): field is string => typeof field === "string")
+    : [];
+  if (missingFields.length !== 1 || missingFields[0] !== "existing_shipment_association_required") {
+    redirect("/dashboard?link_error=fields");
+  }
+
+  const { data: membership, error: membershipError } = await supabase
+    .from("organization_members")
+    .select("role")
+    .eq("organization_id", document.organization_id)
+    .eq("user_id", authData.user.id)
+    .maybeSingle();
+
+  if (membershipError || !membership || !["owner", "admin", "ops"].includes(membership.role)) {
+    redirect("/dashboard?link_error=forbidden");
+  }
+
+  const { data: shipment, error: shipmentError } = await supabase
+    .from("shipments")
+    .select("id, organization_id")
+    .eq("id", shipmentId)
+    .eq("organization_id", document.organization_id)
+    .maybeSingle();
+
+  if (shipmentError || !shipment) redirect("/dashboard?link_error=shipment");
+
+  const { error: linkError } = await supabase.rpc("link_kyrqen_supporting_document", {
+    p_document_id: documentId,
+    p_shipment_id: shipment.id
+  });
+
+  if (linkError) {
+    console.error("[Kyrqen] Supporting document association failed:", linkError.code);
+    const reason = linkError.code === "42501" ? "forbidden"
+      : linkError.code === "55000" ? "fields"
+        : linkError.code === "P0002" ? "shipment"
+          : "failed";
+    redirect("/dashboard?link_error=" + reason);
+  }
+
+  revalidatePath("/dashboard");
+  redirect("/dashboard?link=success");
+}
+
 export async function signOutAction() {
   const supabase = await createClient();
   await supabase.auth.signOut();

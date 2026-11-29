@@ -32,13 +32,20 @@ type DocumentRecord = {
   file_size: number;
   missing_fields: string[];
   processing_error: string | null;
+  extracted_data: Record<string, unknown> | null;
+  field_evidence: Record<string, {
+    source_line: string;
+    matched_label: string;
+    line_number: number;
+    method: string;
+  }> | null;
   created_at: string;
 };
 
 export default async function DashboardPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string; review?: string; review_error?: string }>;
+  searchParams: Promise<{ error?: string; review?: string; review_error?: string; link?: string; link_error?: string }>;
 }) {
   const supabase = await createClient();
   const { data: authData, error: authError } = await supabase.auth.getUser();
@@ -70,7 +77,7 @@ export default async function DashboardPage({
         .limit(30),
       supabase
         .from("documents")
-        .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, approved_at, file_name, file_size, missing_fields, processing_error, created_at", { count: "exact" })
+        .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, approved_at, file_name, file_size, missing_fields, processing_error, extracted_data, field_evidence, created_at", { count: "exact" })
         .in("organization_id", organizationIds)
         .order("created_at", { ascending: false })
         .limit(20),
@@ -106,6 +113,25 @@ export default async function DashboardPage({
       : params.review === "rejected"
         ? "Document rejected. No new shipment was created from this document."
         : null;
+  const linkMessage = params.link === "success"
+    ? "Supporting document linked to the selected existing shipment. Review and approve it separately."
+    : params.link === "audit_warning"
+      ? "Supporting document linked, but its audit event could not be recorded."
+      : null;
+  const linkError = params.link_error === "forbidden"
+    ? "Your workspace role does not permit linking supporting documents."
+    : params.link_error === "fields"
+      ? "Resolve the missing document-specific fields before associating this document."
+      : params.link_error === "shipment"
+        ? "The selected shipment is unavailable in this workspace."
+        : params.link_error === "state"
+          ? "This document has already been linked or reviewed."
+          : params.link_error === "type"
+            ? "Only supported trade documents can use the existing-shipment association flow."
+            : params.link_error
+              ? "The supporting document could not be linked. Refresh and try again."
+              : null;
+
   const reviewError = params.review_error === "not_ready"
     ? "This extraction is incomplete or still has validation issues. Correct the source data before approval."
     : params.review_error === "forbidden"
@@ -146,6 +172,8 @@ export default async function DashboardPage({
         {createError ? <div className="dashboard-alert">{createError}</div> : null}
         {reviewMessage ? <div className="dashboard-alert" role="status">{reviewMessage}</div> : null}
         {reviewError ? <div className="dashboard-alert" role="alert">{reviewError}</div> : null}
+        {linkMessage ? <div className="dashboard-alert" role="status">{linkMessage}</div> : null}
+        {linkError ? <div className="dashboard-alert" role="alert">{linkError}</div> : null}
 
         {organizations.length === 0 ? (
           <section className="panel org-card">

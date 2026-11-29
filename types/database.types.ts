@@ -1211,6 +1211,13 @@ export type Database = {
         Args: { p_token_id: string }
         Returns: Json
       }
+      link_kyrqen_supporting_document: {
+        Args: {
+          p_document_id: string
+          p_shipment_id: string
+        }
+        Returns: Json
+      }
       review_kyrqen_document: {
         Args: {
           p_decision: string
@@ -1231,6 +1238,9 @@ export type Database = {
         | "commercial_invoice"
         | "packing_list"
         | "customs_declaration"
+        | "consignment_note"
+        | "delivery_order"
+        | "air_waybill"
         | "other"
         | "unknown"
       organization_role: "owner" | "admin" | "ops" | "finance" | "viewer"
@@ -1380,6 +1390,9 @@ export const Constants = {
         "commercial_invoice",
         "packing_list",
         "customs_declaration",
+        "consignment_note",
+        "delivery_order",
+        "air_waybill",
         "other",
         "unknown",
       ],
