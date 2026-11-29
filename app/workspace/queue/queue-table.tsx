@@ -48,10 +48,6 @@ export function QueueTable({ rows }: { rows: QueueRow[] }) {
   }, [rows, query]);
 
   useEffect(() => {
-    setActiveIndex((current) => Math.min(current, Math.max(0, filteredRows.length - 1)));
-  }, [filteredRows.length]);
-
-  useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target;
       if (target instanceof HTMLElement && (
@@ -65,9 +61,9 @@ export function QueueTable({ rows }: { rows: QueueRow[] }) {
       } else if (event.key.toLowerCase() === "k") {
         event.preventDefault();
         setActiveIndex((current) => Math.max(current - 1, 0));
-      } else if (event.key === "Enter" && filteredRows[activeIndex]) {
+      } else if (event.key === "Enter" && filteredRows[Math.min(activeIndex, Math.max(0, filteredRows.length - 1))]) {
         event.preventDefault();
-        router.push(filteredRows[activeIndex].href);
+        router.push(filteredRows[Math.min(activeIndex, Math.max(0, filteredRows.length - 1))].href);
       }
     }
 
@@ -116,8 +112,8 @@ export function QueueTable({ rows }: { rows: QueueRow[] }) {
             {filteredRows.length ? filteredRows.map((row, index) => (
               <tr
                 key={row.id}
-                className={index === activeIndex ? "queue-row is-active" : "queue-row"}
-                aria-selected={index === activeIndex}
+                className={index === Math.min(activeIndex, Math.max(0, filteredRows.length - 1)) ? "queue-row is-active" : "queue-row"}
+                aria-selected={index === Math.min(activeIndex, Math.max(0, filteredRows.length - 1))}
                 onMouseEnter={() => setActiveIndex(index)}
               >
                 <td><span className={"status-tag status-tag-" + row.status}>{statusLabel(row.status)}</span></td>
