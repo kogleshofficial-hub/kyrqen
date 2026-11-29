@@ -56,7 +56,9 @@ function levenshteinDistance(left: string, right: string): number {
         previous[column - 1] + substitutionCost
       );
     }
-    [previous[0], ...previous.slice(1)] = current;
+    for (let column = 0; column <= right.length; column += 1) {
+      previous[column] = current[column];
+    }
     current = new Array<number>(right.length + 1).fill(0);
   }
 
@@ -268,7 +270,7 @@ export function runShipmentDiscrepancyAudit(
     ["bill_of_lading", "commercial_invoice", "shipper", "Shipper name differs between the Bill of Lading and Commercial Invoice."],
     ["bill_of_lading", "commercial_invoice", "consignee", "Consignee name differs between the Bill of Lading and Commercial Invoice."],
     ["bill_of_lading", "packing_list", "shipper", "Shipper name differs between the Bill of Lading and Packing List."],
-    ["bill_of_lading", "packing_list", "consignee", "Consignee name differs between the Bill of Lading and Packing List."]
+    ["bill_of_lading", "packing_list", "consignee", "Consignee name differs between the Bill of Lading and Packing List."],
     ["bill_of_lading", "consignment_note", "shipper", "Shipper name differs between the Bill of Lading and Consignment Note."],
     ["bill_of_lading", "consignment_note", "consignee", "Consignee name differs between the Bill of Lading and Consignment Note."],
     ["commercial_invoice", "consignment_note", "shipper", "Seller / shipper name differs between the Commercial Invoice and Consignment Note."],
