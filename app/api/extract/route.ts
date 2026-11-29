@@ -736,23 +736,25 @@ export async function POST(request: Request) {
       return json({ error: "Unable to store this document. Check the private Storage bucket and its policies." }, 502);
     }
 
-    const { error: insertError } = await supabase.from("documents").insert({
-      id: documentId,
-      organization_id: organizationId,
-      document_type: "unknown",
-      processing_status: "processing",
-      file_name: safeFileName,
-      content_type: "application/pdf",
-      file_size: buffer.length,
-      sha256,
-      storage_path: storagePath,
-      uploaded_by: user.id
+    const { error: registrationError } = await supabase.rpc("register_kyrqen_document_upload", {
+      p_document_id: documentId,
+      p_organization_id: organizationId,
+      p_file_name: safeFileName,
+      p_content_type: "application/pdf",
+      p_file_size: buffer.length,
+      p_sha256: sha256,
+      p_storage_path: storagePath
     });
 
-    if (insertError) {
+    if (registrationError) {
       await supabase.storage.from(BUCKET).remove([storagePath]);
       storagePath = null;
-      console.error("[Kyrqen] Document insert failed:", insertError.code);
+
+      if (registrationError.code === "23505" || registrationError.message.includes("DUPLICATE_DOCUMENT_HASH")) {
+        return json({ error: "This exact source file has already been uploaded to this workspace." }, 409);
+      }
+
+      console.error("[Kyrqen] Secure document registration failed:", registrationError.code);
       return json({ error: "Unable to register the uploaded document." }, 500);
     }
 
@@ -804,10 +806,21 @@ export async function POST(request: Request) {
         ];
       }
     } catch (error) {
-      await supabase.from("documents").update({
-        processing_status: "failed",
-        processing_error: "Extraction failed. The original file is retained for an authorized retry."
-      }).eq("id", documentId).eq("organization_id", organizationId);
+      const { error: failedStateError } = await supabase.rpc("finalize_kyrqen_document", {
+        p_document_id: documentId,
+        p_organization_id: organizationId,
+        p_document_type: "unknown",
+        p_processing_status: "failed",
+        p_extracted_data: {},
+        p_field_evidence: {},
+        p_extraction_provider: "deterministic_pdf_text",
+        p_missing_fields: ["extraction_failed"],
+        p_processing_error: "Extraction failed. The original file is retained for an authorized retry."
+      });
+
+      if (failedStateError) {
+        console.error("[Kyrqen] Failed to persist extraction failure through guarded RPC:", failedStateError.code);
+      }
 
       const message = error instanceof Error ? error.message : "unknown error";
       console.error("[Kyrqen] PDF extraction failed:", message);
