@@ -163,12 +163,26 @@ export default async function DraftReviewPage({
                       <article className="draft-field-card" key={key}>
                         <div><span>{titleFor(key)}</span><strong>{displayValue(value)}</strong></div>
                         <small>
-                          {typeof source.source_line === "string"
-                            ? "Source line " + String(source.line_number ?? "—") + " · " + String(source.matched_label ?? "Matched text")
-                            : "No direct source-line anchor stored"}
+                          {typeof source.page_number === "number"
+                            ? "Source page " + source.page_number + " · line " + String(source.line_number ?? "—") + " · " + String(source.matched_label ?? "Matched text")
+                            : typeof source.source_line === "string"
+                              ? "Source line " + String(source.line_number ?? "—") + " · page coordinate not resolved"
+                              : "No direct source anchor stored"}
                         </small>
-                        {typeof source.source_line === "string" ? <blockquote>{source.source_line}</blockquote> : null}
-                        <em>Confidence score: not stored</em>
+                        {typeof source.raw_snippet === "string"
+                          ? <blockquote>{source.raw_snippet}</blockquote>
+                          : typeof source.source_line === "string"
+                            ? <blockquote>{source.source_line}</blockquote>
+                            : null}
+                        {source.bounding_box && typeof source.bounding_box === "object" ? (
+                          <em>
+                            Normalized source box: {Number((source.bounding_box as Record<string, unknown>).x ?? 0).toFixed(4)},
+                            {Number((source.bounding_box as Record<string, unknown>).y ?? 0).toFixed(4)},
+                            {Number((source.bounding_box as Record<string, unknown>).width ?? 0).toFixed(4)},
+                            {Number((source.bounding_box as Record<string, unknown>).height ?? 0).toFixed(4)}
+                          </em>
+                        ) : null}
+                        <em>Confidence score: {typeof source.confidence_score === "number" ? source.confidence_score.toFixed(2) : "not calibrated"}</em>
                       </article>
                     );
                   })}
@@ -177,9 +191,10 @@ export default async function DraftReviewPage({
                     return (
                       <article className="draft-field-card" key={key}>
                         <div><span>{titleFor(key)}</span><strong>{displayValue(value)}</strong></div>
-                        <small>{typeof source.source_line === "string" ? "Source line " + String(source.line_number ?? "—") : "No direct source-line anchor stored"}</small>
-                        {typeof source.source_line === "string" ? <blockquote>{source.source_line}</blockquote> : null}
-                        <em>Confidence score: not stored</em>
+                        <small>{typeof source.page_number === "number" ? "Source page " + source.page_number + " · line " + String(source.line_number ?? "—") : typeof source.source_line === "string" ? "Source line " + String(source.line_number ?? "—") + " · page coordinate not resolved" : "No direct source anchor stored"}</small>
+                        {typeof source.raw_snippet === "string" ? <blockquote>{source.raw_snippet}</blockquote> : typeof source.source_line === "string" ? <blockquote>{source.source_line}</blockquote> : null}
+                        {source.bounding_box && typeof source.bounding_box === "object" ? <em>Normalized source box: {["x", "y", "width", "height"].map((key) => Number((source.bounding_box as Record<string, unknown>)[key] ?? 0).toFixed(4)).join(", ")}</em> : null}
+                        <em>Confidence score: {typeof source.confidence_score === "number" ? source.confidence_score.toFixed(2) : "not calibrated"}</em>
                       </article>
                     );
                   })}
