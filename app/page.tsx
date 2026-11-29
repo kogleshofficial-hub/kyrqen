@@ -100,7 +100,7 @@ export default function HomePage() {
           <div className="visual-fields">
             <div><span>Bill of Lading</span><strong>DEMO-BL-2026-0148</strong></div>
             <div><span>Carrier</span><strong>Example Ocean Line</strong></div>
-            <div><span>Container count</span><strong>01 × 40' GP</strong></div>
+            <div><span>Container count</span><strong>01 × 40&apos; GP</strong></div>
             <div><span>Declared value</span><strong>USD 42,800.00</strong></div>
           </div>
           <div className="visual-documents" aria-label="Three fictional sample source documents">
