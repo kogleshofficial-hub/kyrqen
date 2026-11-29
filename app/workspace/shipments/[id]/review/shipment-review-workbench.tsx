@@ -31,6 +31,7 @@ type EvidenceRecord = {
   method?: string;
   page_number?: number | null;
   bounding_box?: { x: number; y: number; width: number; height: number } | null;
+  bounding_box_scope?: "source_line" | null;
   confidence_score?: number | null;
   source_document_id?: string;
 };
@@ -373,7 +374,7 @@ export function ShipmentReviewWorkbench({
                       </small>
                       {evidence.bounding_box ? (
                         <small>
-                          Normalized box (x, y, width, height): {evidence.bounding_box.x.toFixed(4)}, {evidence.bounding_box.y.toFixed(4)}, {evidence.bounding_box.width.toFixed(4)}, {evidence.bounding_box.height.toFixed(4)}.
+                          Normalized source-line box (x, y, width, height): {evidence.bounding_box.x.toFixed(4)}, {evidence.bounding_box.y.toFixed(4)}, {evidence.bounding_box.width.toFixed(4)}, {evidence.bounding_box.height.toFixed(4)}.
                           Selecting this field opens the source PDF at the matching page.
                         </small>
                       ) : null}
