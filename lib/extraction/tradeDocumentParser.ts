@@ -2,7 +2,7 @@ export type TradeDocumentEvidence = {
   source_line: string;
   matched_label: string;
   line_number: number;
-  method: "explicit_label" | "document_heading";
+  method: "explicit_label" | "document_heading" | "file_name";
 };
 
 export const DOCUMENT_SPECIFIC_FIELD_KEYS = [
@@ -88,7 +88,7 @@ function cleanValue(value: string): string | null {
   return cleaned;
 }
 
-export function parseTradeDocumentFields(text: string): {
+export function parseTradeDocumentFields(text: string, fileName = ""): {
   document_specific_fields: DocumentSpecificFields;
   fieldEvidence: Record<string, TradeDocumentEvidence>;
 } {
@@ -156,6 +156,18 @@ export function parseTradeDocumentFields(text: string): {
       line_number: subtypeMatch.index + 1,
       method: "document_heading"
     };
+  } else {
+    const normalizedName = fileName.toLowerCase().replace(/[_-]+/g, " ");
+    const filenameSubtype = SUBTYPE_PATTERNS.find(([, pattern]) => pattern.test(normalizedName));
+    if (filenameSubtype) {
+      fields.document_subtype = filenameSubtype[0];
+      evidence.document_subtype = {
+        source_line: fileName.slice(0, 500),
+        matched_label: "file name",
+        line_number: 0,
+        method: "file_name"
+      };
+    }
   }
 
   return { document_specific_fields: fields, fieldEvidence: evidence };
