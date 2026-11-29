@@ -160,6 +160,99 @@ function reviewReturnPath(formData: FormData): string {
   return "/dashboard";
 }
 
+type DraftPreflightResult = "ready" | "blocked" | "unavailable";
+
+function extractionObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+async function preflightDraftApproval(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  documentId: string
+): Promise<DraftPreflightResult> {
+  const { data: document, error: documentError } = await supabase
+    .from("documents")
+    .select("id, organization_id, shipment_id, document_type, extraction_review_status, extracted_data")
+    .eq("id", documentId)
+    .maybeSingle();
+
+  if (documentError || !document) return "unavailable";
+  if (document.extraction_review_status === "approved") return "ready";
+
+  const extraction = extractionObject(document.extracted_data);
+  const reference = [
+    extraction.primary_reference_number,
+    extraction.bill_of_lading_number,
+    extraction.house_bill_of_lading_number,
+    extraction.booking_reference,
+    extraction.shipment_reference
+  ].find((value) => typeof value === "string" && value.trim().length > 0);
+  const tracking = typeof extraction.tracking_number === "string" && extraction.tracking_number.trim()
+    ? extraction.tracking_number.trim()
+    : null;
+  const containerNumbers = Array.isArray(extraction.container_numbers)
+    ? extraction.container_numbers.filter((value): value is string => typeof value === "string")
+    : [];
+
+  const [referenceMatch, trackingMatch, containerMatch] = await Promise.all([
+    typeof reference === "string"
+      ? supabase.from("shipments").select("id")
+          .eq("organization_id", document.organization_id)
+          .eq("reference", reference.trim()).limit(3)
+      : Promise.resolve({ data: [], error: null }),
+    tracking
+      ? supabase.from("shipments").select("id")
+          .eq("organization_id", document.organization_id)
+          .eq("tracking_number", tracking).limit(3)
+      : Promise.resolve({ data: [], error: null }),
+    containerNumbers.length
+      ? supabase.from("shipments").select("id")
+          .eq("organization_id", document.organization_id)
+          .overlaps("container_numbers", containerNumbers).limit(3)
+      : Promise.resolve({ data: [], error: null })
+  ]);
+
+  if (referenceMatch.error || trackingMatch.error || containerMatch.error) return "unavailable";
+
+  const candidates = new Set([
+    ...(document.shipment_id ? [document.shipment_id] : []),
+    ...(referenceMatch.data ?? []).map((row) => row.id),
+    ...(trackingMatch.data ?? []).map((row) => row.id),
+    ...(containerMatch.data ?? []).map((row) => row.id)
+  ]);
+  if (candidates.size > 1) return "blocked";
+
+  const matchedShipmentId = candidates.size === 1 ? [...candidates][0] : null;
+  const linkedDocumentsResult = matchedShipmentId
+    ? await supabase.from("documents")
+        .select("id, document_type, extracted_data")
+        .eq("organization_id", document.organization_id)
+        .eq("shipment_id", matchedShipmentId)
+        .neq("id", document.id)
+    : { data: [], error: null };
+
+  if (linkedDocumentsResult.error) return "unavailable";
+
+  const auditDocuments = [
+    ...(linkedDocumentsResult.data ?? []).map((item) => ({
+      id: item.id,
+      document_type: item.document_type,
+      extracted_data: extractionObject(item.extracted_data)
+    })),
+    {
+      id: document.id,
+      document_type: document.document_type,
+      extracted_data: extraction
+    }
+  ];
+  const findings = runShipmentDiscrepancyAudit(auditDocuments);
+  return findings.some((finding) => finding.severity === "critical_review")
+    ? "blocked"
+    : "ready";
+}
+
 export async function reviewDocumentAction(formData: FormData) {
   const documentId = String(formData.get("documentId") ?? "");
   const decision = String(formData.get("decision") ?? "");
@@ -172,6 +265,12 @@ export async function reviewDocumentAction(formData: FormData) {
   const supabase = await createClient();
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) redirect("/login");
+
+  if (decision === "approve") {
+    const preflight = await preflightDraftApproval(supabase, documentId);
+    if (preflight === "blocked") redirect(returnTo + "?review_error=not_ready");
+    if (preflight === "unavailable") redirect(returnTo + "?review_error=failed");
+  }
 
   const overrideReason = String(formData.get("overrideReason") ?? "").trim();
   const { data, error } = decision === "approve"
