@@ -308,7 +308,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
           </div>
         </section>
 
-        <section className="panel">
+        <section className="panel" id="document-intake">
           <div className="panel-header"><h2>Document intake</h2><span>PDF / UP TO 4 MB</span></div>
           <form className="upload-panel-body" onSubmit={handleUpload}>
             <label className="field-label" htmlFor="upload-organization">Save to workspace</label>

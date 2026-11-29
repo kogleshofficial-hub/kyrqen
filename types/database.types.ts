@@ -923,6 +923,78 @@ export type Database = {
           },
         ]
       }
+      shipment_containers: {
+        Row: {
+          check_digit: string
+          check_digit_valid: boolean
+          container_number: string
+          container_type: string | null
+          created_at: string
+          equipment_category: string
+          expected_check_digit: number
+          id: string
+          organization_id: string
+          override_by: string | null
+          override_reason: string | null
+          owner_code: string
+          seal_number: string | null
+          serial_number: string
+          shipment_id: string
+          source_document_id: string
+        }
+        Insert: {
+          check_digit: string
+          check_digit_valid: boolean
+          container_number: string
+          container_type?: string | null
+          created_at?: string
+          equipment_category: string
+          expected_check_digit: number
+          id?: string
+          organization_id: string
+          override_by?: string | null
+          override_reason?: string | null
+          owner_code: string
+          seal_number?: string | null
+          serial_number: string
+          shipment_id: string
+          source_document_id: string
+        }
+        Update: {
+          check_digit?: string
+          check_digit_valid?: boolean
+          container_number?: string
+          container_type?: string | null
+          created_at?: string
+          equipment_category?: string
+          expected_check_digit?: number
+          id?: string
+          organization_id?: string
+          override_by?: string | null
+          override_reason?: string | null
+          owner_code?: string
+          seal_number?: string | null
+          serial_number?: string
+          shipment_id?: string
+          source_document_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shipment_containers_org_document_fk"
+            columns: ["organization_id", "source_document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "shipment_containers_org_shipment_fk"
+            columns: ["organization_id", "shipment_id"]
+            isOneToOne: false
+            referencedRelation: "shipments"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
       shipments: {
         Row: {
           air_waybill_number: string | null

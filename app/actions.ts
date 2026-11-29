@@ -148,17 +148,129 @@ async function refreshShipmentDiscrepancies(
   return true;
 }
 
+function reviewReturnPath(formData: FormData): string {
+  const candidate = String(formData.get("returnTo") ?? "");
+  if (candidate === "/workspace/queue" || candidate === "/dashboard") return candidate;
+  if (/^\/workspace\/review\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidate)) {
+    return candidate;
+  }
+  if (/^\/workspace\/shipments\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidate)) {
+    return candidate;
+  }
+  return "/dashboard";
+}
+
+type DraftPreflightResult = "ready" | "blocked" | "unavailable";
+
+function extractionObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+async function preflightDraftApproval(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  documentId: string
+): Promise<DraftPreflightResult> {
+  const { data: document, error: documentError } = await supabase
+    .from("documents")
+    .select("id, organization_id, shipment_id, document_type, extraction_review_status, extracted_data")
+    .eq("id", documentId)
+    .maybeSingle();
+
+  if (documentError || !document) return "unavailable";
+  if (document.extraction_review_status === "approved") return "ready";
+
+  const extraction = extractionObject(document.extracted_data);
+  const reference = [
+    extraction.primary_reference_number,
+    extraction.bill_of_lading_number,
+    extraction.house_bill_of_lading_number,
+    extraction.booking_reference,
+    extraction.shipment_reference
+  ].find((value) => typeof value === "string" && value.trim().length > 0);
+  const tracking = typeof extraction.tracking_number === "string" && extraction.tracking_number.trim()
+    ? extraction.tracking_number.trim()
+    : null;
+  const containerNumbers = Array.isArray(extraction.container_numbers)
+    ? extraction.container_numbers.filter((value): value is string => typeof value === "string")
+    : [];
+
+  const [referenceMatch, trackingMatch, containerMatch] = await Promise.all([
+    typeof reference === "string"
+      ? supabase.from("shipments").select("id")
+          .eq("organization_id", document.organization_id)
+          .eq("reference", reference.trim()).limit(3)
+      : Promise.resolve({ data: [], error: null }),
+    tracking
+      ? supabase.from("shipments").select("id")
+          .eq("organization_id", document.organization_id)
+          .eq("tracking_number", tracking).limit(3)
+      : Promise.resolve({ data: [], error: null }),
+    containerNumbers.length
+      ? supabase.from("shipments").select("id")
+          .eq("organization_id", document.organization_id)
+          .overlaps("container_numbers", containerNumbers).limit(3)
+      : Promise.resolve({ data: [], error: null })
+  ]);
+
+  if (referenceMatch.error || trackingMatch.error || containerMatch.error) return "unavailable";
+
+  const candidates = new Set([
+    ...(document.shipment_id ? [document.shipment_id] : []),
+    ...(referenceMatch.data ?? []).map((row) => row.id),
+    ...(trackingMatch.data ?? []).map((row) => row.id),
+    ...(containerMatch.data ?? []).map((row) => row.id)
+  ]);
+  if (candidates.size > 1) return "blocked";
+
+  const matchedShipmentId = candidates.size === 1 ? [...candidates][0] : null;
+  const linkedDocumentsResult = matchedShipmentId
+    ? await supabase.from("documents")
+        .select("id, document_type, extracted_data")
+        .eq("organization_id", document.organization_id)
+        .eq("shipment_id", matchedShipmentId)
+        .neq("id", document.id)
+    : { data: [], error: null };
+
+  if (linkedDocumentsResult.error) return "unavailable";
+
+  const auditDocuments = [
+    ...(linkedDocumentsResult.data ?? []).map((item) => ({
+      id: item.id,
+      document_type: item.document_type,
+      extracted_data: extractionObject(item.extracted_data)
+    })),
+    {
+      id: document.id,
+      document_type: document.document_type,
+      extracted_data: extraction
+    }
+  ];
+  const findings = runShipmentDiscrepancyAudit(auditDocuments);
+  return findings.some((finding) => finding.severity === "critical_review")
+    ? "blocked"
+    : "ready";
+}
+
 export async function reviewDocumentAction(formData: FormData) {
   const documentId = String(formData.get("documentId") ?? "");
   const decision = String(formData.get("decision") ?? "");
+  const returnTo = reviewReturnPath(formData);
 
   if (!DOCUMENT_ID_PATTERN.test(documentId) || !["approve", "reject"].includes(decision)) {
-    redirect("/dashboard?review_error=invalid");
+    redirect(returnTo + "?review_error=invalid");
   }
 
   const supabase = await createClient();
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) redirect("/login");
+
+  if (decision === "approve") {
+    const preflight = await preflightDraftApproval(supabase, documentId);
+    if (preflight === "blocked") redirect(returnTo + "?review_error=not_ready");
+    if (preflight === "unavailable") redirect(returnTo + "?review_error=failed");
+  }
 
   const overrideReason = String(formData.get("overrideReason") ?? "").trim();
   const { data, error } = decision === "approve"
@@ -175,7 +287,7 @@ export async function reviewDocumentAction(formData: FormData) {
     const reason = error.code === "42501" ? "forbidden"
       : error.code === "55000" ? "not_ready"
         : "failed";
-    redirect("/dashboard?review_error=" + reason);
+    redirect(returnTo + "?review_error=" + reason);
   }
 
   const result = data as unknown as {
@@ -183,7 +295,10 @@ export async function reviewDocumentAction(formData: FormData) {
     shipment_id?: string | null;
   };
   if (decision === "approve") {
-    if (!result.shipment_id) redirect("/dashboard?review_error=failed");
+    if (!result.shipment_id) redirect(returnTo + "?review_error=failed");
+    const destination = returnTo === "/workspace/queue"
+      ? "/workspace/shipments/" + result.shipment_id
+      : returnTo;
     const { data: documentScope, error: scopeError } = await supabase
       .from("documents")
       .select("organization_id")
@@ -192,7 +307,8 @@ export async function reviewDocumentAction(formData: FormData) {
 
     if (scopeError || !documentScope) {
       revalidatePath("/dashboard");
-      redirect("/dashboard?review=approved_audit_warning");
+      revalidatePath("/workspace/queue");
+      redirect(destination + "?review=approved_audit_warning");
     }
 
     const auditUpdated = await refreshShipmentDiscrepancies(
@@ -202,11 +318,14 @@ export async function reviewDocumentAction(formData: FormData) {
       authData.user.id
     );
     revalidatePath("/dashboard");
-    redirect("/dashboard?review=" + (auditUpdated ? "approved" : "approved_audit_warning"));
+    revalidatePath("/workspace/queue");
+    revalidatePath("/workspace/shipments/" + result.shipment_id);
+    redirect(destination + "?review=" + (auditUpdated ? "approved" : "approved_audit_warning"));
   }
 
   revalidatePath("/dashboard");
-  redirect("/dashboard?review=rejected");
+  revalidatePath("/workspace/queue");
+  redirect(returnTo + "?review=rejected");
 }
 
 const SUPPORTING_DOCUMENT_SUBTYPES = new Set([
