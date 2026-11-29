@@ -20,7 +20,7 @@ export type DeterministicPdfParseResult = Omit<BaseParse, "extraction" | "fieldE
       hs_code: string | null;
     }>;
   };
-  fieldEvidence: BaseParse["fieldEvidence"] & Record<string, TradeDocumentEvidence>;
+  fieldEvidence: Record<string, BaseParse["fieldEvidence"][string] | TradeDocumentEvidence>;
   /** Extracted text is passed to the selected AI provider only when configured. */
   text: string;
   totalPages: number;
