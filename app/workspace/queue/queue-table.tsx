@@ -61,7 +61,7 @@ export function QueueTable({ rows }: { rows: QueueRow[] }) {
 
       if (event.key.toLowerCase() === "j") {
         event.preventDefault();
-        setActiveIndex((current) => Math.min(current + 1, filteredRows.length - 1));
+        setActiveIndex((current) => Math.max(0, Math.min(current + 1, filteredRows.length - 1)));
       } else if (event.key.toLowerCase() === "k") {
         event.preventDefault();
         setActiveIndex((current) => Math.max(current - 1, 0));
