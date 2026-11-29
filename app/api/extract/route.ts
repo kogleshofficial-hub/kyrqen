@@ -144,6 +144,17 @@ function normalizeWeightUnit(value: string | null): WeightUnit | null {
   return null;
 }
 
+function parseLabelledMoney(value: string | null): { amount: number | null; currency: string | null } {
+  if (!value) return { amount: null, currency: null };
+  const match = value.trim().match(/(?:^|[^A-Z])([A-Z]{3})\s*([0-9][0-9,]*(?:\.\d{1,4})?)|([0-9][0-9,]*(?:\.\d{1,4})?)\s*([A-Z]{3})(?:$|[^A-Z])/i);
+  if (!match) return { amount: null, currency: null };
+  const amountText = match[2] ?? match[3];
+  const currency = (match[1] ?? match[4] ?? "").toUpperCase() || null;
+  const amount = Number(amountText.replace(/,/g, ""));
+  if (!Number.isFinite(amount) || amount < 0) return { amount: null, currency };
+  return { amount, currency: currency && /^[A-Z]{3}$/.test(currency) ? currency : null };
+}
+
 function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
   const validIncoterms = new Set([
     "EXW", "FCA", "FAS", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"
@@ -160,6 +171,7 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
   const documentSpecificFields = Object.fromEntries(
     DOCUMENT_SPECIFIC_FIELD_KEYS.map((key) => [key, cleanModelValue(data.document_specific_fields[key])])
   ) as ShipmentExtraction["document_specific_fields"];
+  const subtype = documentSpecificFields.document_subtype;
   const preferredReference = data.document_type === "commercial_invoice"
     ? documentSpecificFields.invoice_number
     : data.document_type === "consignment_note"
@@ -168,7 +180,26 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
         ? documentSpecificFields.delivery_order_number
         : data.document_type === "air_waybill"
           ? documentSpecificFields.air_waybill_number
-          : null;
+          : subtype === "credit_note"
+            ? documentSpecificFields.original_invoice_number
+            : subtype === "purchase_order"
+              ? documentSpecificFields.purchase_order_number
+              : subtype === "proforma_invoice"
+                ? documentSpecificFields.invoice_number
+                : subtype === "certificate_of_origin"
+                  ? documentSpecificFields.certificate_number
+                  : subtype === "arrival_notice"
+                    ? documentSpecificFields.arrival_notice_number
+                    : subtype === "booking_confirmation"
+                      ? documentSpecificFields.booking_confirmation_number
+                      : subtype === "shipping_instruction"
+                        ? documentSpecificFields.shipping_instruction_reference
+                        : subtype === "proof_of_delivery"
+                          ? documentSpecificFields.proof_of_delivery_reference
+                          : null;
+  const invoiceMoney = parseLabelledMoney(documentSpecificFields.invoice_total);
+  const creditMoney = parseLabelledMoney(documentSpecificFields.credited_total);
+  const preferredMoney = subtype === "credit_note" ? creditMoney : invoiceMoney;
   const lineItems = data.line_items
     .map((item) => ({
       description: cleanText(item.description) ?? "",
@@ -193,8 +224,8 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     carrier: cleanText(data.carrier),
     scac: scacCandidate && /^[A-Z0-9]{4}$/.test(scacCandidate) ? scacCandidate : null,
     vessel_or_flight_number: cleanText(data.vessel_or_flight_number),
-    shipper: cleanText(data.shipper),
-    consignee: cleanText(data.consignee),
+    shipper: cleanText(data.shipper) ?? cleanModelValue(documentSpecificFields.supplier_name),
+    consignee: cleanText(data.consignee) ?? cleanModelValue(documentSpecificFields.buyer_name),
     notify_party: cleanText(data.notify_party),
     origin_port: cleanText(data.origin_port),
     destination_port: cleanText(data.destination_port),
@@ -216,8 +247,9 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     trade_terms: tradeTerms,
     freight_payment_terms: data.freight_payment_terms,
     declared_value: data.declared_value !== null && Number.isFinite(data.declared_value) && data.declared_value >= 0
-      ? data.declared_value : null,
-    declared_currency: cleanText(data.declared_currency)?.toUpperCase().match(/^[A-Z]{3}$/)?.[0] ?? null,
+      ? data.declared_value : preferredMoney.amount,
+    declared_currency: cleanText(data.declared_currency)?.toUpperCase().match(/^[A-Z]{3}$/)?.[0]
+      ?? preferredMoney.currency,
     hs_codes: hsCodes,
     cargo_description: cleanText(data.cargo_description),
     document_specific_fields: documentSpecificFields,
@@ -505,7 +537,7 @@ async function extractShipmentFieldsWithProvider(
           }
         },
         temperature: 0,
-        max_tokens: 1400,
+        max_tokens: 5000,
         ...(provider.name === "openrouter_api"
           ? { provider: { require_parameters: true } }
           : {})
