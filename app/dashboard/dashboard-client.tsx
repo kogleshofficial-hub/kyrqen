@@ -569,6 +569,17 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                         <form action={reviewDocumentAction} className="document-review-form">
                           <input type="hidden" name="documentId" value={document.id} />
                           <input type="hidden" name="decision" value="approve" />
+                          <label className="field-label" htmlFor={"iso-override-" + document.id}>ISO 6346 override reason (owner/admin only)</label>
+                          <input
+                            id={"iso-override-" + document.id}
+                            name="overrideReason"
+                            className="upload-select"
+                            type="text"
+                            minLength={10}
+                            maxLength={2000}
+                            placeholder="Leave blank unless a critical check-digit mismatch has been verified"
+                          />
+                          <small className="document-review-note">Invalid container check digits block approval. Only an owner or admin may override with a written reason; malformed identifiers cannot be overridden.</small>
                           <button className="button button-primary review-action-button" type="submit">
                             {document.shipment_id ? "Confirm existing link" : "Approve & create shipment"}
                           </button>
