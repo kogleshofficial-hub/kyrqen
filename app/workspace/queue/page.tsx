@@ -86,6 +86,7 @@ export default async function OperationalQueuePage({
       .from("documents")
       .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, approved_at, file_name, file_size, missing_fields, extracted_data, created_at")
       .in("organization_id", organizationIds)
+      .eq("extraction_review_status", "pending")
       .order("created_at", { ascending: false })
       .limit(80),
     supabase
@@ -240,7 +241,7 @@ export default async function OperationalQueuePage({
         <section className="panel queue-panel">
           <div className="panel-header">
             <h2>Document triage queue</h2>
-            <span>{rows.length} MOST RECENT / 80 MAX</span>
+            <span>{rows.length} PENDING DOCUMENTS / 80 MAX</span>
           </div>
           <QueueTable rows={rows} />
         </section>
