@@ -3,10 +3,29 @@ import { validateISO6346ContainerNumber } from "../compliance/iso6346.ts";
 export type FreightDocumentType =
   | "bill_of_lading"
   | "commercial_invoice"
+  | "credit_note"
+  | "purchase_order"
+  | "certificate_of_origin"
+  | "proforma_invoice"
+  | "consignment_note"
+  | "delivery_order"
+  | "air_waybill"
   | "packing_list"
   | "customs_declaration"
   | "other"
   | "unknown";
+
+export type FreightLineItem = {
+  line_number: number | null;
+  item_code: string | null;
+  description: string | null;
+  hs_code: string | null;
+  quantity: number | null;
+  unit: string | null;
+  unit_price: number | null;
+  line_total: number | null;
+  currency: string | null;
+};
 
 export type FreightFieldEvidence = {
   source_line: string;
@@ -47,6 +66,24 @@ export type FreightTextExtraction = {
   declared_currency: string | null;
   hs_codes: string[];
   cargo_description: string | null;
+  invoice_number: string | null;
+  invoice_date: string | null;
+  due_date: string | null;
+  credit_note_number: string | null;
+  original_invoice_number: string | null;
+  credit_note_reason: string | null;
+  purchase_order_number: string | null;
+  supplier: string | null;
+  buyer: string | null;
+  subtotal: number | null;
+  tax_amount: number | null;
+  tax_rate: number | null;
+  invoice_total: number | null;
+  payment_terms: string | null;
+  country_of_origin: string | null;
+  certificate_number: string | null;
+  origin_criteria: string | null;
+  line_items: FreightLineItem[];
 };
 
 export type FreightTextParseResult = {
@@ -89,6 +126,29 @@ const SECTION_HEADINGS = new Set([
 ]);
 
 const LABEL_ALIASES = {
+  invoice_number: [
+    "Commercial Invoice Number", "Tax Invoice Number", "Invoice Number",
+    "Invoice No", "Tax Invoice No", "Invoice #"
+  ],
+  invoice_date: ["Invoice Date", "Date of Invoice", "Tax Invoice Date"],
+  due_date: ["Due Date", "Payment Due Date", "Invoice Due Date"],
+  credit_note_number: ["Credit Note Number", "Credit Note No", "Credit Memo Number", "Credit Memo No"],
+  original_invoice_number: [
+    "Original Invoice Number", "Original Invoice No", "Reference Invoice",
+    "Invoice Being Credited", "Against Invoice"
+  ],
+  credit_note_reason: ["Reason for Credit", "Credit Note Reason", "Reason for Credit Note", "Credit Reason"],
+  purchase_order_number: ["Purchase Order Number", "Purchase Order No", "PO Number", "PO No"],
+  supplier: ["Supplier Name", "Supplier", "Vendor Name", "Vendor", "Seller"],
+  buyer: ["Buyer Name", "Buyer", "Purchaser", "Customer Name"],
+  subtotal: ["Subtotal", "Sub Total", "Net Amount", "Amount Before Tax", "Taxable Amount"],
+  tax_amount: ["Tax Amount", "Total Tax", "VAT Amount", "GST Amount", "SST Amount"],
+  tax_rate: ["Tax Rate", "VAT Rate", "GST Rate", "SST Rate"],
+  invoice_total: ["Grand Total", "Invoice Total", "Total Invoice Amount", "Total Amount Due", "Amount Payable"],
+  payment_terms: ["Payment Terms", "Terms of Payment", "Payment Due Terms"],
+  country_of_origin: ["Country of Origin", "Origin Country", "Goods Origin"],
+  certificate_number: ["Certificate Number", "Certificate No", "COO Number", "COO No"],
+  origin_criteria: ["Origin Criteria", "Preference Criterion", "Origin Rule"],
   shipment_reference: [
     "Shipment Reference", "Shipment Ref", "Job Reference", "Job No",
     "File Reference", "File No"
@@ -268,7 +328,14 @@ function classifyDocument(lines: string[], fileName: string): {
     { type: "bill_of_lading", pattern: /^SEA WAYBILL$/ },
     { type: "commercial_invoice", pattern: /^(?:COMMERCIAL )?INVOICE$/ },
     { type: "packing_list", pattern: /^(?:DETAILED )?PACKING LIST$/ },
-    { type: "customs_declaration", pattern: /^(?:CUSTOMS|IMPORT|EXPORT) DECLARATION$/ }
+    { type: "customs_declaration", pattern: /^(?:CUSTOMS|IMPORT|EXPORT) DECLARATION$/ },
+    { type: "credit_note", pattern: /^(?:CREDIT NOTE|CREDIT MEMO|CREDIT ADVICE)$/ },
+    { type: "purchase_order", pattern: /^(?:PURCHASE ORDER|PURCHASE ORDER CONFIRMATION|PURCHASE ORDER ACKNOWLEDGEMENT|P O)$/ },
+    { type: "certificate_of_origin", pattern: /^(?:CERTIFICATE OF ORIGIN|ORIGIN CERTIFICATE)$/ },
+    { type: "proforma_invoice", pattern: /^PRO ?FORMA INVOICE$/ },
+    { type: "consignment_note", pattern: /^(?:CONSIGNMENT NOTE|GOODS CONSIGNMENT NOTE|CMR CONSIGNMENT NOTE)$/ },
+    { type: "delivery_order", pattern: /^(?:DELIVERY ORDER|D O)$/ },
+    { type: "air_waybill", pattern: /^(?:AIR WAYBILL|AIR CONSIGNMENT NOTE)$/ }
   ];
 
   for (const line of titleLines) {
@@ -289,6 +356,27 @@ function classifyDocument(lines: string[], fileName: string): {
   if (/\bcustoms declaration\b/.test(name)) {
     return { type: "customs_declaration", source: "file_name" };
   }
+  if (/\b(?:credit note|credit memo)\b/.test(name)) {
+    return { type: "credit_note", source: "file_name" };
+  }
+  if (/\b(?:purchase order|po)\b/.test(name)) {
+    return { type: "purchase_order", source: "file_name" };
+  }
+  if (/\b(?:certificate of origin|origin certificate)\b/.test(name)) {
+    return { type: "certificate_of_origin", source: "file_name" };
+  }
+  if (/\bpro ?forma invoice\b/.test(name)) {
+    return { type: "proforma_invoice", source: "file_name" };
+  }
+  if (/\bconsignment note\b/.test(name)) {
+    return { type: "consignment_note", source: "file_name" };
+  }
+  if (/\bdelivery order\b/.test(name)) {
+    return { type: "delivery_order", source: "file_name" };
+  }
+  if (/\bair waybill\b/.test(name)) {
+    return { type: "air_waybill", source: "file_name" };
+  }
   return { type: "unknown", source: "unclassified" };
 }
 
@@ -303,6 +391,22 @@ function parseWeight(value: string | null): { amount: number | null; unit: strin
     : ["LB", "LBS"].includes(token) ? "lb"
       : ["MT", "TONNE", "TONNES"].includes(token) ? "mt" : "ton";
   return { amount, unit };
+}
+
+function parseAmount(value: string | null): number | null {
+  if (!value) return null;
+  const match = value.match(/(?:[A-Z]{3}\s*)?([0-9][0-9,]*(?:\.\d+)?)(?:\s*[A-Z]{3})?/i);
+  if (!match) return null;
+  const amount = Number(match[1].replace(/,/g, ""));
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+
+function parsePercentage(value: string | null): number | null {
+  if (!value) return null;
+  const match = value.match(/([0-9]+(?:\.\d+)?)\s*%?/);
+  if (!match) return null;
+  const rate = Number(match[1]);
+  return Number.isFinite(rate) && rate >= 0 && rate <= 100 ? rate : null;
 }
 
 function extractContainerNumbers(lines: string[]): string[] {
@@ -383,6 +487,23 @@ export function parseFreightDocumentText(text: string, fileName = ""): FreightTe
   const currencyRaw = readAndRecord(lines, "declared_currency", evidence);
   const hsRaw = readAndRecord(lines, "hs_codes", evidence);
   const cargo = readAndRecord(lines, "cargo_description", evidence);
+  const invoiceNumber = readAndRecord(lines, "invoice_number", evidence);
+  const invoiceDate = readAndRecord(lines, "invoice_date", evidence);
+  const dueDate = readAndRecord(lines, "due_date", evidence);
+  const creditNoteNumber = readAndRecord(lines, "credit_note_number", evidence);
+  const originalInvoiceNumber = readAndRecord(lines, "original_invoice_number", evidence);
+  const creditNoteReason = readAndRecord(lines, "credit_note_reason", evidence);
+  const purchaseOrderNumber = readAndRecord(lines, "purchase_order_number", evidence);
+  const supplier = readAndRecord(lines, "supplier", evidence);
+  const buyer = readAndRecord(lines, "buyer", evidence);
+  const subtotalRaw = readAndRecord(lines, "subtotal", evidence);
+  const taxAmountRaw = readAndRecord(lines, "tax_amount", evidence);
+  const taxRateRaw = readAndRecord(lines, "tax_rate", evidence);
+  const invoiceTotalRaw = readAndRecord(lines, "invoice_total", evidence);
+  const paymentTerms = readAndRecord(lines, "payment_terms", evidence);
+  const countryOfOrigin = readAndRecord(lines, "country_of_origin", evidence);
+  const certificateNumber = readAndRecord(lines, "certificate_number", evidence);
+  const originCriteria = readAndRecord(lines, "origin_criteria", evidence);
   const terms = extractTerms(lines, evidence);
 
   const gross = parseWeight(grossRaw);
@@ -395,6 +516,7 @@ export function parseFreightDocumentText(text: string, fileName = ""): FreightTe
   const declaredMatch = declaredRaw?.match(/(?:([A-Z]{3})\s*)?([0-9][0-9,]*(?:\.\d+)?)(?:\s*([A-Z]{3}))?/i);
   const declaredAmount = declaredMatch ? Number(declaredMatch[2].replace(/,/g, "")) : NaN;
   const currency = (declaredMatch?.[1] ?? declaredMatch?.[3] ?? currencyRaw ?? "").toUpperCase();
+  const invoiceTotal = parseAmount(invoiceTotalRaw) ?? (Number.isFinite(declaredAmount) ? declaredAmount : null);
   const hsCodes = (hsRaw?.match(/\b\d{4}(?:[. -]?\d{2}){1,3}\b/g) ?? [])
     .map((code) => code.replace(/[. -]/g, ""))
     .filter((code) => [6, 8, 10].includes(code.length));
@@ -433,7 +555,25 @@ export function parseFreightDocumentText(text: string, fileName = ""): FreightTe
     declared_value: Number.isFinite(declaredAmount) && declaredAmount >= 0 ? declaredAmount : null,
     declared_currency: /^[A-Z]{3}$/.test(currency) ? currency : null,
     hs_codes: [...new Set(hsCodes)],
-    cargo_description: cargo
+    cargo_description: cargo,
+    invoice_number: invoiceNumber,
+    invoice_date: invoiceDate,
+    due_date: dueDate,
+    credit_note_number: creditNoteNumber,
+    original_invoice_number: originalInvoiceNumber,
+    credit_note_reason: creditNoteReason,
+    purchase_order_number: purchaseOrderNumber,
+    supplier,
+    buyer,
+    subtotal: parseAmount(subtotalRaw),
+    tax_amount: parseAmount(taxAmountRaw),
+    tax_rate: parsePercentage(taxRateRaw),
+    invoice_total: invoiceTotal,
+    payment_terms: paymentTerms,
+    country_of_origin: countryOfOrigin,
+    certificate_number: certificateNumber,
+    origin_criteria: originCriteria,
+    line_items: []
   };
 
   const invalidContainerNumbers = extraction.container_numbers
