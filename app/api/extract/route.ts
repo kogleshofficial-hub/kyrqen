@@ -772,7 +772,12 @@ export async function POST(request: Request) {
       // Always extract the PDF text locally first. It provides auditable source-line
       // evidence and gives the no-key fallback a deterministic parsing path.
       const local = await parseFreightPdfDeterministically(new Uint8Array(buffer), safeFileName);
-      fieldEvidence = local.fieldEvidence;
+      fieldEvidence = Object.fromEntries(
+        Object.entries(local.fieldEvidence).map(([fieldKey, evidence]) => [
+          fieldKey,
+          { ...evidence, source_document_id: documentId }
+        ])
+      );
       invalidContainerNumbers = local.invalidContainerNumbers;
 
       const providers = getExtractionProviders();
