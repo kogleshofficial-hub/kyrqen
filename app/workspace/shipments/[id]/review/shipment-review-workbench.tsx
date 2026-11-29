@@ -25,9 +25,14 @@ type Props = {
 
 type EvidenceRecord = {
   source_line?: string;
+  raw_snippet?: string | null;
   matched_label?: string;
   line_number?: number;
   method?: string;
+  page_number?: number | null;
+  bounding_box?: { x: number; y: number; width: number; height: number } | null;
+  confidence_score?: number | null;
+  source_document_id?: string;
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -267,9 +272,9 @@ export function ShipmentReviewWorkbench({
               </div>
               <div className="review-pdf-frame">
                 <iframe
-                  key={selectedDocument.id}
-                  src={"/api/documents/" + selectedDocument.id + "/download?inline=1"}
-                  title={"Source PDF: " + selectedDocument.file_name}
+                  key={selectedDocument.id + ":" + selectedField + ":" + String(evidence?.page_number ?? 0)}
+                  src={"/api/documents/" + selectedDocument.id + "/download?inline=1" + (typeof evidence?.page_number === "number" ? "#page=" + evidence.page_number : "")}
+                  title={"Source PDF: " + selectedDocument.file_name + (typeof evidence?.page_number === "number" ? ", page " + evidence.page_number : "")}
                   loading="lazy"
                   referrerPolicy="no-referrer"
                 />
@@ -327,11 +332,13 @@ export function ShipmentReviewWorkbench({
                               <span className="review-field-label">{FIELD_LABELS[key]}</span>
                               <strong>{displayValue(value, key, extraction)}</strong>
                               <small>
-                                {fieldEvidence?.line_number
-                                  ? "Source line " + fieldEvidence.line_number
-                                  : value === null || value === undefined || value === ""
-                                    ? "Not extracted"
-                                    : "No direct text anchor recorded"}
+                                {typeof fieldEvidence?.page_number === "number"
+                                  ? "Page " + fieldEvidence.page_number + " · line " + String(fieldEvidence.line_number ?? "—")
+                                  : fieldEvidence?.line_number
+                                    ? "Source line " + fieldEvidence.line_number + " · page coordinates not resolved"
+                                    : value === null || value === undefined || value === ""
+                                      ? "Not extracted"
+                                      : "No direct text anchor recorded"}
                               </small>
                             </button>
                           );
@@ -358,10 +365,18 @@ export function ShipmentReviewWorkbench({
                   <span>ORIGINAL SOURCE ANCHOR</span>
                   {evidence?.source_line ? (
                     <blockquote>
-                      “{evidence.source_line}”
+                      “{evidence.raw_snippet ?? evidence.source_line}”
                       <small>
-                        {evidence.matched_label ?? "Matched source"}{evidence.line_number ? " · line " + evidence.line_number : ""}
+                        {evidence.matched_label ?? "Matched source"}
+                        {evidence.line_number ? " · line " + evidence.line_number : ""}
+                        {typeof evidence.page_number === "number" ? " · page " + evidence.page_number : " · page unresolved"}
                       </small>
+                      {evidence.bounding_box ? (
+                        <small>
+                          Normalized box (x, y, width, height): {evidence.bounding_box.x.toFixed(4)}, {evidence.bounding_box.y.toFixed(4)}, {evidence.bounding_box.width.toFixed(4)}, {evidence.bounding_box.height.toFixed(4)}.
+                          Selecting this field opens the source PDF at the matching page.
+                        </small>
+                      ) : null}
                     </blockquote>
                   ) : (
                     <p>No direct text anchor was stored for this field. Inspect the displayed PDF before proposing a correction.</p>
