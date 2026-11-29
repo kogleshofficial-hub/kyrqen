@@ -237,7 +237,9 @@ export function runShipmentDiscrepancyAudit(
           const absoluteDifference = Math.abs(leftValue - rightValue);
           const exceedsTolerance = isWeight
             ? absoluteDifference > 5 || variance > tolerancePercent
-            : variance > tolerancePercent;
+            : field.key === "package_count"
+              ? leftValue !== rightValue
+              : variance > tolerancePercent;
           if (!exceedsTolerance) continue;
 
           const leftUnit = isWeight ? "kg (normalized)"
