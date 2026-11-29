@@ -91,7 +91,14 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
       ["house_bill_of_lading_number", "House Bill of Lading"],
       ["booking_reference", "Booking reference"],
       ["shipment_reference", "Shipment reference"],
-      ["tracking_number", "Carrier tracking / waybill"]
+      ["tracking_number", "Carrier tracking / waybill"],
+      ["invoice_number", "Invoice number"],
+      ["invoice_date", "Invoice date"],
+      ["due_date", "Due date"],
+      ["credit_note_number", "Credit note number"],
+      ["original_invoice_number", "Original invoice reference"],
+      ["purchase_order_number", "Purchase order number"],
+      ["certificate_number", "Certificate number"]
     ]
   },
   {
@@ -118,7 +125,10 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
       ["package_count", "Packages / cartons"],
       ["measurement_cbm", "Volume (CBM)"],
       ["cargo_description", "Cargo description"],
-      ["hs_codes", "HS codes"]
+      ["hs_codes", "HS codes"],
+      ["country_of_origin", "Country of origin"],
+      ["origin_criteria", "Origin criteria"],
+      ["line_items", "Invoice / order line items"]
     ]
   },
   {
@@ -127,7 +137,13 @@ const fieldGroups: Array<{ title: string; fields: Array<[string, string]> }> = [
       ["incoterms", "Incoterms"],
       ["freight_payment_terms", "Freight payment"],
       ["declared_value", "Declared / invoice value"],
-      ["declared_currency", "Currency"]
+      ["declared_currency", "Currency"],
+      ["subtotal", "Subtotal"],
+      ["tax_amount", "Tax amount"],
+      ["tax_rate", "Tax rate (%)"],
+      ["invoice_total", "Invoice / credit total"],
+      ["credit_note_reason", "Credit note reason"],
+      ["payment_terms", "Payment terms"]
     ]
   }
 ];
@@ -141,6 +157,13 @@ function documentTypeLabel(value: unknown) {
   const labels: Record<string, string> = {
     bill_of_lading: "Bill of Lading",
     commercial_invoice: "Commercial Invoice",
+    credit_note: "Credit Note",
+    purchase_order: "Purchase Order",
+    certificate_of_origin: "Certificate of Origin",
+    proforma_invoice: "Pro Forma Invoice",
+    consignment_note: "Consignment Note",
+    delivery_order: "Delivery Order",
+    air_waybill: "Air Waybill",
     packing_list: "Packing List",
     customs_declaration: "Customs Declaration",
     other: "Other",
@@ -158,12 +181,28 @@ function classificationLabel(value: unknown) {
 
 function formatValue(value: unknown, key: string, extraction: ExtractionData): string {
   if (value === null || value === undefined || value === "") return "Not found";
-  if (Array.isArray(value)) return value.length > 0 ? value.map(String).join(", ") : "None found";
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "None found";
+    if (key === "line_items") {
+      return value.map((entry, index) => {
+        if (!entry || typeof entry !== "object") return String(entry);
+        const item = entry as Record<string, unknown>;
+        const name = String(item.description ?? item.item_code ?? "Unlabelled item");
+        const quantity = item.quantity === null || item.quantity === undefined ? "" : " · Qty " + String(item.quantity) + (item.unit ? " " + String(item.unit) : "");
+        const total = item.line_total === null || item.line_total === undefined ? "" : " · Total " + String(item.currency ?? extraction.declared_currency ?? "") + " " + String(item.line_total);
+        return (index + 1) + ". " + name + quantity + total;
+      }).join(" | ");
+    }
+    return value.map(String).join(", ");
+  }
   if (typeof value === "number") {
     if (key === "gross_weight") return value.toLocaleString("en-US") + " " + String(extraction.weight_unit ?? "");
     if (key === "net_weight") return value.toLocaleString("en-US") + " " + String(extraction.net_weight_unit ?? extraction.weight_unit ?? "");
     if (key === "measurement_cbm") return value.toLocaleString("en-US") + " CBM";
-    if (key === "declared_value") return value.toLocaleString("en-US") + " " + String(extraction.declared_currency ?? "");
+    if (["declared_value", "subtotal", "tax_amount", "invoice_total"].includes(key)) {
+      return value.toLocaleString("en-US") + " " + String(extraction.declared_currency ?? "");
+    }
+    if (key === "tax_rate") return value.toLocaleString("en-US") + "%";
     if (key === "package_count") return value.toLocaleString("en-US") + (extraction.package_unit ? " " + String(extraction.package_unit) : "");
     return value.toLocaleString("en-US");
   }
