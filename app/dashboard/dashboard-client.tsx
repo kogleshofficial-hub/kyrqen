@@ -29,6 +29,8 @@ type DocumentRecord = {
   file_size: number;
   missing_fields: string[];
   processing_error: string | null;
+  extracted_data: Record<string, unknown> | null;
+  field_evidence: Record<string, FieldEvidence> | null;
   created_at: string;
 };
 type Props = {
@@ -42,6 +44,16 @@ type Props = {
 type ExtractionData = {
   document_type: string;
   classification_source: string;
+  document_specific_fields?: Record<string, string | null>;
+  line_items?: Array<{
+    description: string;
+    quantity: number | null;
+    unit: string | null;
+    unit_price: number | null;
+    amount: number | null;
+    tax_rate: number | null;
+    hs_code: string | null;
+  }>;
   [key: string]: unknown;
 };
 
@@ -136,16 +148,34 @@ function readableStatus(value: string) {
   return value.replaceAll("_", " ");
 }
 
-function documentTypeLabel(value: unknown) {
+function documentTypeLabel(value: unknown, extraction?: Record<string, unknown> | null) {
   if (typeof value !== "string") return "Unclassified";
   const labels: Record<string, string> = {
     bill_of_lading: "Bill of Lading",
     commercial_invoice: "Commercial Invoice",
     packing_list: "Packing List",
     customs_declaration: "Customs Declaration",
+    consignment_note: "Consignment Note",
+    delivery_order: "Delivery Order",
+    air_waybill: "Air Waybill",
     other: "Other",
     unknown: "Unclassified"
   };
+  const specific = extraction?.document_specific_fields;
+  const subtype = specific && typeof specific === "object" && !Array.isArray(specific)
+    ? (specific as Record<string, unknown>).document_subtype
+    : null;
+  const subtypeLabels: Record<string, string> = {
+    credit_note: "Credit Note",
+    purchase_order: "Purchase Order",
+    proforma_invoice: "Proforma Invoice",
+    certificate_of_origin: "Certificate of Origin",
+    arrival_notice: "Arrival Notice",
+    booking_confirmation: "Booking Confirmation",
+    shipping_instruction: "Shipping Instructions",
+    proof_of_delivery: "Proof of Delivery"
+  };
+  if (value === "other" && typeof subtype === "string" && subtypeLabels[subtype]) return subtypeLabels[subtype];
   return labels[value] ?? readableStatus(value);
 }
 
@@ -168,6 +198,17 @@ function formatValue(value: unknown, key: string, extraction: ExtractionData): s
     return value.toLocaleString("en-US");
   }
   return String(value);
+}
+
+function formatSavedValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "Not found";
+  if (Array.isArray(value)) return value.map((item) => formatSavedValue(item)).join(" · ");
+  if (typeof value === "object") return JSON.stringify(value) ?? "—";
+  return String(value);
+}
+
+function readableFieldName(value: string) {
+  return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 function formatFileSize(bytes: number) {
@@ -284,7 +325,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
             <label className="upload-drop" htmlFor="shipment-pdf">
               <span className="upload-icon">↑</span>
               <strong>{file ? file.name : "Choose a shipping document"}</strong>
-              <span>{file ? formatFileSize(file.size) + " selected" : "PDF only · Bill of Lading, invoice, packing list"}</span>
+              <span>{file ? formatFileSize(file.size) + " selected" : "PDF only · B/L, Consignment Note, Invoice, Credit Note, Packing List and more"}</span>
               <input
                 ref={fileInputRef}
                 id="shipment-pdf"
@@ -299,7 +340,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               />
             </label>
             <div className="upload-actions">
-              <span className="upload-note">Files are stored privately. PDF text is parsed locally first. When configured, extracted text may be sent to Groq or OpenRouter for structured extraction. Do not upload customer documents without authorization.</span>
+              <span className="upload-note">Private PDF intake. Embedded text is parsed locally; configured AI providers may receive extracted text for structured fields and invoice line items. Image-only scans require OCR/manual review. Never upload customer freight documents without authorization.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
@@ -309,7 +350,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               <div className="upload-result success" role="status">
                 <div className="extraction-result-heading">
                   <div>
-                    <strong>{documentTypeLabel(result.extraction?.document_type)}</strong>
+                    <strong>{documentTypeLabel(result.extraction?.document_type, result.extraction as Record<string, unknown> | undefined)}</strong>
                     <small>{classificationLabel(result.extraction?.classification_source)}</small>
                   </div>
                   <span className={"status-tag " + (result.validation?.requires_human_review ? "status-tag-needs_review" : "status-tag-processed")}>
@@ -361,6 +402,54 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                         </div>
                       </section>
                     ))}
+                    {Object.entries(result.extraction.document_specific_fields ?? {})
+                      .filter(([key, value]) => key !== "document_subtype" && value !== null && value !== "")
+                      .length > 0 ? (
+                      <section className="extraction-group">
+                        <h3>Document-specific details</h3>
+                        <div className="extraction-fields">
+                          {Object.entries(result.extraction.document_specific_fields ?? {})
+                            .filter(([key, value]) => key !== "document_subtype" && value !== null && value !== "")
+                            .map(([key, value]) => {
+                              const evidence = result.field_evidence?.[key];
+                              return (
+                                <div className="extraction-field" key={key}>
+                                  <span>{readableFieldName(key)}</span>
+                                  <strong>{String(value)}</strong>
+                                  {evidence ? (
+                                    <small>Source line {evidence.line_number} · {evidence.matched_label}: {evidence.source_line}</small>
+                                  ) : (
+                                    <small>AI-extracted value · verify against the original</small>
+                                  )}
+                                </div>
+                              );
+                            })}
+                        </div>
+                      </section>
+                    ) : null}
+                    {result.extraction.line_items?.length ? (
+                      <section className="extraction-group">
+                        <h3>Extracted line items · {result.extraction.line_items.length}</h3>
+                        <div className="shipment-table-wrap">
+                          <table className="shipment-table">
+                            <thead><tr><th>DESCRIPTION</th><th>QUANTITY</th><th>UNIT PRICE</th><th>AMOUNT</th><th>TAX RATE</th><th>HS CODE</th></tr></thead>
+                            <tbody>
+                              {result.extraction.line_items.map((item, index) => (
+                                <tr key={index}>
+                                  <td>{item.description}</td>
+                                  <td>{item.quantity === null ? "—" : String(item.quantity) + (item.unit ? " " + item.unit : "")}</td>
+                                  <td>{item.unit_price === null ? "—" : item.unit_price.toLocaleString("en-US")}</td>
+                                  <td>{item.amount === null ? "—" : item.amount.toLocaleString("en-US")}</td>
+                                  <td>{item.tax_rate === null ? "—" : String(item.tax_rate) + "%"}</td>
+                                  <td>{item.hs_code ?? "—"}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <small>Line items are model-extracted candidates. Reconcile quantities, unit prices, taxes and totals against the source before approval.</small>
+                      </section>
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -415,7 +504,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
             </thead>
             <tbody>
               {documents.length === 0 ? (
-                <tr><td className="table-empty" colSpan={6}>No documents in this workspace yet.<br />Upload a Bill of Lading, invoice or packing list to begin.</td></tr>
+                <tr><td className="table-empty" colSpan={6}>No documents in this workspace yet.<br />Upload a freight, commercial or supporting trade document to begin.</td></tr>
               ) : documents.map((document) => {
                 const pendingReview = document.extraction_review_status === "pending";
                 const canApprove = pendingReview
@@ -427,11 +516,30 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                   <tr key={document.id}>
                     <td className="document-file-cell">
                       <strong>{document.file_name}</strong>
-                      <small>{documentTypeLabel(document.document_type)} · {formatFileSize(document.file_size)}</small>
+                      <small>{documentTypeLabel(document.document_type, document.extracted_data)} · {formatFileSize(document.file_size)}</small>
                       {document.missing_fields.length > 0 ? (
                         <small className="document-missing">Needs fields: {document.missing_fields.slice(0, 3).join(", ")}</small>
                       ) : null}
                       {document.processing_error ? <small className="document-error">{document.processing_error}</small> : null}
+                      {document.extracted_data ? (
+                        <details className="document-extraction-details">
+                          <summary>View extracted fields</summary>
+                          <div className="document-extraction-details-body">
+                            {Object.entries(document.extracted_data)
+                              .filter(([key, value]) => key !== "classification_source" && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0))
+                              .map(([key, value]) => {
+                                const evidence = document.field_evidence?.[key];
+                                return (
+                                  <div key={key}>
+                                    <strong>{readableFieldName(key)}</strong>
+                                    <span>{formatSavedValue(value)}</span>
+                                    {evidence ? <small>Source line {evidence.line_number} · {evidence.matched_label}</small> : null}
+                                  </div>
+                                );
+                              })}
+                          </div>
+                        </details>
+                      ) : null}
                     </td>
                     <td>{formatDate(document.created_at)}</td>
                     <td>{document.shipment_id ? "Linked to shipment" : "Not linked"}</td>
