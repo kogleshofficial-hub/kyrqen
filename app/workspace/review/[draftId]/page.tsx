@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { reviewDocumentAction } from "@/app/actions";
 import { createClient } from "@/lib/supabase/server";
+import { runShipmentDiscrepancyAudit, type DiscrepancyDocument } from "@/lib/compliance/discrepancyEngine";
 
 export const metadata: Metadata = { title: "Document draft review" };
 export const dynamic = "force-dynamic";
@@ -64,10 +65,79 @@ export default async function DraftReviewPage({
   const missingFields = Array.isArray(document.missing_fields) ? document.missing_fields : [];
   const role = String(membership.role);
   const canReview = ["owner", "admin", "ops"].includes(role);
+
+  // Mirror the database's shipment-association keys before showing a commit action.
+  const primaryReference = [
+    extraction.primary_reference_number,
+    extraction.bill_of_lading_number,
+    extraction.house_bill_of_lading_number,
+    extraction.booking_reference,
+    extraction.shipment_reference
+  ].find((value) => typeof value === "string" && value.trim().length > 0);
+  const trackingReference = typeof extraction.tracking_number === "string" && extraction.tracking_number.trim()
+    ? extraction.tracking_number.trim()
+    : null;
+  const containerNumbers = Array.isArray(extraction.container_numbers)
+    ? extraction.container_numbers.filter((value): value is string => typeof value === "string")
+    : [];
+  const [referenceMatch, trackingMatch, containerMatch] = await Promise.all([
+    typeof primaryReference === "string"
+      ? supabase.from("shipments").select("id")
+          .eq("organization_id", document.organization_id)
+          .eq("reference", primaryReference.trim()).limit(3)
+      : Promise.resolve({ data: [], error: null }),
+    trackingReference
+      ? supabase.from("shipments").select("id")
+          .eq("organization_id", document.organization_id)
+          .eq("tracking_number", trackingReference).limit(3)
+      : Promise.resolve({ data: [], error: null }),
+    containerNumbers.length
+      ? supabase.from("shipments").select("id")
+          .eq("organization_id", document.organization_id)
+          .overlaps("container_numbers", containerNumbers).limit(3)
+      : Promise.resolve({ data: [], error: null })
+  ]);
+  const associationLookupFailed = Boolean(referenceMatch.error || trackingMatch.error || containerMatch.error);
+  const candidateShipmentIds = new Set([
+    ...(referenceMatch.data ?? []).map((row) => row.id),
+    ...(trackingMatch.data ?? []).map((row) => row.id),
+    ...(containerMatch.data ?? []).map((row) => row.id)
+  ]);
+  const associationAmbiguous = candidateShipmentIds.size > 1;
+  const matchedShipmentId = candidateShipmentIds.size === 1
+    ? [...candidateShipmentIds][0]
+    : null;
+
+  const linkedDocumentsResult = matchedShipmentId
+    ? await supabase.from("documents")
+        .select("id, document_type, extracted_data")
+        .eq("organization_id", document.organization_id)
+        .eq("shipment_id", matchedShipmentId)
+        .neq("id", document.id)
+    : { data: [], error: null };
+  const linkedDocuments = linkedDocumentsResult.data ?? [];
+  const reconciliationDocuments: DiscrepancyDocument[] = [
+    ...linkedDocuments.map((item) => ({
+      id: item.id,
+      document_type: item.document_type,
+      extracted_data: asRecord(item.extracted_data)
+    })),
+    {
+      id: document.id,
+      document_type: document.document_type,
+      extracted_data: extraction
+    }
+  ];
+  const reconciliationFindings = runShipmentDiscrepancyAudit(reconciliationDocuments);
+  const criticalFindings = reconciliationFindings.filter((finding) => finding.severity === "critical_review");
+  const reconciliationLookupFailed = associationLookupFailed || Boolean(linkedDocumentsResult.error);
   const canApprove = canReview
     && document.processing_status === "processed"
     && document.extraction_review_status === "pending"
-    && missingFields.length === 0;
+    && missingFields.length === 0
+    && !associationAmbiguous
+    && !reconciliationLookupFailed
+    && criticalFindings.length === 0;
   const visibleFields = Object.entries(extraction)
     .filter(([key, value]) =>
       !["classification_source", "document_specific_fields", "line_items"].includes(key)
@@ -119,6 +189,8 @@ export default async function DraftReviewPage({
         {statusMessage ? <div className="review-banner review-banner-success" role="status">{statusMessage}</div> : null}
         {errorMessage ? <div className="review-banner review-banner-error" role="alert">{errorMessage}</div> : null}
         {document.processing_error ? <div className="review-banner review-banner-error" role="alert">{document.processing_error}</div> : null}
+        {associationAmbiguous ? <div className="review-banner review-banner-error" role="alert">These identifiers match more than one existing shipment. Resolve the shipment association before approval; no shipment will be committed from an ambiguous match.</div> : null}
+        {reconciliationLookupFailed ? <div className="review-banner review-banner-error" role="alert">Kyrqen could not complete the shipment-association or linked-document lookup. Approval is disabled until the review data can be loaded safely.</div> : null}
 
         <div className="draft-review-alert">
           <strong>AI / deterministic extraction is an unverified draft</strong>
@@ -219,6 +291,22 @@ export default async function DraftReviewPage({
               ) : (
                 <p>No missing-field flags are stored for this document. This does not mean the source has been independently verified.</p>
               )}
+              {reconciliationFindings.length ? (
+                <div className="draft-reconciliation-findings">
+                  <h4>Cross-document reconciliation</h4>
+                  {reconciliationFindings.map((finding, index) => (
+                    <article key={finding.rule_code + ":" + finding.field_key + ":" + index} className={"draft-finding draft-finding-" + finding.severity}>
+                      <div><strong>{finding.title}</strong><span>{finding.severity.replaceAll("_", " ")}</span></div>
+                      <p>{finding.description}</p>
+                      <small>{finding.source_document_ids.length} source document(s) · {finding.rule_code}</small>
+                    </article>
+                  ))}
+                </div>
+              ) : matchedShipmentId ? (
+                <p>No deterministic cross-document discrepancies were found in the linked packet. This is not a customs or legal compliance certification.</p>
+              ) : (
+                <p>No existing shipment matched this draft. Cross-document checks will be re-run when additional source documents are linked.</p>
+              )}
               {canReview ? (
                 <>
                   <form action={reviewDocumentAction} className="draft-decision-form">
@@ -231,7 +319,7 @@ export default async function DraftReviewPage({
                     <button className="button button-primary" type="submit" disabled={!canApprove}>
                       Approve &amp; commit shipment
                     </button>
-                    {!canApprove ? <p className="draft-blocker-note">Approval is disabled until the document is processed, required fields are present, and deterministic blockers are cleared.</p> : null}
+                    {!canApprove ? <p className="draft-blocker-note">Approval is disabled until the document is processed, required fields are present, shipment matching is unambiguous, review data is available, and no critical deterministic findings remain.</p> : null}
                   </form>
                   {document.extraction_review_status === "pending" ? (
                     <form action={reviewDocumentAction} className="draft-reject-form">
