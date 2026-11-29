@@ -14,6 +14,7 @@ export type QueueRow = {
   packet: string;
   flags: string[];
   confidence: string;
+  searchText: string;
   uploadedAt: string;
   status: string;
   href: string;
@@ -40,7 +41,7 @@ export function QueueTable({ rows }: { rows: QueueRow[] }) {
     const term = query.trim().toLowerCase();
     if (!term) return rows;
     return rows.filter((row) =>
-      [row.fileName, row.documentType, row.reference, row.route, row.packet, row.status, ...row.flags]
+      [row.fileName, row.documentType, row.reference, row.route, row.packet, row.status, row.searchText, ...row.flags]
         .join(" ")
         .toLowerCase()
         .includes(term)
