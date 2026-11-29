@@ -32,7 +32,7 @@ begin
   end if;
 
   for v_index in 1..10 loop
-    v_character := pg_catalog.substring(v_normalized from v_index for 1);
+    v_character := pg_catalog.substr(v_normalized, v_index, 1);
     if v_character ~ '^[0-9]$' then
       v_value := v_character::integer;
     else
