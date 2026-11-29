@@ -38,6 +38,76 @@ function normalizedEntity(value: unknown): string | null {
   return normalized || null;
 }
 
+function normalizedTokens(value: string): string[] {
+  return [...new Set(normalizedEntity(value)?.split(" ").filter(Boolean) ?? [])].sort();
+}
+
+function levenshteinDistance(left: string, right: string): number {
+  const previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  let current = new Array<number>(right.length + 1).fill(0);
+
+  for (let row = 1; row <= left.length; row += 1) {
+    current[0] = row;
+    for (let column = 1; column <= right.length; column += 1) {
+      const substitutionCost = left[row - 1] === right[column - 1] ? 0 : 1;
+      current[column] = Math.min(
+        previous[column] + 1,
+        current[column - 1] + 1,
+        previous[column - 1] + substitutionCost
+      );
+    }
+    [previous[0], ...previous.slice(1)] = current;
+    current = new Array<number>(right.length + 1).fill(0);
+  }
+
+  return previous[right.length];
+}
+
+function entitySimilarity(left: string, right: string): number {
+  const normalizedLeft = normalizedEntity(left) ?? "";
+  const normalizedRight = normalizedEntity(right) ?? "";
+  if (!normalizedLeft || !normalizedRight) return 0;
+  if (normalizedLeft === normalizedRight) return 1;
+
+  const maxLength = Math.max(normalizedLeft.length, normalizedRight.length);
+  const editScore = maxLength === 0
+    ? 1
+    : 1 - levenshteinDistance(normalizedLeft, normalizedRight) / maxLength;
+  const leftTokens = normalizedTokens(normalizedLeft);
+  const rightTokens = normalizedTokens(normalizedRight);
+  const sharedTokens = leftTokens.filter((token) => rightTokens.includes(token)).length;
+  const tokenDice = leftTokens.length + rightTokens.length === 0
+    ? 0
+    : (2 * sharedTokens) / (leftTokens.length + rightTokens.length);
+
+  return Math.max(0, Math.min(1, Math.max(editScore, tokenDice)));
+}
+
+const WEIGHT_TO_KG: Readonly<Record<string, number>> = Object.freeze({
+  kg: 1,
+  kgs: 1,
+  kilogram: 1,
+  kilograms: 1,
+  lb: 0.45359237,
+  lbs: 0.45359237,
+  pound: 0.45359237,
+  pounds: 0.45359237,
+  mt: 1000,
+  tonne: 1000,
+  tonnes: 1000,
+  ton: 907.18474,
+  tons: 907.18474
+});
+
+function weightInKg(value: unknown, unit: unknown): number | null {
+  const amount = numericValue(value);
+  if (amount === null || typeof unit !== "string") return null;
+  const normalizedUnit = unit.trim().toLowerCase().replace(/[.\s]/g, "");
+  const multiplier = WEIGHT_TO_KG[normalizedUnit];
+  if (multiplier === undefined) return null;
+  return amount * multiplier;
+}
+
 function labelForDocument(type: string): string {
   const labels: Record<string, string> = {
     bill_of_lading: "Bill of Lading",
@@ -92,8 +162,8 @@ export function runShipmentDiscrepancyAudit(
 
   for (const doc of validDocuments) {
     const data = doc.extracted_data ?? {};
-    const gross = numericValue(data.gross_weight);
-    const net = numericValue(data.net_weight);
+    const gross = weightInKg(data.gross_weight, data.weight_unit);
+    const net = weightInKg(data.net_weight, data.net_weight_unit ?? data.weight_unit);
 
     if (gross !== null && net !== null && net > gross) {
       findings.push({
@@ -102,7 +172,14 @@ export function runShipmentDiscrepancyAudit(
         severity: "critical_review",
         title: "Net weight exceeds gross weight",
         description: "The extracted net weight is greater than the extracted gross weight. Verify the source units, decimal separators and values before approving this shipment.",
-        observed_values: { gross_weight: gross, net_weight: net, weight_unit: data.weight_unit ?? null },
+        observed_values: {
+          gross_weight_kg: Number(gross.toFixed(3)),
+          net_weight_kg: Number(net.toFixed(3)),
+          original_gross_weight: data.gross_weight,
+          original_net_weight: data.net_weight,
+          gross_weight_unit: data.weight_unit ?? null,
+          net_weight_unit: data.net_weight_unit ?? data.weight_unit ?? null
+        },
         source_document_ids: [doc.id]
       });
     }
@@ -122,6 +199,9 @@ export function runShipmentDiscrepancyAudit(
     ]],
     ["commercial_invoice", "packing_list", [
       { key: "package_count", title: "Invoice-to-packing-list package-count variance", unit: "packages" }
+    ]],
+    ["bill_of_lading", "commercial_invoice", [
+      { key: "package_count", title: "Bill-of-lading-to-invoice package-count variance", unit: "packages" }
     ]]
   ];
 
@@ -136,31 +216,48 @@ export function runShipmentDiscrepancyAudit(
         const rightData = rightDoc.extracted_data ?? {};
 
         for (const field of fields) {
-          const leftValue = numericValue(leftData[field.key]);
-          const rightValue = numericValue(rightData[field.key]);
+          const isWeight = field.key.endsWith("weight");
+          const leftUnitValue = field.key === "net_weight"
+            ? leftData.net_weight_unit ?? leftData.weight_unit
+            : leftData.weight_unit;
+          const rightUnitValue = field.key === "net_weight"
+            ? rightData.net_weight_unit ?? rightData.weight_unit
+            : rightData.weight_unit;
+          const leftValue = isWeight
+            ? weightInKg(leftData[field.key], leftUnitValue)
+            : numericValue(leftData[field.key]);
+          const rightValue = isWeight
+            ? weightInKg(rightData[field.key], rightUnitValue)
+            : numericValue(rightData[field.key]);
           if (leftValue === null || rightValue === null) continue;
 
           const variance = relativeVariancePercent(leftValue, rightValue);
-          if (variance <= tolerancePercent) continue;
+          const absoluteDifference = Math.abs(leftValue - rightValue);
+          const exceedsTolerance = isWeight
+            ? absoluteDifference > 5 || variance > tolerancePercent
+            : variance > tolerancePercent;
+          if (!exceedsTolerance) continue;
 
-          const leftUnit = field.key.endsWith("weight") ? leftData.weight_unit ?? "unit not stated"
+          const leftUnit = isWeight ? "kg (normalized)"
             : field.key === "measurement_cbm" ? "CBM"
               : field.unit;
-          const rightUnit = field.key.endsWith("weight") ? rightData.weight_unit ?? "unit not stated"
+          const rightUnit = isWeight ? "kg (normalized)"
             : field.key === "measurement_cbm" ? "CBM"
               : field.unit;
 
           findings.push(makePairFinding(
-            "CROSS_DOCUMENT_NUMERIC_VARIANCE",
+            isWeight ? "CROSS_DOCUMENT_WEIGHT_VARIANCE" : "CROSS_DOCUMENT_NUMERIC_VARIANCE",
             field.key,
             field.title,
             field.key,
             leftDoc,
             rightDoc,
-            { value: leftValue, unit: leftUnit },
-            { value: rightValue, unit: rightUnit },
+            { value: Number(leftValue.toFixed(3)), unit: leftUnit, source_value: leftData[field.key], source_unit: leftUnitValue ?? null },
+            { value: Number(rightValue.toFixed(3)), unit: rightUnit, source_value: rightData[field.key], source_unit: rightUnitValue ?? null },
             "warning",
-            `${field.title} is ${variance.toFixed(2)}%, above the configured ${tolerancePercent.toFixed(2)}% review tolerance. Confirm both source documents and their units.`
+            isWeight
+              ? `${field.title} differs by ${absoluteDifference.toFixed(2)} kg (${variance.toFixed(2)}%). Flagged because the difference exceeds 5 kg or ${tolerancePercent.toFixed(2)}%. Confirm both source documents and units.`
+              : `${field.title} is ${variance.toFixed(2)}%, above the configured ${tolerancePercent.toFixed(2)}% review tolerance. Confirm both source documents and their units.`
           ));
         }
       }
@@ -172,6 +269,10 @@ export function runShipmentDiscrepancyAudit(
     ["bill_of_lading", "commercial_invoice", "consignee", "Consignee name differs between the Bill of Lading and Commercial Invoice."],
     ["bill_of_lading", "packing_list", "shipper", "Shipper name differs between the Bill of Lading and Packing List."],
     ["bill_of_lading", "packing_list", "consignee", "Consignee name differs between the Bill of Lading and Packing List."]
+    ["bill_of_lading", "consignment_note", "shipper", "Shipper name differs between the Bill of Lading and Consignment Note."],
+    ["bill_of_lading", "consignment_note", "consignee", "Consignee name differs between the Bill of Lading and Consignment Note."],
+    ["commercial_invoice", "consignment_note", "shipper", "Seller / shipper name differs between the Commercial Invoice and Consignment Note."],
+    ["commercial_invoice", "consignment_note", "consignee", "Buyer / consignee name differs between the Commercial Invoice and Consignment Note."]
   ];
 
   for (const [leftType, rightType, fieldKey, description] of identityPairs) {
@@ -182,11 +283,11 @@ export function runShipmentDiscrepancyAudit(
       for (const rightDoc of rightDocs) {
         const leftValue = leftDoc.extracted_data?.[fieldKey];
         const rightValue = rightDoc.extracted_data?.[fieldKey];
-        const leftNormalized = normalizedEntity(leftValue);
-        const rightNormalized = normalizedEntity(rightValue);
-        if (!leftNormalized || !rightNormalized || leftNormalized === rightNormalized) continue;
+        if (typeof leftValue !== "string" || typeof rightValue !== "string") continue;
+        const similarity = entitySimilarity(leftValue, rightValue);
+        if (similarity >= 0.85) continue;
 
-        findings.push(makePairFinding(
+        const finding = makePairFinding(
           "CROSS_DOCUMENT_PARTY_MISMATCH",
           fieldKey,
           `${fieldKey === "shipper" ? "Shipper" : "Consignee"} mismatch`,
@@ -196,9 +297,42 @@ export function runShipmentDiscrepancyAudit(
           leftValue,
           rightValue,
           "warning",
-          description + " Review legal entity names, suffixes, addresses and registration identifiers; this basic check does not resolve corporate aliases."
-        ));
+          description + ` Name similarity is ${(similarity * 100).toFixed(1)}%, below the 85% review threshold. Review legal entity names, suffixes, addresses and registration identifiers; this check does not resolve corporate aliases.`
+        );
+        finding.observed_values.similarity_score = Number(similarity.toFixed(4));
+        findings.push(finding);
       }
+    }
+  }
+
+  const billOfLadingDocs = validDocuments.filter((doc) => doc.document_type === "bill_of_lading");
+  const invoiceDocs = validDocuments.filter((doc) => doc.document_type === "commercial_invoice");
+
+  for (const billDoc of billOfLadingDocs) {
+    const billTerms = String(billDoc.extracted_data?.freight_payment_terms ?? "").toLowerCase();
+    if (!["collect", "freight collect"].includes(billTerms)) continue;
+
+    for (const invoiceDoc of invoiceDocs) {
+      const incoterm = String(
+        invoiceDoc.extracted_data?.incoterms
+        ?? invoiceDoc.extracted_data?.trade_terms
+        ?? ""
+      ).toUpperCase().match(/\b(CIF|CFR)\b/)?.[1];
+      if (!incoterm) continue;
+
+      const finding = makePairFinding(
+        "INCOTERM_FREIGHT_TERM_CONFLICT",
+        "freight_payment_terms",
+        "Incoterm / freight-payment conflict",
+        "commercial_terms",
+        invoiceDoc,
+        billDoc,
+        { incoterm },
+        { freight_payment_terms: billDoc.extracted_data?.freight_payment_terms },
+        "warning",
+        `The Commercial Invoice states ${incoterm} while the Bill of Lading states freight collect. Verify the carrier contract, freight payment status and commercial terms before approval.`
+      );
+      findings.push(finding);
     }
   }
 
