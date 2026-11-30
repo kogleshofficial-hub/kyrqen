@@ -325,9 +325,9 @@ export default function DraftReviewWorkbench(props: Props) {
   const pageNumber = typeof evidence?.page_number === "number" ? evidence.page_number : 1;
   const boundingBox = evidence?.bounding_box ?? null;
   const sourceDocument = props.documents.find((document) => document.id === evidence?.source_document_id) ?? activeDocument;
-  const sourceDocumentId = sourceDocument.id;
-  const pageCount = Math.max(pageNumber, sourceDocument.totalPages ?? 1);
-  const displayedPage = Math.min(pageNumber, pageCount);
+  const displayedPage = sourceDocument.totalPages
+    ? Math.min(pageNumber, sourceDocument.totalPages)
+    : pageNumber;
 
   function updateField(documentId: string, fieldKey: string, value: unknown) {
     setValuesByDocument((current) => {
@@ -371,7 +371,6 @@ export default function DraftReviewWorkbench(props: Props) {
       && (document.documentType === "bill_of_lading" || document.documentType === "packing_list"));
     if (!target) return;
     const sourceValues = valuesByDocument[source.id] ?? source.extractedData;
-    const targetValues = valuesByDocument[target.id] ?? target.extractedData;
     const key = signal.field;
     const value = sourceValues[key];
     updateField(target.id, key, value);
@@ -698,7 +697,7 @@ export default function DraftReviewWorkbench(props: Props) {
               <span className="font-mono tabular-nums">{zoom}%</span>
               <button type="button" aria-label="Zoom in" onClick={() => setZoom((current) => Math.min(150, current + 10))}>+</button>
               <span className="workbench-toolbar-divider" />
-              <span className="workbench-page-label">Page {displayedPage}{activeDocument.totalPages ? " of " + activeDocument.totalPages : ""}</span>
+              <span className="workbench-page-label">Page {displayedPage}{sourceDocument.totalPages ? " of " + sourceDocument.totalPages : ""}</span>
               <label className="workbench-highlight-toggle">
                 <input type="checkbox" checked={highlightEvidence} onChange={(event) => setHighlightEvidence(event.target.checked)} />
                 <span>Highlight evidence</span>
