@@ -79,7 +79,6 @@ export default function SourcePdfEvidenceViewer({
           isImageDecoderSupported: false
         });
         if (cancelled) {
-          await loadedPdf.destroy();
           return;
         }
         pdfRef.current = loadedPdf;
@@ -97,9 +96,7 @@ export default function SourcePdfEvidenceViewer({
     void loadDocument();
     return () => {
       cancelled = true;
-      const current = pdfRef.current;
       pdfRef.current = null;
-      if (current) void current.destroy();
     };
   }, [documentId]);
 
@@ -129,6 +126,7 @@ export default function SourcePdfEvidenceViewer({
         context.clearRect(0, 0, canvas.width, canvas.height);
 
         renderTask = page.render({
+          canvas,
           canvasContext: context,
           viewport,
           transform: outputScale === 1
