@@ -356,6 +356,16 @@ export default function DraftReviewWorkbench(props: Props) {
     validation: validateIso6346Container(value)
   }));
   const invalidContainers = containerChecks.filter((item) => !item.validation.valid);
+  const siblingInvalidContainers = props.documents.flatMap((document) => {
+    if (document.id === activeDocument.id) return [];
+    const siblingValues = valuesByDocument[document.id] ?? document.extractedData;
+    const identifiers = Array.isArray(siblingValues.container_numbers)
+      ? siblingValues.container_numbers.filter((value): value is string => typeof value === "string")
+      : [];
+    return identifiers
+      .map((value) => ({ document, value, validation: validateIso6346Container(value) }))
+      .filter((item) => !item.validation.valid);
+  });
   const criticalSignals = discrepancySignals.filter((signal) => signal.severity === "critical");
   const warningSignals = discrepancySignals.filter((signal) => signal.severity === "warning");
   const unresolvedWarnings = warningSignals.filter((signal) => !resolutionNotes[signal.code + ":" + signal.field]);
@@ -370,6 +380,9 @@ export default function DraftReviewWorkbench(props: Props) {
     ...(!props.canReview ? ["Your workspace role is read-only."] : []),
     ...(activeDocument.processingStatus !== "processed" ? ["Document extraction is not in processed state."] : []),
     ...(activeDocument.reviewStatus !== "pending" ? ["Document is not pending review."] : []),
+    ...siblingInvalidContainers.map((item) =>
+      item.value + " in " + item.document.fileName + " has an invalid ISO 6346 check digit. Switch to that source document to resolve it."
+    ),
     ...(invalidContainers.length && !overrideReady
       ? invalidContainers.map((item) => item.value + ": " + (item.validation.error ?? "Invalid ISO 6346 check digit."))
       : [])
@@ -380,6 +393,7 @@ export default function DraftReviewWorkbench(props: Props) {
     && currentMissingFields.length === 0
     && criticalSignals.length === 0
     && unresolvedWarnings.length === 0
+    && siblingInvalidContainers.length === 0
     && !props.associationAmbiguous
     && !props.reconciliationUnavailable
     && (invalidContainers.length === 0 || overrideReady);
