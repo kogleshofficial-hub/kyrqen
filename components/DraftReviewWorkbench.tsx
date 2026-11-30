@@ -13,6 +13,7 @@ import {
   type ExtractedDoc
 } from "@/src/lib/freight-validation";
 import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
+import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
 
 export type DraftEvidence = {
   source_line?: string;
@@ -324,12 +325,24 @@ export default function DraftReviewWorkbench(props: Props) {
   const [rejectionReason, setRejectionReason] = useState("");
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
   const [resolutionNotes, setResolutionNotes] = useState<Record<string, string>>({});
+  const [preflightStatus, setPreflightStatus] = useState("");
   const approvalForm = useRef<HTMLFormElement>(null);
 
   const activeIndex = Math.max(0, props.documents.findIndex((document) => document.id === activeDocumentId));
   const activeDocument = props.documents[activeIndex] ?? props.documents[0];
   const activeValues = valuesByDocument[activeDocument.id] ?? activeDocument.extractedData;
   const activeEvidence = activeDocument.fieldEvidence;
+  const activeSpecificFields = asRecord(activeValues.document_specific_fields);
+  const customsPreflight = runCustomsPreflight({
+    cargoDescription: activeValues.cargo_description,
+    countryOfOrigin: activeValues.origin_country ?? activeSpecificFields.origin_country,
+    incoterms: activeValues.incoterms ?? activeValues.trade_terms,
+    freightPaymentTerms: activeValues.freight_payment_terms,
+    hsCodes: activeValues.hs_codes,
+    lineItems: activeValues.line_items,
+    declaredValue: activeValues.declared_value,
+    declaredCurrency: activeValues.declared_currency
+  });
   const currentMissingFields = currentMissingFieldsFor(activeDocument, activeValues);
   const serializedPacketDrafts = JSON.stringify(props.documents
     .filter((document) =>
@@ -558,6 +571,22 @@ export default function DraftReviewWorkbench(props: Props) {
     window.addEventListener("keydown", handleKeyboard);
     return () => window.removeEventListener("keydown", handleKeyboard);
   }, [canApprove, currentMissingFields, discrepancySignals, invalidContainers, activeField, activeDocument, props.documents]);
+
+  async function recordCustomsPreflight() {
+    setPreflightStatus("Recording source-document check…");
+    try {
+      const response = await fetch("/api/intelligence/customs-preflight", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ documentId: activeDocument.id })
+      });
+      const payload = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? "Preflight record failed.");
+      setPreflightStatus("Source-document preflight recorded in the immutable review history.");
+    } catch (error) {
+      setPreflightStatus(error instanceof Error ? error.message : "Preflight record failed.");
+    }
+  }
 
   function renderField(field: FieldDefinition) {
     const nestedSpecific = field.key.startsWith("document_specific_fields.");
@@ -866,6 +895,26 @@ export default function DraftReviewWorkbench(props: Props) {
               {hardBlockers.map((blocker) => <span key={blocker}>{blocker}</span>)}
             </div>
           ) : null}
+
+          <section className="workbench-discrepancy-section" aria-labelledby="customs-preflight-title">
+            <div className="workbench-section-heading">
+              <h2 id="customs-preflight-title">Pre-flight customs X-ray</h2>
+              <span>{customsPreflight.score}/100 · {customsPreflight.status.replaceAll("_", " ")}</span>
+            </div>
+            <p>Deterministic packet-quality checks. This score is not a customs clearance probability or authority decision.</p>
+            <button type="button" className="workbench-save-button" onClick={recordCustomsPreflight} disabled={!props.canReview}>{preflightStatus.startsWith("Recording") ? "Recording…" : "Record source-document preflight"}</button>
+            {preflightStatus ? <small role="status">{preflightStatus}</small> : null}
+            {customsPreflight.findings.length ? customsPreflight.findings.map((finding) => (
+              <article className={"workbench-discrepancy" + (finding.severity === "critical" ? " is-critical" : "")} key={finding.code + finding.field}>
+                <div className="workbench-discrepancy-heading">
+                  <div><span>{finding.severity.toUpperCase()} · {finding.field.replaceAll("_", " ")}</span><h3>{finding.message}</h3></div>
+                  <span>{finding.code}</span>
+                </div>
+                <p>{finding.recommendation}</p>
+              </article>
+            )) : <p>No deterministic pre-flight issues were detected in the available fields. Human verification is still required.</p>}
+            <small>{customsPreflight.disclaimer}</small>
+          </section>
 
           {warningSignals.length || discrepancySignals.length ? (
             <section className="workbench-discrepancy-section">
