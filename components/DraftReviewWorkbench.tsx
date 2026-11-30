@@ -85,6 +85,15 @@ const FIELD_GROUPS: Array<{ title: string; keys: FieldDefinition[] }> = [
     ]
   },
   {
+    title: "Containers & equipment",
+    keys: [
+      { key: "container_numbers", label: "Container identifiers", kind: "list" },
+      { key: "container_type", label: "Equipment size / type" },
+      { key: "seal_numbers", label: "Seal numbers", kind: "list" },
+      { key: "gross_weight", label: "Gross weight (KG)", kind: "number" }
+    ]
+  },
+  {
     title: "Cargo & commercial",
     keys: [
       { key: "gross_weight", label: "Gross weight", kind: "number" },
@@ -305,17 +314,23 @@ export default function DraftReviewWorkbench(props: Props) {
   const boundingBox = evidence?.bounding_box ?? null;
   const sourceDocument = props.documents.find((document) => document.id === evidence?.source_document_id) ?? activeDocument;
   const sourceDocumentId = sourceDocument.id;
-  const pageCount = Math.max(1, sourceDocument.totalPages ?? 1);
+  const pageCount = Math.max(pageNumber, sourceDocument.totalPages ?? 1);
   const displayedPage = Math.min(pageNumber, pageCount);
 
   function updateField(documentId: string, fieldKey: string, value: unknown) {
-    setValuesByDocument((current) => ({
-      ...current,
-      [documentId]: {
-        ...(current[documentId] ?? {}),
-        [fieldKey]: value
+    setValuesByDocument((current) => {
+      const existing = { ...(current[documentId] ?? {}) };
+      if (fieldKey.startsWith("document_specific_fields.")) {
+        const nestedKey = fieldKey.slice("document_specific_fields.".length);
+        existing.document_specific_fields = {
+          ...asRecord(existing.document_specific_fields),
+          [nestedKey]: value
+        };
+      } else {
+        existing[fieldKey] = value;
       }
-    }));
+      return { ...current, [documentId]: existing };
+    });
   }
 
   function focusField(fieldKey: string, documentId = activeDocument.id) {
@@ -325,8 +340,13 @@ export default function DraftReviewWorkbench(props: Props) {
   }
 
   function resetField(fieldKey: string) {
-    const original = props.documents.find((document) => document.id === activeDocument.id)?.extractedData[fieldKey];
-    updateField(activeDocument.id, fieldKey, original);
+    const original = props.documents.find((document) => document.id === activeDocument.id)?.extractedData;
+    if (fieldKey.startsWith("document_specific_fields.")) {
+      const nestedKey = fieldKey.slice("document_specific_fields.".length);
+      updateField(activeDocument.id, fieldKey, asRecord(original?.document_specific_fields)[nestedKey]);
+      return;
+    }
+    updateField(activeDocument.id, fieldKey, original?.[fieldKey]);
   }
 
   function applyResolution(signal: DiscrepancySignal, sourceType: string) {
@@ -410,14 +430,23 @@ export default function DraftReviewWorkbench(props: Props) {
   }, [canApprove, flaggedFields, activeField, props.documents]);
 
   function renderField(field: FieldDefinition) {
-    const value = activeValues[field.key];
-    const exists = Object.prototype.hasOwnProperty.call(activeValues, field.key);
+    const nestedSpecific = field.key.startsWith("document_specific_fields.");
+    const nestedKey = nestedSpecific ? field.key.slice("document_specific_fields.".length) : "";
+    const nestedValues = asRecord(activeValues.document_specific_fields);
+    const value = nestedSpecific ? nestedValues[nestedKey] : activeValues[field.key];
+    const exists = nestedSpecific
+      ? Object.prototype.hasOwnProperty.call(nestedValues, nestedKey)
+      : Object.prototype.hasOwnProperty.call(activeValues, field.key);
     const isMissing = currentMissingFields.includes(field.key)
-      || currentMissingFields.includes("document_specific_fields." + field.key);
+      || currentMissingFields.includes("document_specific_fields." + (nestedSpecific ? nestedKey : field.key));
     if (!exists && !isMissing) return null;
 
-    const fieldEvidence = activeEvidence[field.key];
-    const isEdited = JSON.stringify(value) !== JSON.stringify(activeDocument.extractedData[field.key]);
+    const fieldEvidence = activeEvidence[field.key] ?? activeEvidence[nestedKey];
+    const originalData = activeDocument.extractedData;
+    const originalValue = nestedSpecific
+      ? asRecord(originalData.document_specific_fields)[nestedKey]
+      : originalData[field.key];
+    const isEdited = JSON.stringify(value) !== JSON.stringify(originalValue);
     const level = confidenceLevel(fieldEvidence?.confidence_score);
     const textValue = displayValue(value);
     const isActive = activeField === field.key;
@@ -448,7 +477,7 @@ export default function DraftReviewWorkbench(props: Props) {
             type="text"
             value={textValue}
             onFocus={() => focusField(field.key)}
-            onChange={(event) => updateField(activeDocument.id, field.key, parsedValue(event.target.value, activeDocument.extractedData[field.key]))}
+            onChange={(event) => updateField(activeDocument.id, field.key, parsedValue(event.target.value, originalValue))}
           />
         )}
         {fieldEvidence?.raw_snippet || fieldEvidence?.source_line ? (
@@ -740,8 +769,7 @@ export default function DraftReviewWorkbench(props: Props) {
                 <details className="workbench-field-group" key={group.title} open>
                   <summary><span>{group.title}</span><small>{visible.length} FIELDS</small></summary>
                   <div className="workbench-field-grid">
-                    {visible.filter((field) => field.key !== "container_numbers").map(renderField)}
-                    {group.title === "Cargo & commercial" ? renderContainerTable() : null}
+                    {group.title === "Containers & equipment" ? renderContainerTable() : visible.filter((field) => field.key !== "container_numbers").map(renderField)}
                   </div>
                 </details>
               );
