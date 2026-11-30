@@ -97,7 +97,10 @@ async function buildPositionedEvidencePages(
 export async function parseFreightPdfDeterministically(
   pdfBytes: Uint8Array,
   fileName = "",
-  options: { enableCloudOcr?: boolean } = {}
+  options: {
+    enableCloudOcr?: boolean;
+    onOcrPageCount?: (pageCount: number) => Promise<boolean>;
+  } = {}
 ): Promise<DeterministicPdfParseResult> {
   const pdf = await getDocumentProxy(pdfBytes, {
     maxImageSize: MAX_IMAGE_PIXELS
@@ -121,6 +124,12 @@ export async function parseFreightPdfDeterministically(
   // request. Image-only/scanned PDFs use Azure Layout only when both secrets
   // are configured on the server.
   if (options.enableCloudOcr !== false && text.length < 40 && isAzureDocumentIntelligenceConfigured()) {
+    if (options.onOcrPageCount) {
+      const withinQuota = await options.onOcrPageCount(pdf.numPages);
+      if (!withinQuota) {
+        throw new Error("OCR_PAGE_QUOTA_EXCEEDED: This workspace has reached its monthly OCR page allowance. The source PDF remains private for manual review or a plan upgrade.");
+      }
+    }
     const ocr = await analyzeScannedFreightPdfWithAzure(pdfBytes);
     text = ocr.text;
     positionedPages = ocr.pages;
