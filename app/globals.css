@@ -1722,3 +1722,41 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .inbox-card-footer { align-items: flex-start; flex-direction: column; }
   .inbox-actions { justify-content: flex-start; }
 }
+
+
+/* Outbound webhook governance */
+.team-webhook-panel { margin-top: 18px; }
+.team-webhook-form { display: grid; grid-template-columns: minmax(220px,1.2fr) minmax(180px,1fr) minmax(170px,.9fr) auto; gap: 12px; align-items: end; padding: 20px; }
+.team-webhook-form label { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.team-webhook-form .button { min-height: 38px; white-space: nowrap; }
+.team-webhook-event { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid rgba(148,163,184,.13); border-radius: 5px; background: rgba(255,255,255,.02); }
+.team-webhook-event strong { color: #a8b6c6; font-size: 8px; letter-spacing: .55px; text-transform: uppercase; }
+.team-webhook-event span { color: #d7e1eb; font-family: ui-monospace,monospace; font-size: 10px; }
+.team-webhook-event small { color: #76879a; font-size: 8px; line-height: 1.45; }
+.team-webhook-secret { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 9px 14px; align-items: center; margin: 0 20px 16px; padding: 13px; border: 1px solid rgba(202,157,85,.3); border-radius: 5px; background: rgba(202,157,85,.06); }
+.team-webhook-secret strong { grid-column: 1 / -1; color: #e0c28d; font-size: 10px; }
+.team-webhook-secret code { min-width: 0; color: #f0dfbc; font-size: 10px; overflow-wrap: anywhere; user-select: all; }
+.team-webhook-secret .button { min-height: 30px; padding: 5px 9px; font-size: 8px; white-space: nowrap; }
+.team-webhook-list { display: flex; flex-direction: column; }
+.team-webhook-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 20px; border-top: 1px solid rgba(148,163,184,.1); }
+.team-webhook-row > div:first-child { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.team-webhook-row strong { color: #d5deea; font-size: 10px; overflow-wrap: anywhere; }
+.team-webhook-row span { color: #8b9aab; font-family: ui-monospace,monospace; font-size: 9px; overflow-wrap: anywhere; }
+.team-webhook-row small { color: #75869a; font-size: 8px; }
+.team-webhook-actions { display: flex; flex: 0 0 auto; gap: 7px; }
+.team-webhook-actions .button { min-height: 29px; padding: 5px 8px; font-size: 8px; }
+.team-webhook-empty { padding: 18px 20px; color: #75869a; font-size: 9px; }
+@media (max-width: 1000px) {
+  .team-webhook-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .team-webhook-event { min-height: 62px; }
+  .team-webhook-form .button { justify-self: start; }
+}
+@media (max-width: 620px) {
+  .team-webhook-form { grid-template-columns: 1fr; padding: 14px; }
+  .team-webhook-form .button { width: 100%; }
+  .team-webhook-row { align-items: flex-start; flex-direction: column; padding-inline: 14px; }
+  .team-webhook-actions { width: 100%; }
+  .team-webhook-actions .button { flex: 1; }
+  .team-webhook-secret { grid-template-columns: 1fr; margin-inline: 14px; }
+  .team-webhook-secret strong { grid-column: auto; }
+}
