@@ -65,6 +65,16 @@ export default async function DashboardPage({
 
   const organizations = (organizationRows ?? []) as Organization[];
   const organizationIds = organizations.map((organization) => organization.id);
+  let unreadNotificationCount = 0;
+  if (organizationIds.length > 0) {
+    const notificationCount = await supabase
+      .from("organization_notifications")
+      .select("id", { count: "exact", head: true })
+      .in("organization_id", organizationIds)
+      .is("read_at", null);
+    unreadNotificationCount = notificationCount.count ?? 0;
+    if (notificationCount.error) console.error("[Kyrqen] Unread notification count failed:", notificationCount.error.code);
+  }
   const firstOfMonth = new Date();
   firstOfMonth.setUTCDate(1);
   const usageMonth = firstOfMonth.toISOString().slice(0, 10);
@@ -168,6 +178,7 @@ export default async function DashboardPage({
         <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
         <div className="dashboard-user">
           <Link className="button button-secondary" href="/workspace/queue">Triage queue</Link>
+          <Link className="button button-secondary" href="/workspace/notifications">Inbox {unreadNotificationCount > 0 ? "(" + unreadNotificationCount + ")" : ""}</Link>
           <Link className="button button-secondary" href="/workspace/team">Team &amp; access</Link>
           <span>{authData.user.email}</span>
           <form action={signOutAction}><button className="button button-secondary" type="submit">Sign out</button></form>
