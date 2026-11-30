@@ -143,6 +143,7 @@ export default async function ShipmentRecordPage({
           <div className="record-export-actions">
             <a className="button button-secondary" href={exportBase + "?format=json"}>Download JSON ↧</a>
             <a className="button button-secondary" href={exportBase + "?format=csv"}>Download CSV ↧</a>
+            <a className="button button-secondary" href={exportBase + "?format=xml"}>Download XML ↧</a>
             <Link className="button button-primary" href={"/workspace/shipments/" + shipment.id + "/review"}>Open evidence workbench ↗</Link>
           </div>
         </section>
