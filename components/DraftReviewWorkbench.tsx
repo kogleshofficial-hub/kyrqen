@@ -1,0 +1,822 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  reviewDocumentAction,
+  saveDraftDocumentAction
+} from "@/app/actions";
+import {
+  compareShipmentPacket,
+  validateIso6346Container,
+  type DiscrepancySignal,
+  type ExtractedDoc
+} from "@/src/lib/freight-validation";
+
+export type DraftEvidence = {
+  source_line?: string;
+  raw_snippet?: string | null;
+  matched_label?: string;
+  line_number?: number;
+  page_number?: number | null;
+  bounding_box?: { x: number; y: number; width: number; height: number } | null;
+  confidence_score?: number | null;
+  source_document_id?: string;
+  original_ai_value?: unknown;
+  human_corrected_value?: unknown;
+};
+
+export type DraftPacketDocument = {
+  id: string;
+  fileName: string;
+  fileSize: number;
+  sha256: string;
+  documentType: string;
+  processingStatus: string;
+  reviewStatus: string;
+  createdAt: string;
+  extractedData: Record<string, unknown>;
+  fieldEvidence: Record<string, DraftEvidence>;
+  missingFields: string[];
+  totalPages: number | null;
+};
+
+type Props = {
+  draftId: string;
+  documents: DraftPacketDocument[];
+  initialDocumentId: string;
+  role: string;
+  canReview: boolean;
+  canOverride: boolean;
+  associationAmbiguous: boolean;
+  reconciliationUnavailable: boolean;
+  reviewMessage: string | null;
+  errorMessage: string | null;
+};
+
+type FieldDefinition = {
+  key: string;
+  label: string;
+  kind?: "text" | "number" | "list" | "long";
+};
+
+const FIELD_GROUPS: Array<{ title: string; keys: FieldDefinition[] }> = [
+  {
+    title: "Routing & transport",
+    keys: [
+      { key: "origin_port", label: "Port of loading" },
+      { key: "origin_unlocode", label: "POL UN/LOCODE" },
+      { key: "destination_port", label: "Port of discharge" },
+      { key: "destination_unlocode", label: "POD UN/LOCODE" },
+      { key: "vessel_or_flight_number", label: "Vessel / flight" },
+      { key: "voyage_number", label: "Voyage number" },
+      { key: "estimated_departure_date", label: "ETD" },
+      { key: "estimated_arrival_date", label: "ETA" }
+    ]
+  },
+  {
+    title: "Parties & entities",
+    keys: [
+      { key: "shipper", label: "Shipper name", kind: "long" },
+      { key: "shipper_address", label: "Shipper address", kind: "long" },
+      { key: "consignee", label: "Consignee name", kind: "long" },
+      { key: "consignee_address", label: "Consignee address", kind: "long" },
+      { key: "notify_party", label: "Notify party", kind: "long" }
+    ]
+  },
+  {
+    title: "Cargo & commercial",
+    keys: [
+      { key: "gross_weight", label: "Gross weight", kind: "number" },
+      { key: "weight_unit", label: "Gross weight unit" },
+      { key: "net_weight", label: "Net weight", kind: "number" },
+      { key: "net_weight_unit", label: "Net weight unit" },
+      { key: "package_count", label: "Package count", kind: "number" },
+      { key: "package_unit", label: "Package unit" },
+      { key: "measurement_cbm", label: "Volume (CBM)", kind: "number" },
+      { key: "incoterms", label: "Incoterm 2020" },
+      { key: "freight_payment_terms", label: "Freight payment terms" },
+      { key: "declared_value", label: "Declared value", kind: "number" },
+      { key: "declared_currency", label: "Currency" },
+      { key: "hs_codes", label: "HS codes", kind: "list" },
+      { key: "cargo_description", label: "Cargo description", kind: "long" }
+    ]
+  },
+  {
+    title: "Document references",
+    keys: [
+      { key: "bill_of_lading_number", label: "Master B/L" },
+      { key: "house_bill_of_lading_number", label: "House B/L" },
+      { key: "invoice_number", label: "Invoice number" },
+      { key: "booking_reference", label: "Booking reference" },
+      { key: "tracking_number", label: "Carrier tracking / waybill" }
+    ]
+  }
+];
+
+const DOCUMENT_SHORT: Record<string, string> = {
+  bill_of_lading: "BL",
+  commercial_invoice: "CI",
+  packing_list: "PL",
+  consignment_note: "CN",
+  air_waybill: "AWB",
+  delivery_order: "DO",
+  customs_declaration: "CD",
+  other: "OTHER",
+  unknown: "DOC"
+};
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+function displayValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "";
+  if (Array.isArray(value)) return value.join(", ");
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+function sourceTag(document: DraftPacketDocument, evidence?: DraftEvidence): string {
+  const code = DOCUMENT_SHORT[document.documentType] ?? "DOC";
+  return typeof evidence?.page_number === "number" ? code + " · p." + evidence.page_number : code + " · page unresolved";
+}
+
+function confidenceLevel(value: unknown): "high" | "medium" | "low" | "unscored" {
+  if (typeof value !== "number" || !Number.isFinite(value)) return "unscored";
+  if (value >= 0.95) return "high";
+  if (value >= 0.75) return "medium";
+  return "low";
+}
+
+function parsedValue(raw: string, original: unknown): unknown {
+  if (Array.isArray(original)) return raw.split(",").map((part) => part.trim()).filter(Boolean);
+  if (typeof original === "number") {
+    if (!raw.trim()) return null;
+    const number = Number(raw.replace(/,/g, ""));
+    return Number.isFinite(number) ? number : raw;
+  }
+  if (typeof original === "boolean") return raw.trim().toLowerCase() === "true";
+  if (original && typeof original === "object") {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return raw;
+}
+
+function isEmpty(value: unknown): boolean {
+  return value === null || value === undefined || value === ""
+    || (Array.isArray(value) && value.length === 0);
+}
+
+function partySimilarity(left: unknown, right: unknown): number | null {
+  if (typeof left !== "string" || typeof right !== "string" || !left.trim() || !right.trim()) return null;
+  const a = left.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const b = right.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  if (a === b) return 100;
+  const row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    let diagonal = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const previous = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, diagonal + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diagonal = previous;
+    }
+  }
+  const edit = 1 - row[b.length] / Math.max(a.length, b.length, 1);
+  const tokensA = new Set(a.split(" ").filter(Boolean));
+  const tokensB = new Set(b.split(" ").filter(Boolean));
+  const shared = [...tokensA].filter((token) => tokensB.has(token)).length;
+  const token = tokensA.size + tokensB.size
+    ? (2 * shared) / (tokensA.size + tokensB.size)
+    : 0;
+  return Math.round(Math.max(edit, token) * 100);
+}
+
+function collectMissingFields(document: DraftPacketDocument, values: Record<string, unknown>): string[] {
+  return document.missingFields.filter((field) => {
+    const key = field.startsWith("document_specific_fields.")
+      ? field.slice("document_specific_fields.".length)
+      : field;
+    const value = field.startsWith("document_specific_fields.")
+      ? asRecord(values.document_specific_fields)[key]
+      : values[key];
+    return isEmpty(value);
+  });
+}
+
+export default function DraftReviewWorkbench(props: Props) {
+  const [activeDocumentId, setActiveDocumentId] = useState(props.initialDocumentId);
+  const [valuesByDocument, setValuesByDocument] = useState<Record<string, Record<string, unknown>>>(() =>
+    Object.fromEntries(props.documents.map((document) => [document.id, document.extractedData]))
+  );
+  const [activeField, setActiveField] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(100);
+  const [highlightEvidence, setHighlightEvidence] = useState(true);
+  const [mobilePane, setMobilePane] = useState<"source" | "fields">("fields");
+  const [overrideReason, setOverrideReason] = useState("");
+  const [rejectionOpen, setRejectionOpen] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [customValues, setCustomValues] = useState<Record<string, string>>({});
+  const [resolutionNotes, setResolutionNotes] = useState<Record<string, string>>({});
+  const approvalForm = useRef<HTMLFormElement>(null);
+
+  const activeIndex = Math.max(0, props.documents.findIndex((document) => document.id === activeDocumentId));
+  const activeDocument = props.documents[activeIndex] ?? props.documents[0];
+  const activeValues = valuesByDocument[activeDocument.id] ?? activeDocument.extractedData;
+  const activeEvidence = activeDocument.fieldEvidence;
+  const currentMissingFields = collectMissingFields(activeDocument, activeValues);
+  const packetDocs: ExtractedDoc[] = props.documents.map((document) => ({
+    id: document.id,
+    documentType: document.documentType,
+    grossWeight: valuesByDocument[document.id]?.gross_weight ?? valuesByDocument[document.id]?.grossWeight,
+    grossWeightUnit: valuesByDocument[document.id]?.gross_weight_unit ?? valuesByDocument[document.id]?.weight_unit,
+    netWeight: valuesByDocument[document.id]?.net_weight,
+    netWeightUnit: valuesByDocument[document.id]?.net_weight_unit,
+    packageCount: valuesByDocument[document.id]?.package_count,
+    totalPackages: valuesByDocument[document.id]?.total_packages,
+    containerNumbers: Array.isArray(valuesByDocument[document.id]?.container_numbers)
+      ? valuesByDocument[document.id].container_numbers as string[]
+      : [],
+    incoterm: String(valuesByDocument[document.id]?.incoterms ?? valuesByDocument[document.id]?.trade_terms ?? ""),
+    freightTerms: String(valuesByDocument[document.id]?.freight_payment_terms ?? "")
+  }));
+  const billOfLading = packetDocs.find((document) => document.documentType === "bill_of_lading");
+  const invoice = packetDocs.find((document) => document.documentType === "commercial_invoice");
+  const packingList = packetDocs.find((document) => document.documentType === "packing_list");
+  const discrepancySignals = compareShipmentPacket(billOfLading ?? {}, invoice, packingList);
+  const containerNumbers = Array.isArray(activeValues.container_numbers)
+    ? activeValues.container_numbers.filter((value): value is string => typeof value === "string")
+    : [];
+  const containerChecks = containerNumbers.map((value) => ({
+    value,
+    validation: validateIso6346Container(value)
+  }));
+  const invalidContainers = containerChecks.filter((item) => !item.validation.valid);
+  const criticalSignals = discrepancySignals.filter((signal) => signal.severity === "critical");
+  const warningSignals = discrepancySignals.filter((signal) => signal.severity === "warning");
+  const overrideReady = invalidContainers.length > 0
+    && props.canOverride
+    && overrideReason.trim().length >= 10;
+  const hardBlockers = [
+    ...currentMissingFields.map((field) => "Missing required field: " + field.replaceAll("_", " ")),
+    ...criticalSignals.map((signal) => signal.title + ": " + signal.message),
+    ...(props.associationAmbiguous ? ["Shipment association is ambiguous."] : []),
+    ...(props.reconciliationUnavailable ? ["Cross-document review data could not be loaded."] : []),
+    ...(!props.canReview ? ["Your workspace role is read-only."] : []),
+    ...(activeDocument.processingStatus !== "processed" ? ["Document extraction is not in processed state."] : []),
+    ...(activeDocument.reviewStatus !== "pending" ? ["Document is not pending review."] : []),
+    ...(invalidContainers.length && !overrideReady
+      ? invalidContainers.map((item) => item.value + ": " + (item.validation.error ?? "Invalid ISO 6346 check digit."))
+      : [])
+  ];
+  const canApprove = props.canReview
+    && activeDocument.processingStatus === "processed"
+    && activeDocument.reviewStatus === "pending"
+    && currentMissingFields.length === 0
+    && criticalSignals.length === 0
+    && !props.associationAmbiguous
+    && !props.reconciliationUnavailable
+    && (invalidContainers.length === 0 || overrideReady);
+  const status = activeDocument.reviewStatus === "approved"
+    ? "APPROVED"
+    : hardBlockers.length > 0
+      ? "BLOCKED"
+      : warningSignals.length > 0
+        ? "NEEDS REVIEW"
+        : "READY TO APPROVE";
+  const flaggedFields = useMemo(() => {
+    const flagged = new Set<string>([
+      ...currentMissingFields,
+      ...discrepancySignals.map((signal) => signal.field),
+      ...(invalidContainers.length ? ["container_numbers"] : [])
+    ]);
+    return [...flagged];
+  }, [currentMissingFields, discrepancySignals, invalidContainers.length]);
+
+  const evidence = activeField ? activeEvidence[activeField] : undefined;
+  const pageNumber = typeof evidence?.page_number === "number" ? evidence.page_number : 1;
+  const boundingBox = evidence?.bounding_box ?? null;
+  const sourceDocument = props.documents.find((document) => document.id === evidence?.source_document_id) ?? activeDocument;
+  const sourceDocumentId = sourceDocument.id;
+  const pageCount = Math.max(1, sourceDocument.totalPages ?? 1);
+  const displayedPage = Math.min(pageNumber, pageCount);
+
+  function updateField(documentId: string, fieldKey: string, value: unknown) {
+    setValuesByDocument((current) => ({
+      ...current,
+      [documentId]: {
+        ...(current[documentId] ?? {}),
+        [fieldKey]: value
+      }
+    }));
+  }
+
+  function focusField(fieldKey: string, documentId = activeDocument.id) {
+    setActiveField(fieldKey);
+    setActiveDocumentId(documentId);
+    setMobilePane("source");
+  }
+
+  function resetField(fieldKey: string) {
+    const original = props.documents.find((document) => document.id === activeDocument.id)?.extractedData[fieldKey];
+    updateField(activeDocument.id, fieldKey, original);
+  }
+
+  function applyResolution(signal: DiscrepancySignal, sourceType: string) {
+    const source = props.documents.find((document) => document.documentType === sourceType);
+    if (!source) return;
+    const target = props.documents.find((document) => document.documentType !== sourceType
+      && (document.documentType === "bill_of_lading" || document.documentType === "packing_list"));
+    if (!target) return;
+    const sourceValues = valuesByDocument[source.id] ?? source.extractedData;
+    const targetValues = valuesByDocument[target.id] ?? target.extractedData;
+    const key = signal.field;
+    const value = sourceValues[key];
+    updateField(target.id, key, value);
+    setResolutionNotes((current) => ({
+      ...current,
+      [signal.code + ":" + signal.field]: "Accepted " + (sourceType === "bill_of_lading" ? "BL" : "PL") + " value for " + signal.field + "."
+    }));
+    setActiveDocumentId(target.id);
+    setActiveField(key);
+  }
+
+  function applyCustomResolution(signal: DiscrepancySignal) {
+    const key = signal.code + ":" + signal.field;
+    const raw = customValues[key];
+    if (!raw?.trim()) return;
+    const target = props.documents.find((document) => document.documentType === "bill_of_lading")
+      ?? activeDocument;
+    const numericValue = Number(raw.replace(/,/g, ""));
+    const value = Number.isFinite(numericValue) ? numericValue : raw.trim();
+    updateField(target.id, signal.field, value);
+    setResolutionNotes((current) => ({ ...current, [key]: "Applied operator-entered value: " + raw.trim() + "." }));
+    setActiveDocumentId(target.id);
+    setActiveField(signal.field);
+  }
+
+  function moveToNextFlagged() {
+    if (!flaggedFields.length) return;
+    const current = activeField ? flaggedFields.indexOf(activeField) : -1;
+    const next = flaggedFields[(current + 1) % flaggedFields.length];
+    setActiveField(next);
+    const evidenceSource = activeEvidence[next]?.source_document_id;
+    if (evidenceSource) setActiveDocumentId(evidenceSource);
+    setMobilePane("fields");
+    const target = document.getElementById("field-" + next);
+    target?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  useEffect(() => {
+    function handleKeyboard(event: KeyboardEvent) {
+      const target = event.target;
+      const editing = target instanceof HTMLElement && (
+        target.isContentEditable
+        || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+      );
+
+      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+        event.preventDefault();
+        if (canApprove) approvalForm.current?.requestSubmit();
+        return;
+      }
+
+      if (event.altKey && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        moveToNextFlagged();
+        return;
+      }
+
+      if (editing || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === "1" || event.key === "2" || event.key === "3") {
+        const index = Number(event.key) - 1;
+        if (props.documents[index]) {
+          event.preventDefault();
+          setActiveDocumentId(props.documents[index].id);
+          setActiveField(null);
+        }
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyboard);
+    return () => window.removeEventListener("keydown", handleKeyboard);
+  }, [canApprove, flaggedFields, activeField, props.documents]);
+
+  function renderField(field: FieldDefinition) {
+    const value = activeValues[field.key];
+    const exists = Object.prototype.hasOwnProperty.call(activeValues, field.key);
+    const isMissing = currentMissingFields.includes(field.key)
+      || currentMissingFields.includes("document_specific_fields." + field.key);
+    if (!exists && !isMissing) return null;
+
+    const fieldEvidence = activeEvidence[field.key];
+    const isEdited = JSON.stringify(value) !== JSON.stringify(activeDocument.extractedData[field.key]);
+    const level = confidenceLevel(fieldEvidence?.confidence_score);
+    const textValue = displayValue(value);
+    const isActive = activeField === field.key;
+
+    return (
+      <div className={"workbench-field" + (isActive ? " is-focused" : "")} key={field.key}>
+        <div className="workbench-field-top">
+          <label htmlFor={"field-" + field.key}>{field.label}</label>
+          <div className="workbench-field-meta">
+            <span className={"confidence-indicator confidence-" + level} title={level === "unscored" ? "No calibrated confidence score stored" : "Extraction confidence " + fieldEvidence?.confidence_score}>
+              {level === "unscored" ? "UNSCORED" : String(Math.round((fieldEvidence?.confidence_score ?? 0) * 100)) + "%"}
+            </span>
+            <span className="field-source-tag">{sourceTag(activeDocument, fieldEvidence)}</span>
+            {isEdited ? <span className="field-edited-tag">EDITED</span> : null}
+          </div>
+        </div>
+        {field.kind === "long" ? (
+          <textarea
+            id={"field-" + field.key}
+            value={textValue}
+            rows={2}
+            onFocus={() => focusField(field.key)}
+            onChange={(event) => updateField(activeDocument.id, field.key, event.target.value)}
+          />
+        ) : (
+          <input
+            id={"field-" + field.key}
+            type="text"
+            value={textValue}
+            onFocus={() => focusField(field.key)}
+            onChange={(event) => updateField(activeDocument.id, field.key, parsedValue(event.target.value, activeDocument.extractedData[field.key]))}
+          />
+        )}
+        {fieldEvidence?.raw_snippet || fieldEvidence?.source_line ? (
+          <small className="workbench-source-line">{fieldEvidence.raw_snippet ?? fieldEvidence.source_line}</small>
+        ) : null}
+        {isEdited ? (
+          <button type="button" className="workbench-reset-field" onClick={() => resetField(field.key)}>
+            Reset to AI draft
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  function renderContainerTable() {
+    if (!Object.prototype.hasOwnProperty.call(activeValues, "container_numbers")
+      && !currentMissingFields.includes("container_numbers")) return null;
+
+    const equipment = String(activeValues.container_type ?? activeValues.container_size_type ?? "");
+    const seals = Array.isArray(activeValues.seal_numbers)
+      ? activeValues.seal_numbers.map(String)
+      : [];
+    const rows = containerNumbers.length ? containerNumbers : [""];
+    return (
+      <section className="workbench-container-table">
+        <div className="workbench-subsection-heading">
+          <h4>Container register</h4>
+          <button type="button" onClick={() => updateField(activeDocument.id, "container_numbers", [...containerNumbers, ""])}>+ Add container</button>
+        </div>
+        <div className="workbench-table-scroll">
+          <table>
+            <thead><tr><th>Container number</th><th>Size / type</th><th>Seal number</th><th>ISO 6346</th></tr></thead>
+            <tbody>
+              {rows.map((container, index) => {
+                const validation = validateIso6346Container(container);
+                return (
+                  <tr key={index}>
+                    <td>
+                      <input
+                        aria-label={"Container number " + (index + 1)}
+                        className="workbench-container-input font-mono"
+                        value={container}
+                        onFocus={() => focusField("container_numbers")}
+                        onChange={(event) => {
+                          const next = [...rows];
+                          next[index] = event.target.value;
+                          updateField(activeDocument.id, "container_numbers", next);
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        aria-label={"Container size and type " + (index + 1)}
+                        className="workbench-container-input"
+                        value={equipment}
+                        placeholder="40GP"
+                        onChange={(event) => updateField(activeDocument.id, "container_type", event.target.value.toUpperCase())}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        aria-label={"Container seal number " + (index + 1)}
+                        className="workbench-container-input"
+                        value={seals[index] ?? ""}
+                        onChange={(event) => {
+                          const next = [...seals];
+                          next[index] = event.target.value;
+                          updateField(activeDocument.id, "seal_numbers", next);
+                        }}
+                      />
+                    </td>
+                    <td>
+                      <span className={validation.valid ? "iso-badge iso-valid" : "iso-badge iso-invalid"}>
+                        {container.trim()
+                          ? validation.valid ? "ISO VALID ✓" : "INVALID ✕"
+                          : "NOT ENTERED"}
+                      </span>
+                      {!validation.valid && container.trim() ? (
+                        <small className="iso-detail">{validation.error}</small>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    );
+  }
+
+  function renderDiscrepancyCard(signal: DiscrepancySignal) {
+    const noteKey = signal.code + ":" + signal.field;
+    const resolved = Boolean(resolutionNotes[noteKey]);
+    const blDoc = props.documents.find((document) => document.documentType === "bill_of_lading");
+    const plDoc = props.documents.find((document) => document.documentType === "packing_list");
+    return (
+      <article className={"workbench-discrepancy" + (signal.severity === "critical" ? " is-critical" : "") + (resolved ? " is-resolved" : "")} key={noteKey}>
+        <div className="workbench-discrepancy-heading">
+          <div><span>{signal.severity === "critical" ? "CRITICAL BLOCKER" : "REVIEW EXCEPTION"}</span><h3>{signal.title}</h3></div>
+          <span>{resolved ? "RESOLVED" : signal.severity.toUpperCase()}</span>
+        </div>
+        <p>{signal.message}</p>
+        <div className="workbench-observed-values">
+          {Object.entries(signal.observed).map(([key, value]) => (
+            <div key={key}><span>{key.replaceAll("_", " ")}</span><strong>{Array.isArray(value) ? value.join(", ") : String(value)}</strong></div>
+          ))}
+        </div>
+        {!resolved && signal.code === "GROSS_WEIGHT_VARIANCE" ? (
+          <div className="workbench-resolution-controls">
+            {blDoc ? <button type="button" onClick={() => applyResolution(signal, "bill_of_lading")}>Accept BL ({displayValue((valuesByDocument[blDoc.id] ?? blDoc.extractedData).gross_weight)} KG)</button> : null}
+            {plDoc ? <button type="button" onClick={() => applyResolution(signal, "packing_list")}>Accept PL ({displayValue((valuesByDocument[plDoc.id] ?? plDoc.extractedData).gross_weight)} KG)</button> : null}
+            <div className="workbench-custom-value">
+              <input
+                aria-label="Custom gross weight in kilograms"
+                value={customValues[noteKey] ?? ""}
+                onChange={(event) => setCustomValues((current) => ({ ...current, [noteKey]: event.target.value }))}
+                placeholder="Enter custom KG"
+              />
+              <button type="button" onClick={() => applyCustomResolution(signal)}>Use custom value</button>
+            </div>
+          </div>
+        ) : null}
+        {resolved ? <small className="workbench-resolution-note">{resolutionNotes[noteKey]} Save the changed draft to preserve the correction.</small> : null}
+      </article>
+    );
+  }
+
+  const returnTo = "/workspace/review/" + props.draftId;
+  const serializedValues = JSON.stringify(activeValues);
+  const serializedMissing = JSON.stringify(currentMissingFields);
+
+  return (
+    <main className="full-workbench-shell">
+      <header className="workbench-header">
+        <div className="workbench-header-left">
+          <Link href="/workspace/queue" className="workbench-back-link">← Queue</Link>
+          <span className="workbench-header-divider" />
+          <div className="workbench-draft-id">
+            <strong>DRAFT-{props.draftId.slice(0, 4).toUpperCase()}</strong>
+            <span className={"workbench-status status-" + status.toLowerCase().replaceAll(" ", "-")}>{status}</span>
+          </div>
+        </div>
+        <nav className="workbench-document-tabs" aria-label="Shipment packet documents">
+          {props.documents.slice(0, 3).map((document, index) => (
+            <button
+              className={document.id === activeDocument.id ? "is-active" : ""}
+              key={document.id}
+              type="button"
+              onClick={() => { setActiveDocumentId(document.id); setActiveField(null); }}
+            >
+              <span>{index + 1}</span> {DOCUMENT_SHORT[document.documentType] ?? "DOC"}
+            </button>
+          ))}
+        </nav>
+        <div className="workbench-header-actions">
+          <button type="button" className="workbench-reject-button" disabled={!props.canReview || activeDocument.reviewStatus !== "pending"} onClick={() => setRejectionOpen(true)}>Reject draft</button>
+          <form ref={approvalForm} action={reviewDocumentAction} className="workbench-approve-form">
+            <input type="hidden" name="documentId" value={activeDocument.id} />
+            <input type="hidden" name="decision" value="approve" />
+            <input type="hidden" name="returnTo" value={returnTo} />
+            <input type="hidden" name="draftValues" value={serializedValues} />
+            <input type="hidden" name="missingFields" value={serializedMissing} />
+            <input type="hidden" name="overrideReason" value={overrideReason} />
+            <span className="workbench-approve-wrap" title={canApprove ? "Approve this source document and create or link the shipment." : hardBlockers.join(" ")}>
+              <button className="workbench-approve-button" type="submit" disabled={!canApprove}>Approve &amp; Commit Shipment</button>
+            </span>
+          </form>
+        </div>
+      </header>
+
+      {props.reviewMessage ? <div className="workbench-message workbench-message-success" role="status">{props.reviewMessage}</div> : null}
+      {props.errorMessage ? <div className="workbench-message workbench-message-error" role="alert">{props.errorMessage}</div> : null}
+
+      <div className="workbench-mobile-switch">
+        <button type="button" className={mobilePane === "source" ? "is-active" : ""} onClick={() => setMobilePane("source")}>Source document</button>
+        <button type="button" className={mobilePane === "fields" ? "is-active" : ""} onClick={() => setMobilePane("fields")}>Fields &amp; checks</button>
+      </div>
+
+      <div className="workbench-main-grid">
+        <section className={"workbench-source-pane" + (mobilePane === "source" ? " mobile-visible" : "")}>
+          <div className="workbench-pane-toolbar">
+            <div className="workbench-pane-title">
+              <span>01 / SOURCE EVIDENCE</span>
+              <strong>{activeDocument.fileName}</strong>
+            </div>
+            <div className="workbench-view-controls">
+              <button type="button" aria-label="Zoom out" onClick={() => setZoom((current) => Math.max(50, current - 10))}>−</button>
+              <span className="font-mono tabular-nums">{zoom}%</span>
+              <button type="button" aria-label="Zoom in" onClick={() => setZoom((current) => Math.min(150, current + 10))}>+</button>
+              <span className="workbench-toolbar-divider" />
+              <span className="workbench-page-label">Page {displayedPage}{activeDocument.totalPages ? " of " + activeDocument.totalPages : ""}</span>
+              <label className="workbench-highlight-toggle">
+                <input type="checkbox" checked={highlightEvidence} onChange={(event) => setHighlightEvidence(event.target.checked)} />
+                <span>Highlight evidence</span>
+              </label>
+            </div>
+          </div>
+          <div className="workbench-source-hashbar">
+            <span className="source-type-chip">{DOCUMENT_SHORT[activeDocument.documentType] ?? "DOC"}</span>
+            <code>{activeDocument.sha256}</code>
+          </div>
+          <div className="workbench-pdf-viewport">
+            <div className="workbench-pdf-stage" style={{ width: zoom + "%" }}>
+              <iframe
+                key={activeDocument.id + ":" + displayedPage}
+                src={"/api/documents/" + activeDocument.id + "/download?inline=1#page=" + displayedPage}
+                title={"Source PDF " + activeDocument.fileName + " page " + displayedPage}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+              />
+              {highlightEvidence && boundingBox && evidence?.source_document_id === activeDocumentId ? (
+                <div
+                  className="workbench-evidence-overlay"
+                  style={{
+                    left: (boundingBox.x * 100) + "%",
+                    top: (boundingBox.y * 100) + "%",
+                    width: (boundingBox.width * 100) + "%",
+                    height: (boundingBox.height * 100) + "%"
+                  }}
+                  aria-label="Selected source-line bounding box"
+                />
+              ) : null}
+            </div>
+          </div>
+          <div className="workbench-source-footnote">
+            <span>PRIVATE DOCUMENT</span>
+            <span>Evidence boxes are normalized to page dimensions. PDF viewer rendering can add internal margins; verify the highlighted line against the source.</span>
+          </div>
+        </section>
+
+        <section className={"workbench-inspector-pane" + (mobilePane === "fields" ? " mobile-visible" : "")}>
+          <div className="workbench-inspector-heading">
+            <div><span>02 / STRUCTURED REVIEW</span><h1>Shipment draft</h1></div>
+            <span className="workbench-role-chip">{props.role.replaceAll("_", " ")}</span>
+          </div>
+
+          {hardBlockers.length ? (
+            <div className="workbench-blocker-list" role="alert">
+              <strong>Approval blocked</strong>
+              {hardBlockers.map((blocker) => <span key={blocker}>{blocker}</span>)}
+            </div>
+          ) : null}
+
+          {warningSignals.length || discrepancySignals.length ? (
+            <section className="workbench-discrepancy-section">
+              <div className="workbench-section-heading">
+                <h2>Cross-document discrepancies</h2>
+                <span>{discrepancySignals.length} SIGNAL(S)</span>
+              </div>
+              {discrepancySignals.map(renderDiscrepancyCard)}
+            </section>
+          ) : null}
+
+          {invalidContainers.length ? (
+            <section className="workbench-container-blockers">
+              <h2>Critical container check-digit blockers</h2>
+              {invalidContainers.map((item) => (
+                <div key={item.value}><strong className="font-mono">{item.value}</strong><span>{item.validation.error}</span></div>
+              ))}
+              {props.canOverride ? (
+                <label>
+                  Owner/admin override reason (10–2000 characters)
+                  <textarea value={overrideReason} onChange={(event) => setOverrideReason(event.target.value)} minLength={10} maxLength={2000} rows={2} placeholder="Explain how the physical container marking was verified." />
+                </label>
+              ) : (
+                <p>Only a workspace owner or admin can override an invalid check digit. Operations members must request an authorized review.</p>
+              )}
+            </section>
+          ) : null}
+
+          <form action={saveDraftDocumentAction} className="workbench-save-form">
+            <input type="hidden" name="documentId" value={activeDocument.id} />
+            <input type="hidden" name="returnTo" value={returnTo} />
+            <input type="hidden" name="draftValues" value={serializedValues} />
+            <input type="hidden" name="missingFields" value={serializedMissing} />
+            <button type="submit" className="workbench-save-button" disabled={!props.canReview || activeDocument.reviewStatus !== "pending"}>Save draft changes</button>
+          </form>
+
+          <div className="workbench-fields">
+            {FIELD_GROUPS.map((group) => {
+              const visible = group.keys.filter((field) =>
+                Object.prototype.hasOwnProperty.call(activeValues, field.key)
+                || currentMissingFields.includes(field.key)
+                || currentMissingFields.includes("document_specific_fields." + field.key)
+              );
+              if (!visible.length) return null;
+              return (
+                <details className="workbench-field-group" key={group.title} open>
+                  <summary><span>{group.title}</span><small>{visible.length} FIELDS</small></summary>
+                  <div className="workbench-field-grid">
+                    {visible.filter((field) => field.key !== "container_numbers").map(renderField)}
+                    {group.title === "Cargo & commercial" ? renderContainerTable() : null}
+                  </div>
+                </details>
+              );
+            })}
+            {Object.keys(asRecord(activeValues.document_specific_fields)).length ? (
+              <details className="workbench-field-group" open>
+                <summary><span>Document-specific fields</span><small>SUPPORTING DATA</small></summary>
+                <div className="workbench-field-grid">
+                  {Object.entries(asRecord(activeValues.document_specific_fields)).filter(([key]) => key !== "document_subtype").map(([key, value]) => renderField({ key: "document_specific_fields." + key, label: key.replaceAll("_", " "), kind: typeof value === "number" ? "number" : "text" }))}
+                </div>
+              </details>
+            ) : null}
+          </div>
+
+          <section className="workbench-entity-compare">
+            <div className="workbench-section-heading"><h2>Party name comparison</h2><span>BL ↔ CI</span></div>
+            {(["shipper", "consignee"] as const).map((field) => {
+              const blValue = billOfLading ? String((valuesByDocument[billOfLading.id] ?? billOfLading.extractedData)[field] ?? "") : "";
+              const ciValue = invoice ? String((valuesByDocument[invoice.id] ?? invoice.extractedData)[field] ?? "") : "";
+              const similarity = partySimilarity(blValue, ciValue);
+              return (
+                <div className="workbench-party-match" key={field}>
+                  <span>{field}</span><strong>{similarity === null ? "Not enough data" : similarity + "% name similarity"}</strong>
+                  {similarity !== null ? <i className={similarity >= 85 ? "similarity-good" : "similarity-warning"} style={{ width: similarity + "%" }} /> : null}
+                </div>
+              );
+            })}
+          </section>
+
+          <div className="workbench-save-status">
+            <span>{Object.entries(activeValues).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(activeDocument.extractedData[key])).length} edited field(s) not yet saved</span>
+            <span>Selected source: {activeDocument.fileName}</span>
+          </div>
+        </section>
+      </div>
+
+      <footer className="workbench-shortcut-bar">
+        <span><kbd>1–3</kbd> Switch document</span>
+        <span><kbd>Alt</kbd> + <kbd>N</kbd> Next flagged field</span>
+        <span><kbd>⌘</kbd> + <kbd>Enter</kbd> Approve shipment</span>
+        <span className="workbench-shortcut-note">Draft edits are saved separately from the shipment approval transaction.</span>
+      </footer>
+
+      {rejectionOpen ? (
+        <div className="workbench-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setRejectionOpen(false); }}>
+          <section className="workbench-reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-draft-title">
+            <button type="button" className="workbench-modal-close" aria-label="Close rejection dialog" onClick={() => setRejectionOpen(false)}>×</button>
+            <span>DOCUMENT DECISION</span>
+            <h2 id="reject-draft-title">Reject this draft?</h2>
+            <p>The source document remains stored, but it will be marked rejected and cannot create a shipment through this review action.</p>
+            <form action={reviewDocumentAction}>
+              <input type="hidden" name="documentId" value={activeDocument.id} />
+              <input type="hidden" name="decision" value="reject" />
+              <input type="hidden" name="returnTo" value={returnTo} />
+              <label htmlFor="draft-rejection-reason">Reason for rejection</label>
+              <textarea
+                id="draft-rejection-reason"
+                name="rejectionReason"
+                value={rejectionReason}
+                onChange={(event) => setRejectionReason(event.target.value)}
+                minLength={10}
+                maxLength={2000}
+                rows={4}
+                required
+                placeholder="Explain what is incorrect, incomplete or unsupported by the source documents."
+              />
+              <small>10–2000 characters. The reason is recorded in the document audit log.</small>
+              <div className="workbench-modal-actions">
+                <button type="button" className="workbench-reject-cancel" onClick={() => setRejectionOpen(false)}>Cancel</button>
+                <button type="submit" className="workbench-reject-confirm" disabled={rejectionReason.trim().length < 10}>Confirm rejection</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      ) : null}
+    </main>
+  );
+}
