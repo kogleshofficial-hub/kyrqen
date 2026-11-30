@@ -96,7 +96,8 @@ async function buildPositionedEvidencePages(
  */
 export async function parseFreightPdfDeterministically(
   pdfBytes: Uint8Array,
-  fileName = ""
+  fileName = "",
+  options: { enableCloudOcr?: boolean } = {}
 ): Promise<DeterministicPdfParseResult> {
   const pdf = await getDocumentProxy(pdfBytes, {
     maxImageSize: MAX_IMAGE_PIXELS
@@ -119,7 +120,7 @@ export async function parseFreightPdfDeterministically(
   // Readable text-layer PDFs remain deterministic and do not incur a cloud OCR
   // request. Image-only/scanned PDFs use Azure Layout only when both secrets
   // are configured on the server.
-  if (text.length < 40 && isAzureDocumentIntelligenceConfigured()) {
+  if (options.enableCloudOcr !== false && text.length < 40 && isAzureDocumentIntelligenceConfigured()) {
     const ocr = await analyzeScannedFreightPdfWithAzure(pdfBytes);
     text = ocr.text;
     positionedPages = ocr.pages;
