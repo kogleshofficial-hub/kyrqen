@@ -300,7 +300,7 @@ async function preflightDraftApproval(
   const packetDocuments: ExtractedDoc[] = auditDocuments.map((item) => ({
     id: item.id,
     documentType: item.document_type,
-    ...item.extracted_data
+    ...extractionObject(item.extracted_data)
   }));
   const billOfLading = packetDocuments.find((item) => item.documentType === "bill_of_lading");
   const invoice = packetDocuments.find((item) => item.documentType === "commercial_invoice");
@@ -507,7 +507,7 @@ export async function reviewDocumentAction(formData: FormData) {
   };
   if (decision === "approve") {
     if (!result.shipment_id) redirect(returnTo + "?review_error=failed");
-    const destination = returnTo === "/workspace/queue"
+    const destination = returnTo === "/workspace/queue" || returnTo.startsWith("/workspace/review/")
       ? "/workspace/shipments/" + result.shipment_id
       : returnTo;
     const { data: documentScope, error: scopeError } = await supabase
