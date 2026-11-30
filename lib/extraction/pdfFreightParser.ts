@@ -115,7 +115,7 @@ export async function parseFreightPdfDeterministically(
   let text = extracted.text.replace(/\\u0000/g, "").trim();
   let positionedPages: PdfEvidencePage[] = localPositionedPages;
   let extractionProvider: DeterministicPdfParseResult["extractionProvider"] = "deterministic_pdf_text";
-  let providerWarnings: string[] = [];
+  const providerWarnings: string[] = [];
 
   // Readable text-layer PDFs remain deterministic and do not incur a cloud OCR
   // request. Image-only/scanned PDFs use Azure Layout only when both secrets
