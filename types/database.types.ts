@@ -689,6 +689,137 @@ export type Database = {
         }
         Relationships: []
       }
+      organization_webhook_endpoints: {
+        Row: {
+          id: string
+          organization_id: string
+          endpoint_url: string
+          description: string
+          encrypted_secret: string
+          secret_iv: string
+          secret_auth_tag: string
+          secret_key_version: number
+          event_types: string[]
+          enabled: boolean
+          created_by: string | null
+          created_at: string
+          updated_at: string
+          last_success_at: string | null
+          last_failure_at: string | null
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          endpoint_url: string
+          description?: string
+          encrypted_secret: string
+          secret_iv: string
+          secret_auth_tag: string
+          secret_key_version?: number
+          event_types?: string[]
+          enabled?: boolean
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+          last_success_at?: string | null
+          last_failure_at?: string | null
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          endpoint_url?: string
+          description?: string
+          encrypted_secret?: string
+          secret_iv?: string
+          secret_auth_tag?: string
+          secret_key_version?: number
+          event_types?: string[]
+          enabled?: boolean
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+          last_success_at?: string | null
+          last_failure_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_webhook_endpoints_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      organization_webhook_outbox: {
+        Row: {
+          id: string
+          organization_id: string
+          endpoint_id: string
+          source_audit_log_id: string
+          event_type: string
+          idempotency_key: string
+          payload: Json
+          delivery_status: string
+          attempt_count: number
+          next_attempt_at: string
+          locked_at: string | null
+          delivered_at: string | null
+          last_http_status: number | null
+          last_error_code: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          endpoint_id: string
+          source_audit_log_id: string
+          event_type: string
+          idempotency_key: string
+          payload: Json
+          delivery_status?: string
+          attempt_count?: number
+          next_attempt_at?: string
+          locked_at?: string | null
+          delivered_at?: string | null
+          last_http_status?: number | null
+          last_error_code?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          endpoint_id?: string
+          source_audit_log_id?: string
+          event_type?: string
+          idempotency_key?: string
+          payload?: Json
+          delivery_status?: string
+          attempt_count?: number
+          next_attempt_at?: string
+          locked_at?: string | null
+          delivered_at?: string | null
+          last_http_status?: number | null
+          last_error_code?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_webhook_outbox_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organization_webhook_outbox_endpoint_id_fkey"
+            columns: ["endpoint_id"]
+            isOneToOne: false
+            referencedRelation: "organization_webhook_endpoints"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       organization_notifications: {
         Row: {
           id: string
@@ -1463,6 +1594,26 @@ export type Database = {
           p_organization_id: string
           p_reservation_id: string
           p_commit: boolean
+        }
+        Returns: Json
+      }
+      claim_kyrqen_webhook_outbox: {
+        Args: { p_limit?: number }
+        Returns: {
+          id: string
+          organization_id: string
+          endpoint_id: string
+          event_type: string
+          payload: Json
+          attempt_count: number
+        }[]
+      }
+      finish_kyrqen_webhook_delivery: {
+        Args: {
+          p_outbox_id: string
+          p_success: boolean
+          p_http_status: number | null
+          p_error_code: string | null
         }
         Returns: Json
       }
