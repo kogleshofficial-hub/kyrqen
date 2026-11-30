@@ -125,7 +125,8 @@ export async function POST(request: Request) {
 
     const parsed = await parseFreightPdfDeterministically(
       new Uint8Array(bytes),
-      safeFileName(file.name)
+      safeFileName(file.name),
+      { enableCloudOcr: false }
     );
 
     if (parsed.text.trim().length < 40) {
