@@ -1543,6 +1543,14 @@ export type Database = {
         }
         Returns: Json
       }
+      approve_shipment_draft_idempotent: {
+        Args: {
+          p_document_id: string
+          p_override_reason: string | null
+          p_idempotency_key: string
+        }
+        Returns: Json
+      }
       reject_kyrqen_document: {
         Args: {
           p_document_id: string
