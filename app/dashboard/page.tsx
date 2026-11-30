@@ -8,7 +8,14 @@ import { DashboardClient } from "./dashboard-client";
 export const metadata: Metadata = { title: "Operations" };
 export const dynamic = "force-dynamic";
 
-type Organization = { id: string; name: string; slug: string };
+type Organization = { id: string; name: string; slug: string; plan_tier: string; retention_days: number };
+type UsageRow = {
+  organization_id: string;
+  usage_month: string;
+  packets_processed: number;
+  ocr_pages_used: number;
+  active_seats: number;
+};
 type Shipment = {
   id: string;
   organization_id: string;
@@ -53,11 +60,24 @@ export default async function DashboardPage({
 
   const { data: organizationRows, error: organizationError } = await supabase
     .from("organizations")
-    .select("id, name, slug")
+    .select("id, name, slug, plan_tier, retention_days")
     .order("created_at", { ascending: true });
 
   const organizations = (organizationRows ?? []) as Organization[];
   const organizationIds = organizations.map((organization) => organization.id);
+  const firstOfMonth = new Date();
+  firstOfMonth.setUTCDate(1);
+  const usageMonth = firstOfMonth.toISOString().slice(0, 10);
+  let usageRows: UsageRow[] = [];
+  if (organizationIds.length > 0) {
+    const usageResult = await supabase
+      .from("organization_usage_monthly")
+      .select("organization_id,usage_month,packets_processed,ocr_pages_used,active_seats")
+      .in("organization_id", organizationIds)
+      .eq("usage_month", usageMonth);
+    usageRows = (usageResult.data ?? []) as UsageRow[];
+    if (usageResult.error) console.error("[Kyrqen] Usage overview query failed:", usageResult.error.code);
+  }
 
   let shipments: Shipment[] = [];
   let documents: DocumentRecord[] = [];
@@ -194,6 +214,34 @@ export default async function DashboardPage({
               <div className="metric-card"><span>Documents stored</span><strong>{documentCount.toLocaleString("en-US")}</strong><small>Latest 20 documents shown below</small></div>
               <div className="metric-card"><span>Awaiting approval</span><strong>{reviewCount.toLocaleString("en-US")}</strong><small>Documents awaiting an operator decision</small></div>
             </div>
+            <section className="panel usage-overview">
+              <div className="panel-header"><h2>Plan &amp; monthly usage</h2><span>{usageMonth}</span></div>
+              <div className="usage-overview-list">
+                {organizations.map((organization) => {
+                  const usage = usageRows.find((row) => row.organization_id === organization.id);
+                  const packets = usage?.packets_processed ?? 0;
+                  const ocrPages = usage?.ocr_pages_used ?? 0;
+                  const seats = usage?.active_seats ?? 0;
+                  const limits = organization.plan_tier === "enterprise"
+                    ? { packets: "No fixed cap", ocr: "No fixed cap", seats: "No fixed cap" }
+                    : organization.plan_tier === "growth"
+                      ? { packets: "500", ocr: "5,000", seats: "15" }
+                      : { packets: "20", ocr: "100", seats: "3" };
+                  return (
+                    <div className="usage-overview-row" key={organization.id}>
+                      <div>
+                        <strong>{organization.name}</strong>
+                        <span>{organization.plan_tier.replaceAll("_", " ")} · raw source retention {organization.retention_days} days</span>
+                      </div>
+                      <div><strong>{packets.toLocaleString("en-US")} / {limits.packets}</strong><span>Packets processed</span></div>
+                      <div><strong>{ocrPages.toLocaleString("en-US")} / {limits.ocr}</strong><span>OCR pages used</span></div>
+                      <div><strong>{seats.toLocaleString("en-US")} / {limits.seats}</strong><span>Active seats</span></div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="usage-overview-note">Usage and plan limits are enforced in the database. Paid upgrades are not activated until a verified billing provider event updates the workspace plan.</p>
+            </section>
             <DashboardClient
               organizations={organizations}
               shipments={shipments}
