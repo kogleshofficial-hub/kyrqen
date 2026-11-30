@@ -1,7 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { Agent, request as httpsRequest } from "node:https";
-import type { LookupFunction } from "node:dns";
 
 export type PublicWebhookTarget = {
   url: URL;
@@ -79,7 +78,7 @@ export async function postSignedWebhook(
     _hostname: string,
     _options: unknown,
     callback: (...args: unknown[]) => void
-  ) => callback(null, target.address.address, target.address.family)) as LookupFunction;
+  ) => callback(null, target.address.address, target.address.family)) as never;
 
   const agent = new Agent({ keepAlive: false, maxSockets: 1, lookup: pinnedLookup });
   return new Promise((resolve, reject) => {
