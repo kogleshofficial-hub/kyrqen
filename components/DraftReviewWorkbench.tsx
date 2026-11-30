@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   reviewDocumentAction,
@@ -366,15 +366,6 @@ export default function DraftReviewWorkbench(props: Props) {
       : warningSignals.length > 0
         ? "NEEDS REVIEW"
         : "READY TO APPROVE";
-  const flaggedFields = useMemo(() => {
-    const flagged = new Set<string>([
-      ...currentMissingFields,
-      ...discrepancySignals.map((signal) => signal.field),
-      ...(invalidContainers.length ? ["container_numbers"] : [])
-    ]);
-    return [...flagged];
-  }, [currentMissingFields, discrepancySignals, invalidContainers.length]);
-
   const evidence = activeField ? activeEvidence[activeField] : undefined;
   const pageNumber = typeof evidence?.page_number === "number" ? evidence.page_number : 1;
   const boundingBox = evidence?.bounding_box ?? null;
@@ -462,18 +453,6 @@ export default function DraftReviewWorkbench(props: Props) {
     setActiveField(signal.field);
   }
 
-  const moveToNextFlagged = useCallback(() => {
-    if (!flaggedFields.length) return;
-    const current = activeField ? flaggedFields.indexOf(activeField) : -1;
-    const next = flaggedFields[(current + 1) % flaggedFields.length];
-    setActiveField(next);
-    const evidenceSource = props.documents.find((item) => item.id === activeDocument.id)?.fieldEvidence[next]?.source_document_id;
-    if (evidenceSource) setActiveDocumentId(evidenceSource);
-    setMobilePane("fields");
-    const target = window.document.getElementById("field-" + next);
-    target?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [flaggedFields, activeField, props.documents, activeDocument.id]);
-
   useEffect(() => {
     function handleKeyboard(event: KeyboardEvent) {
       const target = event.target;
@@ -490,7 +469,19 @@ export default function DraftReviewWorkbench(props: Props) {
 
       if (event.altKey && event.key.toLowerCase() === "n") {
         event.preventDefault();
-        moveToNextFlagged();
+        const flaggedFields = [...new Set([
+          ...currentMissingFields,
+          ...discrepancySignals.map((signal) => signal.field),
+          ...(invalidContainers.length ? ["container_numbers"] : [])
+        ])];
+        if (!flaggedFields.length) return;
+        const current = activeField ? flaggedFields.indexOf(activeField) : -1;
+        const next = flaggedFields[(current + 1) % flaggedFields.length];
+        setActiveField(next);
+        const evidenceSource = activeDocument.fieldEvidence[next]?.source_document_id;
+        if (evidenceSource) setActiveDocumentId(evidenceSource);
+        setMobilePane("fields");
+        window.document.getElementById("field-" + next)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
         return;
       }
 
@@ -507,7 +498,7 @@ export default function DraftReviewWorkbench(props: Props) {
 
     window.addEventListener("keydown", handleKeyboard);
     return () => window.removeEventListener("keydown", handleKeyboard);
-  }, [canApprove, moveToNextFlagged, props.documents]);
+  }, [canApprove, currentMissingFields, discrepancySignals, invalidContainers, activeField, activeDocument, props.documents]);
 
   function renderField(field: FieldDefinition) {
     const nestedSpecific = field.key.startsWith("document_specific_fields.");
