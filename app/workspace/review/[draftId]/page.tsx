@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import DraftReviewWorkbench, { type DraftPacketDocument } from "@/components/DraftReviewWorkbench";
+import DraftReviewWorkbench, { type DraftEvidence, type DraftPacketDocument } from "@/components/DraftReviewWorkbench";
 
 export const metadata: Metadata = { title: "Shipment draft review" };
 export const dynamic = "force-dynamic";
@@ -157,7 +157,7 @@ export default async function DraftReviewPage({
       reviewStatus: item.extraction_review_status,
       createdAt: item.created_at,
       extractedData: data,
-      fieldEvidence: typedEvidence,
+      fieldEvidence: typedEvidence as Record<string, DraftEvidence>,
       missingFields: Array.isArray(item.missing_fields)
         ? item.missing_fields.filter((value): value is string => typeof value === "string")
         : [],
