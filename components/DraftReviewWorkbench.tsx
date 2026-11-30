@@ -346,7 +346,6 @@ export default function DraftReviewWorkbench(props: Props) {
     }));
   const blPacketDocument = props.documents.find((document) => document.documentType === "bill_of_lading");
   const invoicePacketDocument = props.documents.find((document) => document.documentType === "commercial_invoice");
-  const packingListPacketDocument = props.documents.find((document) => document.documentType === "packing_list");
   const packetDocs: ExtractedDoc[] = props.documents.map((document) => {
     const values = valuesByDocument[document.id] ?? document.extractedData;
     return {
