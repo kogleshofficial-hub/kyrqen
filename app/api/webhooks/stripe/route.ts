@@ -156,14 +156,20 @@ export async function POST(request: Request) {
 
   if (insertError?.code === "23505") {
     const { data: existing } = await admin.from("billing_webhook_events")
-      .select("processing_status")
+      .select("processing_status,received_at")
       .eq("provider_event_id", event.id)
       .maybeSingle();
-    if (existing?.processing_status === "processed" || existing?.processing_status === "processing") {
+    if (existing?.processing_status === "processed") {
       return json({ received: true, duplicate: true });
     }
+    if (existing?.processing_status === "processing"
+        && Date.now() - new Date(existing.received_at).getTime() < 5 * 60 * 1000) {
+      return json({ received: true, duplicate: true, processing: true });
+    }
+    // Recover events left in processing after a worker crash. The unique event
+    // ID remains the idempotency key; only the stale lease is reclaimed.
     await admin.from("billing_webhook_events")
-      .update({ processing_status: "processing", error_code: null })
+      .update({ processing_status: "processing", received_at: new Date().toISOString(), error_code: null })
       .eq("provider_event_id", event.id);
   } else if (insertError) {
     console.error("[Kyrqen billing] Event ledger insert failed:", insertError.code);
