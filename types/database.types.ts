@@ -659,6 +659,8 @@ export type Database = {
           name: string
           slug: string
           updated_at: string
+          plan_tier: string
+          retention_days: number
         }
         Insert: {
           created_at?: string
@@ -668,6 +670,8 @@ export type Database = {
           name: string
           slug: string
           updated_at?: string
+          plan_tier?: string
+          retention_days?: number
         }
         Update: {
           created_at?: string
@@ -677,8 +681,45 @@ export type Database = {
           name?: string
           slug?: string
           updated_at?: string
+          plan_tier?: string
+          retention_days?: number
         }
         Relationships: []
+      }
+      organization_usage_monthly: {
+        Row: {
+          organization_id: string
+          usage_month: string
+          packets_processed: number
+          ocr_pages_used: number
+          active_seats: number
+          updated_at: string
+        }
+        Insert: {
+          organization_id: string
+          usage_month: string
+          packets_processed?: number
+          ocr_pages_used?: number
+          active_seats?: number
+          updated_at?: string
+        }
+        Update: {
+          organization_id?: string
+          usage_month?: string
+          packets_processed?: number
+          ocr_pages_used?: number
+          active_seats?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_usage_monthly_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          }
+        ]
       }
       public_tracking_secrets: {
         Row: {
@@ -1345,6 +1386,29 @@ export type Database = {
           p_organization_id: string
           p_user_id: string
           p_role: Database["public"]["Enums"]["organization_role"]
+        }
+        Returns: Json
+      }
+      reserve_kyrqen_packet_slot: {
+        Args: {
+          p_organization_id: string
+          p_reservation_id: string
+        }
+        Returns: Json
+      }
+      reserve_kyrqen_ocr_pages: {
+        Args: {
+          p_organization_id: string
+          p_reservation_id: string
+          p_page_count: number
+        }
+        Returns: Json
+      }
+      finish_kyrqen_usage_reservation: {
+        Args: {
+          p_organization_id: string
+          p_reservation_id: string
+          p_commit: boolean
         }
         Returns: Json
       }
