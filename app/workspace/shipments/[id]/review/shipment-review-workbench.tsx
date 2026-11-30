@@ -180,7 +180,8 @@ function eventSummary(snapshot: unknown): string {
   const value = "value" in record ? JSON.stringify(record.value) : null;
   return [field, status, value].filter(Boolean).join(" · ");
 }
-\nfunction findingEmailHref(
+
+function findingEmailHref(
   finding: ReviewFinding,
   documents: ReviewDocument[]
 ): string {
@@ -195,7 +196,7 @@ function eventSummary(snapshot: unknown): string {
       "Document: " + document.file_name,
       "Page: " + page + " | line: " + line,
       "Source text: " + snippet
-    ].join("\\n");
+    ].join("\n");
   }).filter((value): value is string => Boolean(value));
 
   const body = [
@@ -209,12 +210,12 @@ function eventSummary(snapshot: unknown): string {
     "Observed values: " + JSON.stringify(finding.observed_values),
     "",
     "Source evidence:",
-    sourceLines.join("\\n\\n") || "Source document evidence is not available in the review record.",
+    sourceLines.join("\n\n") || "Source document evidence is not available in the review record.",
     "",
     "Please confirm the correct value and provide an updated source document where applicable.",
     "",
     "Regards,"
-  ].join("\\n");
+  ].join("\n");
 
   return "mailto:?subject=" + encodeURIComponent("Document clarification required: " + finding.title)
     + "&body=" + encodeURIComponent(body);
