@@ -316,14 +316,19 @@ export default function DraftReviewWorkbench(props: Props) {
   const activeValues = valuesByDocument[activeDocument.id] ?? activeDocument.extractedData;
   const activeEvidence = activeDocument.fieldEvidence;
   const currentMissingFields = currentMissingFieldsFor(activeDocument, activeValues);
-  const serializedPacketDrafts = JSON.stringify(props.documents.map((document) => {
-    const values = valuesByDocument[document.id] ?? document.extractedData;
-    return {
-      documentId: document.id,
-      draftValues: values,
-      missingFields: currentMissingFieldsFor(document, values)
-    };
-  }));
+  const serializedPacketDrafts = JSON.stringify(props.documents
+    .filter((document) =>
+      document.reviewStatus === "pending"
+      && ["processed", "needs_review"].includes(document.processingStatus)
+    )
+    .map((document) => {
+      const values = valuesByDocument[document.id] ?? document.extractedData;
+      return {
+        documentId: document.id,
+        draftValues: values,
+        missingFields: currentMissingFieldsFor(document, values)
+      };
+    }));
   const packetDocs: ExtractedDoc[] = props.documents.map((document) => ({
     id: document.id,
     documentType: document.documentType,
@@ -850,7 +855,7 @@ export default function DraftReviewWorkbench(props: Props) {
             <input type="hidden" name="draftValues" value={serializedValues} />
             <input type="hidden" name="missingFields" value={serializedMissing} />
             <input type="hidden" name="packetDrafts" value={serializedPacketDrafts} />
-            <button type="submit" className="workbench-save-button" disabled={!props.canReview || activeDocument.reviewStatus !== "pending"}>Save draft changes</button>
+            <button type="submit" className="workbench-save-button" disabled={!props.canReview || activeDocument.reviewStatus !== "pending" || !["processed", "needs_review"].includes(activeDocument.processingStatus)}>Save packet changes</button>
           </form>
 
           <div className="workbench-fields">
