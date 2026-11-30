@@ -1760,3 +1760,24 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .team-webhook-secret { grid-template-columns: 1fr; margin-inline: 14px; }
   .team-webhook-secret strong { grid-column: auto; }
 }
+
+
+/* Stripe plan and billing controls */
+.team-billing-panel { margin-top: 18px; }
+.team-billing-content { display: grid; grid-template-columns: minmax(160px,.7fr) minmax(0,1.3fr); gap: 18px; padding: 18px 20px; }
+.team-billing-current { display: flex; flex-direction: column; gap: 7px; padding: 14px; border: 1px solid rgba(148,163,184,.15); border-radius: 5px; background: rgba(255,255,255,.02); }
+.team-billing-current > span { color: #8392a4; font-size: 8px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; }
+.team-billing-current strong { color: #e4ebf3; font-size: 16px; text-transform: capitalize; }
+.team-billing-current small { color: #8292a5; font-size: 9px; line-height: 1.5; }
+.team-billing-options { display: flex; flex-direction: column; gap: 8px; }
+.team-billing-options article { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px; border: 1px solid rgba(148,163,184,.13); border-radius: 5px; }
+.team-billing-options article > div { display: flex; flex-direction: column; gap: 5px; }
+.team-billing-options article strong { color: #d7e1eb; font-size: 11px; }
+.team-billing-options article span { color: #8292a5; font-size: 9px; }
+.team-billing-options .button { min-height: 30px; padding: 6px 10px; font-size: 8px; white-space: nowrap; }
+.team-billing-options .button:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 720px) {
+  .team-billing-content { grid-template-columns: 1fr; padding: 14px; }
+  .team-billing-options article { align-items: flex-start; flex-direction: column; }
+  .team-billing-options .button { width: 100%; }
+}
