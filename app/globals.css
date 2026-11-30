@@ -1671,3 +1671,17 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .team-invite-panel > .team-invite-note { margin-inline: 14px; }
   .team-role-reference { grid-template-columns: 1fr; padding-inline: 14px; }
 }
+
+
+/* Organization plan and usage overview */
+.usage-overview { margin: 18px 0 24px; }
+.usage-overview-list { display: flex; flex-direction: column; }
+.usage-overview-row { display: grid; grid-template-columns: minmax(180px,1.5fr) repeat(3,minmax(125px,1fr)); gap: 14px; align-items: center; padding: 13px 18px; border-bottom: 1px solid rgba(148,163,184,.1); }
+.usage-overview-row > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.usage-overview-row strong { color: #d8e1eb; font-size: 11px; overflow-wrap: anywhere; }
+.usage-overview-row span { color: #7e8ea1; font-size: 9px; text-transform: none; }
+.usage-overview-note { margin: 13px 18px 16px; color: #7e8ea1; font-size: 9px; line-height: 1.6; }
+@media (max-width: 760px) {
+  .usage-overview-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .usage-overview-row > div:first-child { grid-column: 1 / -1; }
+}
