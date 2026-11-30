@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { runShipmentDiscrepancyAudit } from "@/lib/compliance/discrepancyEngine";
+import { compareShipmentPacket, type ExtractedDoc } from "@/src/lib/freight-validation";
 import type { Json } from "@/types/database.types";
 
 function makeSlug(name: string) {
@@ -225,18 +226,66 @@ async function preflightDraftApproval(
   if (candidates.size > 1) return "blocked";
 
   const matchedShipmentId = candidates.size === 1 ? [...candidates][0] : null;
-  const linkedDocumentsResult = matchedShipmentId
-    ? await supabase.from("documents")
-        .select("id, document_type, extracted_data")
-        .eq("organization_id", document.organization_id)
-        .eq("shipment_id", matchedShipmentId)
-        .neq("id", document.id)
-    : { data: [], error: null };
+  const [linkedDocumentsResult, pendingDocumentsResult] = await Promise.all([
+    matchedShipmentId
+      ? supabase.from("documents")
+          .select("id, document_type, extracted_data")
+          .eq("organization_id", document.organization_id)
+          .eq("shipment_id", matchedShipmentId)
+          .neq("id", document.id)
+      : Promise.resolve({ data: [], error: null }),
+    supabase.from("documents")
+      .select("id, document_type, extracted_data")
+      .eq("organization_id", document.organization_id)
+      .is("shipment_id", null)
+      .eq("extraction_review_status", "pending")
+      .neq("id", document.id)
+      .limit(40)
+  ]);
 
-  if (linkedDocumentsResult.error) return "unavailable";
+  if (linkedDocumentsResult.error || pendingDocumentsResult.error) return "unavailable";
+
+  const normalized = (value: unknown) => typeof value === "string"
+    ? value.trim().toUpperCase().replace(/[\\s-]+/g, "")
+    : "";
+  const referenceKeys = new Set([
+    extraction.primary_reference_number,
+    extraction.bill_of_lading_number,
+    extraction.house_bill_of_lading_number,
+    extraction.shipment_reference,
+    extraction.tracking_number,
+    extraction.booking_reference
+  ].map(normalized).filter(Boolean));
+  const containerKeys = new Set(
+    (Array.isArray(extraction.container_numbers) ? extraction.container_numbers : [])
+      .map(normalized)
+      .filter(Boolean)
+  );
+  const samePacket = (value: unknown) => {
+    const candidate = extractionObject(value);
+    const refs = [
+      candidate.primary_reference_number,
+      candidate.bill_of_lading_number,
+      candidate.house_bill_of_lading_number,
+      candidate.shipment_reference,
+      candidate.tracking_number,
+      candidate.booking_reference
+    ].map(normalized);
+    if (refs.some((item) => item && referenceKeys.has(item))) return true;
+    const candidateContainers = Array.isArray(candidate.container_numbers)
+      ? candidate.container_numbers.map(normalized)
+      : [];
+    return candidateContainers.some((item) => item && containerKeys.has(item));
+  };
+  const samePacketDocuments = (pendingDocumentsResult.data ?? []).filter((item) => samePacket(item.extracted_data));
 
   const auditDocuments = [
     ...(linkedDocumentsResult.data ?? []).map((item) => ({
+      id: item.id,
+      document_type: item.document_type,
+      extracted_data: extractionObject(item.extracted_data)
+    })),
+    ...samePacketDocuments.map((item) => ({
       id: item.id,
       document_type: item.document_type,
       extracted_data: extractionObject(item.extracted_data)
@@ -248,7 +297,18 @@ async function preflightDraftApproval(
     }
   ];
   const findings = runShipmentDiscrepancyAudit(auditDocuments);
+  const packetDocuments: ExtractedDoc[] = auditDocuments.map((item) => ({
+    id: item.id,
+    documentType: item.document_type,
+    ...item.extracted_data
+  }));
+  const billOfLading = packetDocuments.find((item) => item.documentType === "bill_of_lading");
+  const invoice = packetDocuments.find((item) => item.documentType === "commercial_invoice");
+  const packingList = packetDocuments.find((item) => item.documentType === "packing_list");
+  const packetFindings = compareShipmentPacket(billOfLading ?? {}, invoice, packingList);
+
   return findings.some((finding) => finding.severity === "critical_review")
+    || packetFindings.some((finding) => finding.severity === "critical")
     ? "blocked"
     : "ready";
 }
