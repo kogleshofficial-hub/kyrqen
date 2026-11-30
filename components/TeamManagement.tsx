@@ -3,7 +3,15 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 
-type Organization = { id: string; name: string; slug: string; retention_days: number };
+type Organization = {
+  id: string;
+  name: string;
+  slug: string;
+  retention_days: number;
+  plan_tier: string;
+  billing_status: string;
+  billing_period_end: string | null;
+};
 type WebhookEndpoint = {
   id: string;
   endpoint_url: string;
@@ -65,6 +73,7 @@ export default function TeamManagement({ organizations, members, currentUserId }
   const [webhookBusy, setWebhookBusy] = useState(false);
   const [webhookSecret, setWebhookSecret] = useState("");
   const [webhookCopied, setWebhookCopied] = useState(false);
+  const [billingBusy, setBillingBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [workingUserId, setWorkingUserId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -99,6 +108,28 @@ export default function TeamManagement({ organizations, members, currentUserId }
     void loadWebhooks();
     return () => { cancelled = true; };
   }, [organizationId]);
+
+  async function startCheckout(plan: "growth" | "enterprise") {
+    if (!organizationId) return;
+    setBillingBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/workspace/billing/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ organizationId, plan })
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "Checkout could not be started.");
+      if (typeof payload?.checkout_url !== "string") throw new Error("Stripe did not return a valid checkout URL.");
+      window.location.assign(payload.checkout_url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Checkout could not be started.");
+      setBillingBusy(false);
+    }
+  }
 
   async function createWebhook(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -338,6 +369,34 @@ export default function TeamManagement({ organizations, members, currentUserId }
               </div>
             ))}
           </div>
+        </section>
+
+        <section className="panel team-billing-panel">
+          <div className="panel-header"><h2>Plan &amp; billing</h2><span>VERIFIED PROVIDER EVENTS ONLY</span></div>
+          <div className="team-billing-content">
+            <div className="team-billing-current">
+              <span>Current plan</span>
+              <strong>{activeOrganization?.plan_tier?.replaceAll("_", " ") ?? "starter free"}</strong>
+              <small>Billing status: {activeOrganization?.billing_status ?? "free"}
+                {activeOrganization?.billing_period_end ? " · period ends " + activeOrganization.billing_period_end.slice(0,10) : ""}
+              </small>
+            </div>
+            <div className="team-billing-options">
+              <article>
+                <div><strong>Growth</strong><span>500 packets · 5,000 OCR pages · 15 seats / month</span></div>
+                <button className="button button-secondary" type="button" disabled={billingBusy || activeOrganization?.plan_tier === "growth"} onClick={() => void startCheckout("growth")}>
+                  {billingBusy ? "Opening…" : "Choose Growth"}
+                </button>
+              </article>
+              <article>
+                <div><strong>Enterprise</strong><span>Negotiated limits and operational onboarding</span></div>
+                <button className="button button-secondary" type="button" disabled={billingBusy || activeOrganization?.plan_tier === "enterprise"} onClick={() => void startCheckout("enterprise")}>
+                  {billingBusy ? "Opening…" : "Choose Enterprise"}
+                </button>
+              </article>
+            </div>
+          </div>
+          <p className="team-invite-note">A plan changes only after a signature-verified Stripe subscription event. Checkout is unavailable until the Stripe secret, webhook secret and price IDs are configured on the production deployment. No payment or plan change is simulated.</p>
         </section>
 
         <section className="panel team-retention-panel">
