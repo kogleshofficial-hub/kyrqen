@@ -1,5 +1,6 @@
 import Link from "next/link";
-import HeroPacketPreview, { InteractiveDemoLink } from "@/components/HeroPacketPreview";
+import HeroPacketPreview from "@/components/HeroPacketPreview";
+import PublicDocumentSandbox from "@/components/PublicDocumentSandbox";
 
 const capabilities = [
   {
@@ -65,13 +66,15 @@ export default function HomePage() {
           </p>
           <div className="hero-actions">
             <Link className="button button-primary button-large" href="/signup">Create your workspace <span aria-hidden="true">↗</span></Link>
-            <InteractiveDemoLink />
+            <a className="button button-secondary button-large" href="#live-sandbox">Try a real PDF sample <span aria-hidden="true">↓</span></a>
           </div>
           <p className="hero-footnote">For freight forwarders, customs brokers and logistics operations teams.</p>
         </div>
 
         <HeroPacketPreview />
       </section>
+
+      <PublicDocumentSandbox />
 
       <section className="trust-strip container" id="platform">
         <span>DOCUMENT-FIRST OPERATIONS</span>

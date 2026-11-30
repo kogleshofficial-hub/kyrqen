@@ -316,6 +316,8 @@ export default function DraftReviewWorkbench(props: Props) {
     Object.fromEntries(props.documents.map((document) => [document.id, document.extractedData]))
   );
   const [activeField, setActiveField] = useState<string | null>(null);
+  const [approvalNonce] = useState(() => globalThis.crypto.randomUUID().replaceAll("-", ""));
+
   const [zoom, setZoom] = useState(100);
   const [highlightEvidence, setHighlightEvidence] = useState(true);
   const [mobilePane, setMobilePane] = useState<"source" | "fields">("fields");
@@ -346,7 +348,6 @@ export default function DraftReviewWorkbench(props: Props) {
     }));
   const blPacketDocument = props.documents.find((document) => document.documentType === "bill_of_lading");
   const invoicePacketDocument = props.documents.find((document) => document.documentType === "commercial_invoice");
-  const packingListPacketDocument = props.documents.find((document) => document.documentType === "packing_list");
   const packetDocs: ExtractedDoc[] = props.documents.map((document) => {
     const values = valuesByDocument[document.id] ?? document.extractedData;
     return {
@@ -781,6 +782,7 @@ export default function DraftReviewWorkbench(props: Props) {
           <button type="button" className="workbench-reject-button" disabled={!props.canReview || activeDocument.reviewStatus !== "pending"} onClick={() => setRejectionOpen(true)}>Reject draft</button>
           <form ref={approvalForm} action={reviewDocumentAction} className="workbench-approve-form">
             <input type="hidden" name="documentId" value={activeDocument.id} />
+            <input type="hidden" name="idempotencyKey" value={activeDocument.id + "_" + approvalNonce} />
             <input type="hidden" name="decision" value="approve" />
             <input type="hidden" name="returnTo" value={returnTo} />
             <input type="hidden" name="draftValues" value={serializedValues} />

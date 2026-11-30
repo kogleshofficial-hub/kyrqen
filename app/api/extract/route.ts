@@ -15,7 +15,7 @@ export const maxDuration = 60;
 const BUCKET = "shipment-documents";
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_UPLOADS_PER_MINUTE = 8;
-const ALLOWED_ROLES = ["owner", "admin", "ops"] as const;
+const ALLOWED_ROLES = ["owner", "admin", "org_admin", "ops", "senior_operator", "junior_clerk"] as const;
 
 const DOCUMENT_SPECIFIC_FIELD_KEYS = ["document_subtype","invoice_number","invoice_date","due_date","payment_terms","subtotal_amount","tax_amount","tax_rate","invoice_total","amount_paid","credit_note_number","credit_note_date","original_invoice_number","credit_reason","credited_total","purchase_order_number","order_date","expected_delivery_date","supplier_name","buyer_name","consignment_note_number","delivery_order_number","delivery_date","pickup_address","delivery_address","vehicle_registration","driver_name","air_waybill_number","master_air_waybill_number","house_air_waybill_number","flight_number","certificate_number","origin_country","manufacturer_name","issuing_authority","arrival_notice_number","estimated_arrival_date","booking_confirmation_number","shipping_instruction_reference","proof_of_delivery_reference","received_by"] as const;
 const DocumentSpecificFieldsSchema = z.object({
@@ -609,6 +609,9 @@ export async function POST(request: Request) {
   let documentId: string | null = null;
   let organizationId: string | null = null;
   let storagePath: string | null = null;
+  let usageReservationId: string | null = null;
+  let usageReservationCreated = false;
+  let documentRegistered = false;
 
   try {
     // A custom same-origin header prevents a simple cross-site form post.
@@ -726,6 +729,23 @@ export async function POST(request: Request) {
     }
 
     documentId = randomUUID();
+    usageReservationId = documentId;
+    const packetReservation = await supabase.rpc("reserve_kyrqen_packet_slot", {
+      p_organization_id: organizationId,
+      p_reservation_id: usageReservationId
+    });
+    if (packetReservation.error) {
+      console.error("[Kyrqen] Packet quota reservation failed:", packetReservation.error.code);
+      return json({ error: "Workspace usage could not be verified. Try again shortly." }, 503);
+    }
+    const packetQuota = packetReservation.data as { allowed?: boolean; reason?: string; packets_processed?: number; packet_limit?: number } | null;
+    if (packetQuota?.allowed !== true) {
+      return json({
+        error: "This workspace has reached its monthly packet allowance. Upgrade the plan or contact the workspace administrator.",
+        usage: packetQuota
+      }, 429);
+    }
+    usageReservationCreated = true;
     const safeFileName = (file.name.split(/[\\/]/).pop() ?? "shipment.pdf")
       .replace(/[^a-zA-Z0-9._-]/g, "_")
       .slice(0, 100) || "shipment.pdf";
@@ -742,6 +762,14 @@ export async function POST(request: Request) {
 
     if (uploadError) {
       console.error("[Kyrqen] Storage upload failed:", uploadError.message);
+      if (usageReservationCreated && usageReservationId) {
+        await supabase.rpc("finish_kyrqen_usage_reservation", {
+          p_organization_id: organizationId,
+          p_reservation_id: usageReservationId,
+          p_commit: false
+        });
+        usageReservationCreated = false;
+      }
       return json({ error: "Unable to store this document. Check the private Storage bucket and its policies." }, 502);
     }
 
@@ -764,11 +792,20 @@ export async function POST(request: Request) {
       }
 
       console.error("[Kyrqen] Secure document registration failed:", registrationError.code);
+      if (usageReservationCreated && usageReservationId) {
+        await supabase.rpc("finish_kyrqen_usage_reservation", {
+          p_organization_id: organizationId,
+          p_reservation_id: usageReservationId,
+          p_commit: false
+        });
+        usageReservationCreated = false;
+      }
       return json({ error: "Unable to register the uploaded document." }, 500);
     }
+    documentRegistered = true;
 
     let rawExtraction: ShipmentExtraction;
-    let extractionMethod: "groq_api" | "openrouter_api" | "deterministic_pdf_text" = "deterministic_pdf_text";
+    let extractionMethod: "groq_api" | "openrouter_api" | "deterministic_pdf_text" | "azure_document_intelligence_layout" = "deterministic_pdf_text";
     let extractionWarnings: string[] = [];
     let fieldEvidence: Record<string, unknown> = {};
     let invalidContainerNumbers: Array<{
@@ -780,7 +817,26 @@ export async function POST(request: Request) {
     try {
       // Always extract the PDF text locally first. It provides auditable source-line
       // evidence and gives the no-key fallback a deterministic parsing path.
-      const local = await parseFreightPdfDeterministically(new Uint8Array(buffer), safeFileName);
+      const local = await parseFreightPdfDeterministically(
+        new Uint8Array(buffer),
+        safeFileName,
+        {
+          onOcrPageCount: async (pageCount) => {
+            if (!usageReservationId) return false;
+            const { data, error } = await supabase.rpc("reserve_kyrqen_ocr_pages", {
+              p_organization_id: organizationId,
+              p_reservation_id: usageReservationId,
+              p_page_count: pageCount
+            });
+            if (error) {
+              console.error("[Kyrqen] OCR page quota reservation failed:", error.code);
+              throw new Error("OCR_PAGE_QUOTA_CHECK_FAILED: the workspace OCR allowance could not be verified.");
+            }
+            const pageQuota = data as { allowed?: boolean; reason?: string } | null;
+            return pageQuota?.allowed === true;
+          }
+        }
+      );
       fieldEvidence = Object.fromEntries(
         Object.entries(local.fieldEvidence).map(([fieldKey, evidence]) => [
           fieldKey,
@@ -788,6 +844,13 @@ export async function POST(request: Request) {
         ])
       );
       invalidContainerNumbers = local.invalidContainerNumbers;
+      extractionMethod = local.extractionProvider;
+      if (local.extractionProvider === "azure_document_intelligence_layout") {
+        extractionWarnings.push(
+          "Azure OCR layout was used. Confirm each field against the original scan before approval.",
+          ...local.warnings
+        );
+      }
 
       const providers = getExtractionProviders();
       if (providers.length > 0 && local.text.length >= 80) {
@@ -803,19 +866,23 @@ export async function POST(request: Request) {
           const reason = providerError instanceof Error ? providerError.message : "unknown provider error";
           console.warn("[Kyrqen] Groq/OpenRouter extraction failed; using local rules:", reason);
           rawExtraction = shipmentExtractionFromLocal(local);
-          extractionMethod = "deterministic_pdf_text";
+          extractionMethod = local.extractionProvider;
           extractionWarnings = [
-            "Groq/OpenRouter was unavailable or rejected this request. Kyrqen used deterministic local PDF text rules; verify every field manually.",
+            local.extractionProvider === "azure_document_intelligence_layout"
+              ? "AI enrichment was unavailable. Kyrqen kept the Azure OCR layout extraction; verify every field manually."
+              : "Groq/OpenRouter was unavailable or rejected this request. Kyrqen used deterministic local PDF text rules; verify every field manually.",
             ...local.warnings
           ];
         }
       } else {
         rawExtraction = shipmentExtractionFromLocal(local);
-        extractionMethod = "deterministic_pdf_text";
+        extractionMethod = local.extractionProvider;
         extractionWarnings = [
-          providers.length === 0
-            ? "No GROQ_API_KEY or OPENROUTER_API_KEY is configured. Kyrqen used deterministic local PDF text rules only."
-            : "The PDF did not contain enough readable text for AI extraction. Kyrqen used deterministic local PDF text rules only.",
+          local.extractionProvider === "azure_document_intelligence_layout"
+            ? "Azure OCR layout was used without AI enrichment. Verify the extracted fields and source coordinates manually."
+            : providers.length === 0
+              ? "No GROQ_API_KEY or OPENROUTER_API_KEY is configured. Kyrqen used deterministic local PDF text rules only."
+              : "The PDF did not contain enough readable text for AI extraction. Kyrqen used deterministic local PDF text rules only.",
           ...local.warnings
         ];
       }
@@ -838,6 +905,17 @@ export async function POST(request: Request) {
 
       const message = error instanceof Error ? error.message : "unknown error";
       console.error("[Kyrqen] PDF extraction failed:", message);
+      if (usageReservationCreated && usageReservationId) {
+        await supabase.rpc("finish_kyrqen_usage_reservation", {
+          p_organization_id: organizationId,
+          p_reservation_id: usageReservationId,
+          p_commit: true
+        });
+        usageReservationCreated = false;
+      }
+      if (/OCR_PAGE_QUOTA_EXCEEDED|OCR_PAGE_QUOTA_CHECK_FAILED/.test(message)) {
+        return json({ error: message, documentId }, 429);
+      }
       if (/PDF_PAGE_LIMIT|PDF_TEXT_LIMIT/.test(message)) {
         return json({ error: message, documentId }, 422);
       }
@@ -983,6 +1061,14 @@ export async function POST(request: Request) {
         p_missing_fields: ["finalization_failed"],
         p_processing_error: "Document finalization failed after extraction."
       });
+      if (usageReservationCreated && usageReservationId) {
+        await supabase.rpc("finish_kyrqen_usage_reservation", {
+          p_organization_id: organizationId,
+          p_reservation_id: usageReservationId,
+          p_commit: true
+        });
+        usageReservationCreated = false;
+      }
       return json({ error: "Extraction completed, but the document record could not be finalized. The source remains stored privately; retry or manual review is required.", documentId }, 500);
     }
 
@@ -1009,6 +1095,16 @@ export async function POST(request: Request) {
 
     if (auditError) console.error("[Kyrqen] Audit insertion failed:", auditError.code);
 
+    if (usageReservationCreated && usageReservationId) {
+      const { error: usageCommitError } = await supabase.rpc("finish_kyrqen_usage_reservation", {
+        p_organization_id: organizationId,
+        p_reservation_id: usageReservationId,
+        p_commit: true
+      });
+      if (usageCommitError) console.error("[Kyrqen] Usage reservation commit failed:", usageCommitError.code);
+      else usageReservationCreated = false;
+    }
+
     return json({
       success: true,
       document: { id: documentId, status: processingStatus, file_name: safeFileName },
@@ -1029,6 +1125,18 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("[Kyrqen] Unhandled route error:", error instanceof Error ? error.message : "unknown");
+    if (supabase && usageReservationCreated && usageReservationId && organizationId) {
+      await supabase.rpc("finish_kyrqen_usage_reservation", {
+        p_organization_id: organizationId,
+        p_reservation_id: usageReservationId,
+        p_commit: documentRegistered
+      });
+      usageReservationCreated = false;
+    }
+    if (supabase && storagePath && !documentRegistered) {
+      await supabase.storage.from(BUCKET).remove([storagePath]);
+      storagePath = null;
+    }
     return json({ error: "An unexpected extraction error occurred." }, 500);
   }
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import SourcePdfEvidenceViewer from "@/components/SourcePdfEvidenceViewer";
 import {
   decideFieldCorrectionAction,
   proposeFieldCorrectionAction,
@@ -180,6 +181,47 @@ function eventSummary(snapshot: unknown): string {
   return [field, status, value].filter(Boolean).join(" · ");
 }
 
+function findingEmailHref(
+  finding: ReviewFinding,
+  documents: ReviewDocument[]
+): string {
+  const sourceLines = finding.source_document_ids.map((documentId) => {
+    const document = documents.find((candidate) => candidate.id === documentId);
+    if (!document) return null;
+    const evidence = document.field_evidence?.[finding.field_key] as EvidenceRecord | undefined;
+    const page = typeof evidence?.page_number === "number" ? String(evidence.page_number) : "unresolved";
+    const line = typeof evidence?.line_number === "number" ? String(evidence.line_number) : "unresolved";
+    const snippet = (evidence?.raw_snippet ?? evidence?.source_line ?? "No direct text anchor recorded").slice(0, 600);
+    return [
+      "Document: " + document.file_name,
+      "Page: " + page + " | line: " + line,
+      "Source text: " + snippet
+    ].join("\n");
+  }).filter((value): value is string => Boolean(value));
+
+  const body = [
+    "Hello,",
+    "",
+    "We are reviewing the shipment documents and need clarification on the following discrepancy.",
+    "",
+    "Finding: " + finding.title,
+    "Rule: " + finding.rule_code,
+    "Field: " + (FIELD_LABELS[finding.field_key] ?? finding.field_key),
+    "Observed values: " + JSON.stringify(finding.observed_values),
+    "",
+    "Source evidence:",
+    sourceLines.join("\n\n") || "Source document evidence is not available in the review record.",
+    "",
+    "Please confirm the correct value and provide an updated source document where applicable.",
+    "",
+    "Regards,"
+  ].join("\n");
+
+  return "mailto:?subject=" + encodeURIComponent("Document clarification required: " + finding.title)
+    + "&body=" + encodeURIComponent(body);
+}
+
+
 export function ShipmentReviewWorkbench({
   shipmentId,
   role,
@@ -271,13 +313,13 @@ export function ShipmentReviewWorkbench({
                 </div>
                 <span className="review-status-chip">{readable(selectedDocument.extraction_review_status)}</span>
               </div>
-              <div className="review-pdf-frame">
-                <iframe
+              <div className="review-pdf-frame review-pdf-canvas-frame">
+                <SourcePdfEvidenceViewer
                   key={selectedDocument.id + ":" + selectedField + ":" + String(evidence?.page_number ?? 0)}
-                  src={"/api/documents/" + selectedDocument.id + "/download?inline=1" + (typeof evidence?.page_number === "number" ? "#page=" + evidence.page_number : "")}
-                  title={"Source PDF: " + selectedDocument.file_name + (typeof evidence?.page_number === "number" ? ", page " + evidence.page_number : "")}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
+                  documentId={selectedDocument.id}
+                  fileName={selectedDocument.file_name}
+                  pageNumber={evidence?.page_number}
+                  evidence={evidence}
                 />
               </div>
               <div className="review-source-hash">
@@ -454,6 +496,9 @@ export function ShipmentReviewWorkbench({
                     <span className="review-finding-status">{readable(finding.status)}</span>
                   </div>
                   <p>{finding.description}</p>
+                  <a className="button button-secondary review-submit-button" href={findingEmailHref(finding, documents)}>
+                    Draft discrepancy notice
+                  </a>
                   <div className="review-finding-observed">
                     <span>FIELD / RULE</span>
                     <strong>{FIELD_LABELS[finding.field_key] ?? finding.field_key} · {finding.rule_code}</strong>

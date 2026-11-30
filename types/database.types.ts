@@ -149,6 +149,7 @@ export type Database = {
           processing_error: string | null
           processing_status: Database["public"]["Enums"]["document_status"]
           sha256: string
+          source_file_purged_at: string | null
           shipment_id: string | null
           source_email_attachment_name: string | null
           source_email_message_id: string | null
@@ -172,6 +173,7 @@ export type Database = {
           processing_error?: string | null
           processing_status?: Database["public"]["Enums"]["document_status"]
           sha256: string
+          source_file_purged_at?: string | null
           shipment_id?: string | null
           source_email_attachment_name?: string | null
           source_email_message_id?: string | null
@@ -195,6 +197,7 @@ export type Database = {
           processing_error?: string | null
           processing_status?: Database["public"]["Enums"]["document_status"]
           sha256?: string
+          source_file_purged_at?: string | null
           shipment_id?: string | null
           source_email_attachment_name?: string | null
           source_email_message_id?: string | null
@@ -659,6 +662,12 @@ export type Database = {
           name: string
           slug: string
           updated_at: string
+          plan_tier: string
+          retention_days: number
+          stripe_customer_id: string | null
+          stripe_subscription_id: string | null
+          billing_status: string
+          billing_period_end: string | null
         }
         Insert: {
           created_at?: string
@@ -668,6 +677,12 @@ export type Database = {
           name: string
           slug: string
           updated_at?: string
+          plan_tier?: string
+          retention_days?: number
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          billing_status?: string
+          billing_period_end?: string | null
         }
         Update: {
           created_at?: string
@@ -677,8 +692,227 @@ export type Database = {
           name?: string
           slug?: string
           updated_at?: string
+          plan_tier?: string
+          retention_days?: number
         }
         Relationships: []
+      }
+      organization_webhook_endpoints: {
+        Row: {
+          id: string
+          organization_id: string
+          endpoint_url: string
+          description: string
+          encrypted_secret: string
+          secret_iv: string
+          secret_auth_tag: string
+          secret_key_version: number
+          event_types: string[]
+          enabled: boolean
+          created_by: string | null
+          created_at: string
+          updated_at: string
+          last_success_at: string | null
+          last_failure_at: string | null
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          endpoint_url: string
+          description?: string
+          encrypted_secret: string
+          secret_iv: string
+          secret_auth_tag: string
+          secret_key_version?: number
+          event_types?: string[]
+          enabled?: boolean
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+          last_success_at?: string | null
+          last_failure_at?: string | null
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          endpoint_url?: string
+          description?: string
+          encrypted_secret?: string
+          secret_iv?: string
+          secret_auth_tag?: string
+          secret_key_version?: number
+          event_types?: string[]
+          enabled?: boolean
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+          last_success_at?: string | null
+          last_failure_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_webhook_endpoints_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      organization_webhook_outbox: {
+        Row: {
+          id: string
+          organization_id: string
+          endpoint_id: string
+          source_audit_log_id: string
+          event_type: string
+          idempotency_key: string
+          payload: Json
+          delivery_status: string
+          attempt_count: number
+          next_attempt_at: string
+          locked_at: string | null
+          delivered_at: string | null
+          last_http_status: number | null
+          last_error_code: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          endpoint_id: string
+          source_audit_log_id: string
+          event_type: string
+          idempotency_key: string
+          payload: Json
+          delivery_status?: string
+          attempt_count?: number
+          next_attempt_at?: string
+          locked_at?: string | null
+          delivered_at?: string | null
+          last_http_status?: number | null
+          last_error_code?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          endpoint_id?: string
+          source_audit_log_id?: string
+          event_type?: string
+          idempotency_key?: string
+          payload?: Json
+          delivery_status?: string
+          attempt_count?: number
+          next_attempt_at?: string
+          locked_at?: string | null
+          delivered_at?: string | null
+          last_http_status?: number | null
+          last_error_code?: string | null
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_webhook_outbox_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organization_webhook_outbox_endpoint_id_fkey"
+            columns: ["endpoint_id"]
+            isOneToOne: false
+            referencedRelation: "organization_webhook_endpoints"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      organization_notifications: {
+        Row: {
+          id: string
+          organization_id: string
+          inbound_email_event_id: string | null
+          notification_type: string
+          title: string
+          body: string
+          document_ids: string[]
+          created_at: string
+          read_at: string | null
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          inbound_email_event_id?: string | null
+          notification_type: string
+          title: string
+          body: string
+          document_ids?: string[]
+          created_at?: string
+          read_at?: string | null
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          inbound_email_event_id?: string | null
+          notification_type?: string
+          title?: string
+          body?: string
+          document_ids?: string[]
+          created_at?: string
+          read_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_notifications_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organization_notifications_inbound_email_event_id_fkey"
+            columns: ["inbound_email_event_id"]
+            isOneToOne: false
+            referencedRelation: "inbound_email_events"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      organization_usage_monthly: {
+        Row: {
+          organization_id: string
+          usage_month: string
+          packets_processed: number
+          ocr_pages_used: number
+          active_seats: number
+          updated_at: string
+        }
+        Insert: {
+          organization_id: string
+          usage_month: string
+          packets_processed?: number
+          ocr_pages_used?: number
+          active_seats?: number
+          updated_at?: string
+        }
+        Update: {
+          organization_id?: string
+          usage_month?: string
+          packets_processed?: number
+          ocr_pages_used?: number
+          active_seats?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_usage_monthly_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          }
+        ]
       }
       public_tracking_secrets: {
         Row: {
@@ -1215,6 +1449,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_public_demo_rate_limit: {
+        Args: {
+          p_key_hash: string
+          p_limit: number
+          p_window_seconds: number
+        }
+        Returns: Json
+      }
       decide_shipment_field_correction: {
         Args: {
           p_correction_id: string
@@ -1309,6 +1551,14 @@ export type Database = {
         }
         Returns: Json
       }
+      approve_shipment_draft_idempotent: {
+        Args: {
+          p_document_id: string
+          p_override_reason: string | null
+          p_idempotency_key: string
+        }
+        Returns: Json
+      }
       reject_kyrqen_document: {
         Args: {
           p_document_id: string
@@ -1332,6 +1582,83 @@ export type Database = {
         }
         Returns: Json
       }
+      change_kyrqen_member_role: {
+        Args: {
+          p_organization_id: string
+          p_user_id: string
+          p_role: Database["public"]["Enums"]["organization_role"]
+        }
+        Returns: Json
+      }
+      reserve_kyrqen_packet_slot: {
+        Args: {
+          p_organization_id: string
+          p_reservation_id: string
+        }
+        Returns: Json
+      }
+      reserve_kyrqen_ocr_pages: {
+        Args: {
+          p_organization_id: string
+          p_reservation_id: string
+          p_page_count: number
+        }
+        Returns: Json
+      }
+      finish_kyrqen_usage_reservation: {
+        Args: {
+          p_organization_id: string
+          p_reservation_id: string
+          p_commit: boolean
+        }
+        Returns: Json
+      }
+      claim_kyrqen_webhook_outbox: {
+        Args: { p_limit?: number }
+        Returns: {
+          id: string
+          organization_id: string
+          endpoint_id: string
+          event_type: string
+          payload: Json
+          attempt_count: number
+        }[]
+      }
+      finish_kyrqen_webhook_delivery: {
+        Args: {
+          p_outbox_id: string
+          p_success: boolean
+          p_http_status: number | null
+          p_error_code: string | null
+        }
+        Returns: Json
+      }
+      remove_kyrqen_member: {
+        Args: {
+          p_organization_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      list_kyrqen_retention_candidates: {
+        Args: {
+          p_limit?: number
+        }
+        Returns: {
+          document_id: string
+          organization_id: string
+          storage_path: string
+          file_name: string
+          created_at: string
+          retention_days: number
+        }[]
+      }
+      mark_kyrqen_source_purged: {
+        Args: {
+          p_document_id: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       document_status:
@@ -1350,7 +1677,7 @@ export type Database = {
         | "air_waybill"
         | "other"
         | "unknown"
-      organization_role: "owner" | "admin" | "ops" | "finance" | "viewer"
+      organization_role: "owner" | "admin" | "org_admin" | "ops" | "senior_operator" | "junior_clerk" | "finance" | "viewer" | "auditor"
       shipment_status:
         | "document_received"
         | "booked"

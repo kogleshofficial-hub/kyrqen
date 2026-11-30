@@ -29,7 +29,7 @@ export async function GET(
   // The documents SELECT policy limits this lookup to organizations the user belongs to.
   const { data: document, error: documentError } = await supabase
     .from("documents")
-    .select("storage_path, file_name")
+    .select("storage_path, file_name, source_file_purged_at")
     .eq("id", documentId)
     .maybeSingle();
 
@@ -38,6 +38,13 @@ export async function GET(
     return NextResponse.json(
       { error: "Document not found." },
       { status: 404, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  if (document.source_file_purged_at) {
+    return NextResponse.json(
+      { error: "This source PDF has expired under the workspace retention policy. Extracted fields and audit metadata remain available." },
+      { status: 410, headers: { "Cache-Control": "no-store" } }
     );
   }
 
