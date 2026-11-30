@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   reviewDocumentAction,
@@ -336,7 +336,6 @@ export default function DraftReviewWorkbench(props: Props) {
   function focusField(fieldKey: string, documentId = activeDocument.id) {
     setActiveField(fieldKey);
     setActiveDocumentId(documentId);
-    setMobilePane("source");
   }
 
   function resetField(fieldKey: string) {
@@ -372,27 +371,31 @@ export default function DraftReviewWorkbench(props: Props) {
     const key = signal.code + ":" + signal.field;
     const raw = customValues[key];
     if (!raw?.trim()) return;
-    const target = props.documents.find((document) => document.documentType === "bill_of_lading")
-      ?? activeDocument;
+    const targets = props.documents.filter((document) =>
+      document.documentType === "bill_of_lading" || document.documentType === "packing_list"
+    );
+    const target = targets.find((document) => document.documentType === "bill_of_lading") ?? activeDocument;
     const numericValue = Number(raw.replace(/,/g, ""));
     const value = Number.isFinite(numericValue) ? numericValue : raw.trim();
-    updateField(target.id, signal.field, value);
+    for (const item of targets.length ? targets : [target]) {
+      updateField(item.id, signal.field, value);
+    }
     setResolutionNotes((current) => ({ ...current, [key]: "Applied operator-entered value: " + raw.trim() + "." }));
     setActiveDocumentId(target.id);
     setActiveField(signal.field);
   }
 
-  function moveToNextFlagged() {
+  const moveToNextFlagged = useCallback(() => {
     if (!flaggedFields.length) return;
     const current = activeField ? flaggedFields.indexOf(activeField) : -1;
     const next = flaggedFields[(current + 1) % flaggedFields.length];
     setActiveField(next);
-    const evidenceSource = activeEvidence[next]?.source_document_id;
+    const evidenceSource = props.documents.find((item) => item.id === activeDocument.id)?.fieldEvidence[next]?.source_document_id;
     if (evidenceSource) setActiveDocumentId(evidenceSource);
     setMobilePane("fields");
-    const target = document.getElementById("field-" + next);
+    const target = window.document.getElementById("field-" + next);
     target?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }
+  }, [flaggedFields, activeField, props.documents, activeDocument.id]);
 
   useEffect(() => {
     function handleKeyboard(event: KeyboardEvent) {
@@ -427,7 +430,7 @@ export default function DraftReviewWorkbench(props: Props) {
 
     window.addEventListener("keydown", handleKeyboard);
     return () => window.removeEventListener("keydown", handleKeyboard);
-  }, [canApprove, flaggedFields, activeField, props.documents]);
+  }, [canApprove, moveToNextFlagged, props.documents]);
 
   function renderField(field: FieldDefinition) {
     const nestedSpecific = field.key.startsWith("document_specific_fields.");
