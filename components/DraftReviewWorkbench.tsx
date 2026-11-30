@@ -12,6 +12,7 @@ import {
   type DiscrepancySignal,
   type ExtractedDoc
 } from "@/src/lib/freight-validation";
+import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
 
 export type DraftEvidence = {
   source_line?: string;
@@ -237,6 +238,10 @@ function currentMissingFieldsFor(document: DraftPacketDocument, values: Record<s
     ...collectMissingFields(document, values).filter((field) => {
       if (field === "container_numbers_invalid_check_digit") return false;
       if (field === "net_weight_exceeds_gross_weight") return false;
+      if (field === "master_air_waybill_invalid_check_digit") {
+        const masterAwb = asRecord(values.document_specific_fields).master_air_waybill_number;
+        return typeof masterAwb !== "string" || !validateIataAirWaybillNumber(masterAwb).valid;
+      }
       if (field === "shipment_reference_or_tracking_number") {
         return !String(values.shipment_reference ?? values.tracking_number ?? "").trim();
       }
@@ -577,6 +582,9 @@ export default function DraftReviewWorkbench(props: Props) {
     const level = confidenceLevel(fieldEvidence?.confidence_score);
     const textValue = displayValue(value);
     const isActive = activeField === field.key;
+    const masterAwbValidation = nestedKey === "master_air_waybill_number" && typeof value === "string" && value.trim()
+      ? validateIataAirWaybillNumber(value)
+      : null;
 
     return (
       <div className={"workbench-field" + (isActive ? " is-focused" : "")} key={field.key}>
@@ -609,6 +617,13 @@ export default function DraftReviewWorkbench(props: Props) {
             onChange={(event) => updateField(activeDocument.id, field.key, parsedValue(event.target.value, originalValue, field.kind))}
           />
         )}
+        {masterAwbValidation && !masterAwbValidation.valid ? (
+          <small className="workbench-source-line">
+            {masterAwbValidation.expectedCheckDigit === null
+              ? "Invalid Master AWB format. Use 11 digits: 3-digit airline prefix, 7-digit serial and 1 check digit."
+              : `Invalid Master AWB check digit. Expected ${masterAwbValidation.expectedCheckDigit}. Suggested candidate: ${masterAwbValidation.suggestedCorrection}. Verify the source before changing this value.`}
+          </small>
+        ) : null}
         {fieldEvidence?.raw_snippet || fieldEvidence?.source_line ? (
           <small className="workbench-source-line">{fieldEvidence.raw_snippet ?? fieldEvidence.source_line}</small>
         ) : null}

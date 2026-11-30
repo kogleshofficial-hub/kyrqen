@@ -91,6 +91,63 @@ function normalizeContainerNumber(value: string): string {
   return value.replace(/[\s-]/g, "").toUpperCase();
 }
 
+export type IataAirWaybillValidation = {
+  normalized: string;
+  formatValid: boolean;
+  valid: boolean;
+  airlinePrefix: string | null;
+  serialNumber: string | null;
+  suppliedCheckDigit: number | null;
+  expectedCheckDigit: number | null;
+  suggestedCorrection: string | null;
+  error?: string;
+};
+
+/**
+ * Validates an airline-issued Master Air Waybill (MAWB) number.
+ * Its 11 digits are: a 3-digit airline prefix, a 7-digit serial, and a
+ * Modulus-7 check digit calculated from the serial only. This does not verify
+ * that the airline prefix is currently allocated or that the shipment exists.
+ * House AWB references must remain in their separate, forwarder-defined field.
+ */
+export function validateIataAirWaybillNumber(value: string): IataAirWaybillValidation {
+  const normalized = value.trim().replace(/[\s-]/g, "");
+
+  if (!/^\d{11}$/.test(normalized)) {
+    return {
+      normalized,
+      formatValid: false,
+      valid: false,
+      airlinePrefix: /^\d{3}/.test(normalized) ? normalized.slice(0, 3) : null,
+      serialNumber: null,
+      suppliedCheckDigit: null,
+      expectedCheckDigit: null,
+      suggestedCorrection: null,
+      error: "A Master AWB must contain 11 digits: a 3-digit airline prefix, 7-digit serial number and 1 check digit."
+    };
+  }
+
+  const airlinePrefix = normalized.slice(0, 3);
+  const serialNumber = normalized.slice(3, 10);
+  const suppliedCheckDigit = Number(normalized[10]);
+  const expectedCheckDigit = Number(serialNumber) % 7;
+  const valid = suppliedCheckDigit === expectedCheckDigit;
+
+  return {
+    normalized,
+    formatValid: true,
+    valid,
+    airlinePrefix,
+    serialNumber,
+    suppliedCheckDigit,
+    expectedCheckDigit,
+    suggestedCorrection: valid ? null : normalized.slice(0, 10) + String(expectedCheckDigit),
+    ...(valid ? {} : {
+      error: `The Master AWB check digit is ${suppliedCheckDigit}; the Modulus-7 calculation expects ${expectedCheckDigit}. Verify the printed source before changing it.`
+    })
+  };
+}
+
 export type UNLocodeValidation = {
   normalized: string;
   structureValid: boolean;
