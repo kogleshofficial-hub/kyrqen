@@ -792,7 +792,7 @@ export default function DraftReviewWorkbench(props: Props) {
           <div className="workbench-pane-toolbar">
             <div className="workbench-pane-title">
               <span>01 / SOURCE EVIDENCE</span>
-              <strong>{activeDocument.fileName}</strong>
+              <strong>{sourceDocument.fileName}</strong>
             </div>
             <div className="workbench-view-controls">
               <button type="button" aria-label="Zoom out" onClick={() => setZoom((current) => Math.max(50, current - 10))}>−</button>
@@ -807,19 +807,19 @@ export default function DraftReviewWorkbench(props: Props) {
             </div>
           </div>
           <div className="workbench-source-hashbar">
-            <span className="source-type-chip">{DOCUMENT_SHORT[activeDocument.documentType] ?? "DOC"}</span>
-            <code>{activeDocument.sha256}</code>
+            <span className="source-type-chip">{DOCUMENT_SHORT[sourceDocument.documentType] ?? "DOC"}</span>
+            <code>{sourceDocument.sha256}</code>
           </div>
           <div className="workbench-pdf-viewport">
             <div className="workbench-pdf-stage" style={{ width: zoom + "%" }}>
               <iframe
-                key={activeDocument.id + ":" + displayedPage}
-                src={"/api/documents/" + activeDocument.id + "/download?inline=1#page=" + displayedPage}
-                title={"Source PDF " + activeDocument.fileName + " page " + displayedPage}
+                key={sourceDocument.id + ":" + displayedPage}
+                src={"/api/documents/" + sourceDocument.id + "/download?inline=1#page=" + displayedPage}
+                title={"Source PDF " + sourceDocument.fileName + " page " + displayedPage}
                 loading="lazy"
                 referrerPolicy="no-referrer"
               />
-              {highlightEvidence && boundingBox && evidence?.source_document_id === activeDocumentId ? (
+              {highlightEvidence && boundingBox && evidence?.source_document_id === sourceDocument.id ? (
                 <div
                   className="workbench-evidence-overlay"
                   style={{
