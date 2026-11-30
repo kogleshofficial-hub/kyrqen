@@ -55,7 +55,6 @@ export async function GET(request: Request) {
 
   const candidates = (data ?? []) as RetentionCandidate[];
   let purged = 0;
-  let skipped = 0;
   let failed = 0;
 
   for (const candidate of candidates) {
@@ -94,7 +93,6 @@ export async function GET(request: Request) {
     success: failed === 0,
     scanned: candidates.length,
     purged,
-    skipped,
     failed,
     next_run: "daily",
     metadata_preserved: true
