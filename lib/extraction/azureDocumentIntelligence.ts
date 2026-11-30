@@ -72,7 +72,7 @@ function polygonBounds(value: unknown): { x: number; y: number; width: number; h
   return { x, y, width: right - x, height: bottom - y };
 }
 
-function parseLayoutPages(value: unknown): AzureLayoutPage[] {
+export function parseAzureLayoutPages(value: unknown): AzureLayoutPage[] {
   if (!Array.isArray(value)) return [];
   return value.map((rawPage, index) => {
     const page = rawPage as AzurePage;
@@ -221,7 +221,7 @@ export async function analyzeScannedFreightPdfWithAzure(
     throw new Error("OCR_TEXT_LIMIT: Azure OCR output exceeds the 32,000 character review limit.");
   }
 
-  const pages = parseLayoutPages(result.analyzeResult?.pages);
+  const pages = parseAzureLayoutPages(result.analyzeResult?.pages);
   if (!pages.length) {
     throw new Error("Azure Document Intelligence returned no page-level layout evidence.");
   }
