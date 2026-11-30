@@ -362,6 +362,48 @@ async function processOrganizationMessage(
 
     if (updateError) throw new Error("inbound_event_update_failed");
 
+    // Notify workspace operators after source documents have been registered
+    // as unverified drafts. The notification is idempotent per inbound event
+    // and never approves or creates a live shipment.
+    if (acceptedDocuments > 0) {
+      const { data: attachmentRows, error: attachmentReadError } = await admin
+        .from("inbound_email_attachments")
+        .select("document_id")
+        .eq("organization_id", organization.id)
+        .eq("email_event_id", claim.event.id)
+        .eq("status", "stored");
+
+      if (attachmentReadError) {
+        console.error("[Kyrqen] Inbound alert document lookup failed:", attachmentReadError.code);
+      } else {
+        const documentIds = [...new Set((attachmentRows ?? [])
+          .map((row) => row.document_id)
+          .filter((value): value is string => typeof value === "string"))];
+        const notificationType = status === "processed"
+          ? "inbound_packet_received"
+          : "inbound_packet_partial";
+        const subject = (message.subject ?? "No subject").replace(/[\\r\\n]+/g, " ").slice(0, 180);
+        const sender = (message.sender ?? "Unknown sender").replace(/[\\r\\n]+/g, " ").slice(0, 180);
+        const { error: notificationError } = await admin
+          .from("organization_notifications")
+          .upsert({
+            organization_id: organization.id,
+            inbound_email_event_id: claim.event.id,
+            notification_type: notificationType,
+            title: status === "processed" ? "New document packet received" : "Document packet received with issues",
+            body: sender + " · " + subject + " · " + acceptedDocuments + " document(s) stored as unverified drafts.",
+            document_ids: documentIds
+          }, {
+            onConflict: "organization_id,inbound_email_event_id,notification_type",
+            ignoreDuplicates: true
+          });
+
+        if (notificationError) {
+          console.error("[Kyrqen] Inbound operator notification failed:", notificationError.code);
+        }
+      }
+    }
+
     return {
       organizationId: organization.id,
       eventId: claim.event.id,
