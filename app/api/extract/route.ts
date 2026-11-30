@@ -15,7 +15,7 @@ export const maxDuration = 60;
 const BUCKET = "shipment-documents";
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_UPLOADS_PER_MINUTE = 8;
-const ALLOWED_ROLES = ["owner", "admin", "ops"] as const;
+const ALLOWED_ROLES = ["owner", "admin", "org_admin", "ops", "senior_operator", "junior_clerk"] as const;
 
 const DOCUMENT_SPECIFIC_FIELD_KEYS = ["document_subtype","invoice_number","invoice_date","due_date","payment_terms","subtotal_amount","tax_amount","tax_rate","invoice_total","amount_paid","credit_note_number","credit_note_date","original_invoice_number","credit_reason","credited_total","purchase_order_number","order_date","expected_delivery_date","supplier_name","buyer_name","consignment_note_number","delivery_order_number","delivery_date","pickup_address","delivery_address","vehicle_registration","driver_name","air_waybill_number","master_air_waybill_number","house_air_waybill_number","flight_number","certificate_number","origin_country","manufacturer_name","issuing_authority","arrival_notice_number","estimated_arrival_date","booking_confirmation_number","shipping_instruction_reference","proof_of_delivery_reference","received_by"] as const;
 const DocumentSpecificFieldsSchema = z.object({
