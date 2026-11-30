@@ -3,7 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 
-type Organization = { id: string; name: string; slug: string };
+type Organization = { id: string; name: string; slug: string; retention_days: number };
 type TeamMember = {
   organization_id: string;
   user_id: string;
@@ -42,6 +42,8 @@ export default function TeamManagement({ organizations, members, currentUserId }
   const [organizationId, setOrganizationId] = useState(organizations[0]?.id ?? "");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<(typeof ROLE_OPTIONS)[number]["value"]>("junior_clerk");
+  const [retentionDays, setRetentionDays] = useState<30 | 90 | 365>(organizations[0]?.retention_days ?? 90);
+  const [savingRetention, setSavingRetention] = useState(false);
   const [busy, setBusy] = useState(false);
   const [workingUserId, setWorkingUserId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -52,6 +54,29 @@ export default function TeamManagement({ organizations, members, currentUserId }
     () => members.filter((member) => member.organization_id === organizationId),
     [members, organizationId]
   );
+
+  async function saveRetention() {
+    if (!organizationId) return;
+    setSavingRetention(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/workspace/team/retention", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ organizationId, retentionDays })
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "The retention policy could not be updated.");
+      setNotice("Source PDF retention is now " + retentionDays + " days. Existing unreviewed drafts are not eligible for automatic purge.");
+      window.location.reload();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The retention policy could not be updated.");
+    } finally {
+      setSavingRetention(false);
+    }
+  }
 
   async function sendInvitation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -150,7 +175,18 @@ export default function TeamManagement({ organizations, members, currentUserId }
           <form className="team-invite-form" onSubmit={sendInvitation}>
             <label>
               <span className="field-label">Workspace</span>
-              <select className="upload-select" value={organizationId} onChange={(event) => setOrganizationId(event.target.value)}>
+              <select
+                className="upload-select"
+                value={organizationId}
+                onChange={(event) => {
+                  const nextId = event.target.value;
+                  const nextOrganization = organizations.find((organization) => organization.id === nextId);
+                  setOrganizationId(nextId);
+                  if (nextOrganization && [30,90,365].includes(nextOrganization.retention_days)) {
+                    setRetentionDays(nextOrganization.retention_days as 30 | 90 | 365);
+                  }
+                }}
+              >
                 {organizations.map((organization) => <option value={organization.id} key={organization.id}>{organization.name}</option>)}
               </select>
             </label>
@@ -176,6 +212,27 @@ export default function TeamManagement({ organizations, members, currentUserId }
                 <span>{option.description}</span>
               </div>
             ))}
+          </div>
+        </section>
+
+        <section className="panel team-retention-panel">
+          <div className="panel-header"><h2>Source document retention</h2><span>OWNER / ADMIN ONLY</span></div>
+          <div className="team-retention-content">
+            <div>
+              <strong>Automatically purge reviewed source PDFs</strong>
+              <p>Approved and rejected source PDFs older than this window are removed from private storage. Extracted fields, source evidence, shipment records and audit history remain. Unreviewed drafts are never auto-purged.</p>
+            </div>
+            <label>
+              <span className="field-label">Retention window</span>
+              <select className="upload-select" value={retentionDays} onChange={(event) => setRetentionDays(Number(event.target.value) as 30 | 90 | 365)}>
+                <option value={30}>30 days</option>
+                <option value={90}>90 days</option>
+                <option value={365}>365 days</option>
+              </select>
+            </label>
+            <button className="button button-primary" type="button" disabled={savingRetention || !organizationId} onClick={() => void saveRetention()}>
+              {savingRetention ? "Saving…" : "Save retention"}
+            </button>
           </div>
         </section>
 
