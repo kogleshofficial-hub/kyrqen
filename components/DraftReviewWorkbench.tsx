@@ -285,15 +285,15 @@ function requiredFieldErrors(document: DraftPacketDocument, values: Record<strin
     const declaredValue = typeof values.declared_value === "number"
       ? values.declared_value
       : Number(String(values.declared_value ?? ""));
-    if (!Number.isFinite(declaredValue) || declaredValue < 0) missing.push("declared_value");
+    if (isEmpty(values.declared_value) || !Number.isFinite(declaredValue) || declaredValue < 0) missing.push("declared_value");
     const currency = typeof values.declared_currency === "string" ? values.declared_currency.trim() : "";
     if (!/^[A-Z]{3}$/.test(currency)) missing.push("declared_currency");
   }
   if (type === "packing_list") {
     const packages = typeof values.package_count === "number" ? values.package_count : Number(String(values.package_count ?? ""));
     const grossWeight = typeof values.gross_weight === "number" ? values.gross_weight : Number(String(values.gross_weight ?? ""));
-    if (!Number.isInteger(packages) || packages < 0) missing.push("package_count");
-    if (!Number.isFinite(grossWeight) || grossWeight <= 0) missing.push("gross_weight");
+    if (isEmpty(values.package_count) || !Number.isInteger(packages) || packages < 0) missing.push("package_count");
+    if (isEmpty(values.gross_weight) || !Number.isFinite(grossWeight) || grossWeight <= 0) missing.push("gross_weight");
     if (!["kg", "lb", "mt", "ton"].includes(String(values.weight_unit ?? ""))) {
       missing.push("weight_unit");
     }
