@@ -352,12 +352,16 @@ export default function DraftReviewWorkbench(props: Props) {
 
   function resetField(fieldKey: string) {
     const original = props.documents.find((document) => document.id === activeDocument.id)?.extractedData;
-    if (fieldKey.startsWith("document_specific_fields.")) {
-      const nestedKey = fieldKey.slice("document_specific_fields.".length);
-      updateField(activeDocument.id, fieldKey, asRecord(original?.document_specific_fields)[nestedKey]);
-      return;
-    }
-    updateField(activeDocument.id, fieldKey, original?.[fieldKey]);
+    const nestedSpecific = fieldKey.startsWith("document_specific_fields.");
+    const nestedKey = nestedSpecific ? fieldKey.slice("document_specific_fields.".length) : "";
+    const currentEvidence = activeEvidence[fieldKey] ?? activeEvidence[nestedKey];
+    const hasStoredAiValue = currentEvidence && Object.prototype.hasOwnProperty.call(currentEvidence, "original_ai_value");
+    const aiValue = hasStoredAiValue
+      ? currentEvidence?.original_ai_value
+      : nestedSpecific
+        ? asRecord(original?.document_specific_fields)[nestedKey]
+        : original?.[fieldKey];
+    updateField(activeDocument.id, fieldKey, aiValue);
   }
 
   function applyResolution(signal: DiscrepancySignal, sourceType: string) {
@@ -461,7 +465,9 @@ export default function DraftReviewWorkbench(props: Props) {
     const originalValue = nestedSpecific
       ? asRecord(originalData.document_specific_fields)[nestedKey]
       : originalData[field.key];
-    const isEdited = JSON.stringify(value) !== JSON.stringify(originalValue);
+    const hasStoredAiValue = fieldEvidence && Object.prototype.hasOwnProperty.call(fieldEvidence, "original_ai_value");
+    const resetValue = hasStoredAiValue ? fieldEvidence?.original_ai_value : originalValue;
+    const isEdited = JSON.stringify(value) !== JSON.stringify(resetValue);
     const level = confidenceLevel(fieldEvidence?.confidence_score);
     const textValue = displayValue(value);
     const isActive = activeField === field.key;
