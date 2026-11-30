@@ -222,6 +222,23 @@ function collectMissingFields(document: DraftPacketDocument, values: Record<stri
   });
 }
 
+function currentMissingFieldsFor(document: DraftPacketDocument, values: Record<string, unknown>): string[] {
+  return [...new Set([
+    ...collectMissingFields(document, values).filter((field) => {
+      if (field === "container_numbers_invalid_check_digit") return false;
+      if (field === "net_weight_exceeds_gross_weight") return false;
+      if (field === "shipment_reference_or_tracking_number") {
+        return !String(values.shipment_reference ?? values.tracking_number ?? "").trim();
+      }
+      if (field === "package_count_or_gross_weight") {
+        return isEmpty(values.package_count) && isEmpty(values.gross_weight);
+      }
+      return true;
+    }),
+    ...requiredFieldErrors(document, values)
+  ])];
+}
+
 function requiredFieldErrors(document: DraftPacketDocument, values: Record<string, unknown>): string[] {
   const type = document.documentType;
   const missing: string[] = [];
@@ -236,6 +253,8 @@ function requiredFieldErrors(document: DraftPacketDocument, values: Record<strin
   ].some((value) => !isEmpty(value));
 
   if (["bill_of_lading", "air_waybill", "consignment_note", "delivery_order", "customs_declaration"].includes(type)
+    && !hasReference) missing.push("shipment_reference");
+  if (!["bill_of_lading", "air_waybill", "consignment_note", "delivery_order", "customs_declaration", "commercial_invoice", "packing_list"].includes(type)
     && !hasReference) missing.push("shipment_reference");
   if (["bill_of_lading", "air_waybill", "commercial_invoice", "customs_declaration"].includes(type)) {
     add("shipper");
@@ -253,13 +272,18 @@ function requiredFieldErrors(document: DraftPacketDocument, values: Record<strin
     }
   }
   if (type === "commercial_invoice") {
-    add("declared_value");
+    const declaredValue = typeof values.declared_value === "number"
+      ? values.declared_value
+      : Number(String(values.declared_value ?? ""));
+    if (!Number.isFinite(declaredValue) || declaredValue < 0) missing.push("declared_value");
     const currency = typeof values.declared_currency === "string" ? values.declared_currency.trim() : "";
     if (!/^[A-Z]{3}$/.test(currency)) missing.push("declared_currency");
   }
   if (type === "packing_list") {
-    add("package_count");
-    add("gross_weight");
+    const packages = typeof values.package_count === "number" ? values.package_count : Number(String(values.package_count ?? ""));
+    const grossWeight = typeof values.gross_weight === "number" ? values.gross_weight : Number(String(values.gross_weight ?? ""));
+    if (!Number.isInteger(packages) || packages < 0) missing.push("package_count");
+    if (!Number.isFinite(grossWeight) || grossWeight <= 0) missing.push("gross_weight");
     if (!["kg", "lb", "mt", "ton"].includes(String(values.weight_unit ?? ""))) {
       missing.push("weight_unit");
     }
@@ -291,20 +315,15 @@ export default function DraftReviewWorkbench(props: Props) {
   const activeDocument = props.documents[activeIndex] ?? props.documents[0];
   const activeValues = valuesByDocument[activeDocument.id] ?? activeDocument.extractedData;
   const activeEvidence = activeDocument.fieldEvidence;
-  const currentMissingFields = [...new Set([
-    ...collectMissingFields(activeDocument, activeValues).filter((field) => {
-      if (field === "container_numbers_invalid_check_digit") return false;
-      if (field === "net_weight_exceeds_gross_weight") return false;
-      if (field === "shipment_reference_or_tracking_number") {
-        return !String(activeValues.shipment_reference ?? activeValues.tracking_number ?? "").trim();
-      }
-      if (field === "package_count_or_gross_weight") {
-        return isEmpty(activeValues.package_count) && isEmpty(activeValues.gross_weight);
-      }
-      return true;
-    }),
-    ...requiredFieldErrors(activeDocument, activeValues)
-  ])];
+  const currentMissingFields = currentMissingFieldsFor(activeDocument, activeValues);
+  const serializedPacketDrafts = JSON.stringify(props.documents.map((document) => {
+    const values = valuesByDocument[document.id] ?? document.extractedData;
+    return {
+      documentId: document.id,
+      draftValues: values,
+      missingFields: currentMissingFieldsFor(document, values)
+    };
+  }));
   const packetDocs: ExtractedDoc[] = props.documents.map((document) => ({
     id: document.id,
     documentType: document.documentType,
@@ -716,6 +735,7 @@ export default function DraftReviewWorkbench(props: Props) {
             <input type="hidden" name="returnTo" value={returnTo} />
             <input type="hidden" name="draftValues" value={serializedValues} />
             <input type="hidden" name="missingFields" value={serializedMissing} />
+            <input type="hidden" name="packetDrafts" value={serializedPacketDrafts} />
             <input type="hidden" name="overrideReason" value={overrideReason} />
             <span className="workbench-approve-wrap" title={canApprove ? "Approve this source document and create or link the shipment." : hardBlockers.join(" ")}>
               <button className="workbench-approve-button" type="submit" disabled={!canApprove}>Approve &amp; Commit Shipment</button>
@@ -829,6 +849,7 @@ export default function DraftReviewWorkbench(props: Props) {
             <input type="hidden" name="returnTo" value={returnTo} />
             <input type="hidden" name="draftValues" value={serializedValues} />
             <input type="hidden" name="missingFields" value={serializedMissing} />
+            <input type="hidden" name="packetDrafts" value={serializedPacketDrafts} />
             <button type="submit" className="workbench-save-button" disabled={!props.canReview || activeDocument.reviewStatus !== "pending"}>Save draft changes</button>
           </form>
 
