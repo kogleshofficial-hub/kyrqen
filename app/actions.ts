@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { runShipmentDiscrepancyAudit } from "@/lib/compliance/discrepancyEngine";
 import { compareShipmentPacket, type ExtractedDoc } from "@/src/lib/freight-validation";
+import { validateIso6346Container } from "@/src/lib/freight-validation";
 import type { Json } from "@/types/database.types";
 
 function makeSlug(name: string) {
@@ -278,6 +279,15 @@ async function preflightDraftApproval(
     return candidateContainers.some((item) => item && containerKeys.has(item));
   };
   const samePacketDocuments = (pendingDocumentsResult.data ?? []).filter((item) => samePacket(item.extracted_data));
+  const siblingHasInvalidContainer = samePacketDocuments.some((item) => {
+    if (item.id === document.id) return false;
+    const siblingExtraction = extractionObject(item.extracted_data);
+    const identifiers = Array.isArray(siblingExtraction.container_numbers)
+      ? siblingExtraction.container_numbers.filter((value): value is string => typeof value === "string")
+      : [];
+    return identifiers.some((value) => !validateIso6346Container(value).valid);
+  });
+  if (siblingHasInvalidContainer) return "blocked";
 
   const auditDocuments = [
     ...(linkedDocumentsResult.data ?? []).map((item) => ({
