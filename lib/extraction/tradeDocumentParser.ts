@@ -12,7 +12,7 @@ export const DOCUMENT_SPECIFIC_FIELD_KEYS = [
   "credit_note_number", "credit_note_date", "original_invoice_number", "credit_reason", "credited_total",
   "purchase_order_number", "order_date", "expected_delivery_date", "supplier_name", "buyer_name",
   "consignment_note_number", "delivery_order_number", "delivery_date", "pickup_address", "delivery_address",
-  "vehicle_registration", "driver_name", "air_waybill_number", "master_air_waybill_number", "flight_number",
+  "vehicle_registration", "driver_name", "air_waybill_number", "master_air_waybill_number", "house_air_waybill_number", "flight_number",
   "certificate_number", "origin_country", "manufacturer_name", "issuing_authority",
   "arrival_notice_number", "estimated_arrival_date", "booking_confirmation_number",
   "shipping_instruction_reference", "proof_of_delivery_reference", "received_by"
@@ -50,6 +50,7 @@ const FIELD_LABELS: Partial<Record<DocumentSpecificFieldKey, readonly string[]>>
   driver_name: ["Driver Name", "Driver"],
   air_waybill_number: ["Air Waybill Number", "Air Waybill No", "AWB Number", "AWB No", "Airway Bill Number"],
   master_air_waybill_number: ["Master Air Waybill Number", "Master Air Waybill No", "MAWB Number", "MAWB No"],
+  house_air_waybill_number: ["House Air Waybill Number", "House Air Waybill No", "HAWB Number", "HAWB No"],
   flight_number: ["Flight Number", "Flight No", "Flight/Voyage"],
   certificate_number: ["Certificate Number", "Certificate No", "CO Number", "C/O Number"],
   origin_country: ["Country of Origin", "Origin Country", "Country of Manufacture"],
