@@ -1608,3 +1608,21 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .public-sandbox-spinner { animation: none; }
 }
+
+
+/* Authenticated PDF source viewer and source-line highlight */
+.review-pdf-canvas-frame { display: flex; flex-direction: column; background: #252a31; }
+.source-pdf-viewer { display: flex; min-height: 0; height: 100%; flex-direction: column; }
+.source-pdf-toolbar { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,.08); color: #d5dde7; background: #111923; }
+.source-pdf-toolbar strong { min-width: 0; overflow: hidden; color: #bfcbd8; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.source-pdf-toolbar span { flex: 0 0 auto; color: #8392a4; font-size: 8px; font-weight: 800; letter-spacing: .65px; }
+.source-pdf-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px; background: #252a31; }
+.source-pdf-page { position: relative; width: min(100%, 760px); margin: 0 auto; overflow: hidden; background: #fff; box-shadow: 0 3px 18px rgba(0,0,0,.28); }
+.source-pdf-page canvas { display: block; width: 100%; height: 100%; }
+.source-pdf-highlight { position: absolute; z-index: 2; border: 2px solid #e94e3d; border-radius: 2px; background: rgba(245,91,54,.13); box-shadow: 0 0 0 1px rgba(255,255,255,.75), 0 0 20px rgba(224,74,55,.24); pointer-events: none; animation: source-pdf-highlight-pulse 1.8s ease-in-out infinite; }
+.source-pdf-highlight span { position: absolute; top: -17px; left: -2px; padding: 3px 5px; color: #fff; background: #b6382d; font-size: 7px; font-weight: 900; letter-spacing: .45px; white-space: nowrap; }
+@keyframes source-pdf-highlight-pulse { 0%,100% { background: rgba(245,91,54,.10); } 50% { background: rgba(245,91,54,.22); } }
+.source-pdf-caption { flex: 0 0 auto; padding: 8px 12px; border-top: 1px solid rgba(255,255,255,.08); color: #8998a9; background: #111923; font-size: 8px; line-height: 1.5; }
+.source-pdf-state { display: grid; min-height: 220px; flex: 1 1 auto; place-items: center; padding: 24px; color: #b2bfcd; font-size: 10px; text-align: center; }
+.source-pdf-state.source-pdf-error { color: #e2a394; }
+@media (prefers-reduced-motion: reduce) { .source-pdf-highlight { animation: none; } }
