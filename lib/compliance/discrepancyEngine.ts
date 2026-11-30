@@ -208,6 +208,17 @@ export function runShipmentDiscrepancyAudit(
   }
 
   const documentTypes = new Set(validDocuments.map((doc) => doc.document_type));
+  const billOfLadingDocs = validDocuments.filter((doc) => doc.document_type === "bill_of_lading");
+  const invoiceDocs = validDocuments.filter((doc) => doc.document_type === "commercial_invoice");
+  const packingListDocs = validDocuments.filter((doc) => doc.document_type === "packing_list");
+  const multiPackingListScope = new Map<string, "aggregated" | "overlap" | "union_mismatch">();
+
+  // Multiple packing lists are treated as split-shipment partitions only when
+  // every list has an explicit, non-empty container set. Their container sets
+  // must be pairwise disjoint and their union must exactly match the B/L set.
+  // Otherwise the engine flags scope ambiguity instead of summing potentially
+  // duplicated copies or comparing a split list with a whole-shipment total.
+
   const comparePairs: Array<[string, string, Array<{
     key: string;
     title: string;
@@ -331,16 +342,7 @@ export function runShipmentDiscrepancyAudit(
     }
   }
 
-  const billOfLadingDocs = validDocuments.filter((doc) => doc.document_type === "bill_of_lading");
-  const invoiceDocs = validDocuments.filter((doc) => doc.document_type === "commercial_invoice");
-  const packingListDocs = validDocuments.filter((doc) => doc.document_type === "packing_list");
-  const multiPackingListScope = new Map<string, "aggregated" | "overlap" | "union_mismatch">();
 
-  // Multiple packing lists are treated as split-shipment partitions only when
-  // every list has an explicit, non-empty container set. Their container sets
-  // must be pairwise disjoint and their union must exactly match the B/L set.
-  // Otherwise the engine flags scope ambiguity instead of summing potentially
-  // duplicated copies or comparing a split list with a whole-shipment total.
   for (const billDoc of billOfLadingDocs) {
     if (packingListDocs.length < 2) continue;
     const billContainers = normalizedCodeSet(billDoc.extracted_data?.container_numbers);
