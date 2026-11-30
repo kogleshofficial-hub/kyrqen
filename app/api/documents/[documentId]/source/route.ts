@@ -31,7 +31,7 @@ export async function GET(
   // user-scoped client; no service-role URL or public bucket is involved.
   const { data: document, error: documentError } = await supabase
     .from("documents")
-    .select("storage_path, file_name, content_type, file_size")
+    .select("storage_path, file_name, content_type, file_size, source_file_purged_at")
     .eq("id", documentId)
     .maybeSingle();
 
@@ -39,6 +39,13 @@ export async function GET(
     return NextResponse.json(
       { error: "Document not found." },
       { status: 404, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  if (document.source_file_purged_at) {
+    return NextResponse.json(
+      { error: "This source PDF has expired under the workspace retention policy. Extracted fields, evidence metadata and the audit trail remain available." },
+      { status: 410, headers: { "Cache-Control": "no-store" } }
     );
   }
 
