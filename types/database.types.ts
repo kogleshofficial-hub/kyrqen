@@ -1215,6 +1215,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_public_demo_rate_limit: {
+        Args: {
+          p_key_hash: string
+          p_limit: number
+          p_window_seconds: number
+        }
+        Returns: Json
+      }
       decide_shipment_field_correction: {
         Args: {
           p_correction_id: string
