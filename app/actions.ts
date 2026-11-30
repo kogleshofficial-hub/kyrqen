@@ -253,6 +253,121 @@ async function preflightDraftApproval(
     : "ready";
 }
 
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function parseJsonObjectInput(raw: FormDataEntryValue | null): Record<string, unknown> | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isJsonObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function persistDraftValues(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  documentId: string,
+  nextExtraction: Record<string, unknown>,
+  requestedMissingFields: string[] | null
+): Promise<{ ok: true } | { ok: false; errorCode: string }> {
+  const { data: document, error: fetchError } = await supabase
+    .from("documents")
+    .select("id, organization_id, document_type, shipment_id, extraction_review_status, extracted_data, field_evidence, missing_fields")
+    .eq("id", documentId)
+    .maybeSingle();
+
+  if (fetchError || !document) return { ok: false, errorCode: fetchError?.code ?? "P0002" };
+  if (document.shipment_id || document.extraction_review_status !== "pending") {
+    return { ok: false, errorCode: "55000" };
+  }
+
+  const previousExtraction = isJsonObject(document.extracted_data) ? document.extracted_data : {};
+  const previousEvidence = isJsonObject(document.field_evidence) ? document.field_evidence : {};
+  const nextEvidence: Record<string, unknown> = { ...previousEvidence };
+
+  for (const [fieldKey, nextValue] of Object.entries(nextExtraction)) {
+    const previousValue = previousExtraction[fieldKey];
+    if (JSON.stringify(previousValue) === JSON.stringify(nextValue)) continue;
+
+    const fieldEvidence = isJsonObject(previousEvidence[fieldKey])
+      ? { ...previousEvidence[fieldKey] as Record<string, unknown> }
+      : {};
+    const originalAiValue = Object.prototype.hasOwnProperty.call(fieldEvidence, "original_ai_value")
+      ? fieldEvidence.original_ai_value
+      : previousValue;
+
+    if (JSON.stringify(originalAiValue) === JSON.stringify(nextValue)) {
+      delete fieldEvidence.original_ai_value;
+      delete fieldEvidence.human_corrected_value;
+      delete fieldEvidence.edited_at;
+      delete fieldEvidence.edited_by;
+    } else {
+      fieldEvidence.original_ai_value = originalAiValue ?? null;
+      fieldEvidence.human_corrected_value = nextValue;
+      fieldEvidence.edited_at = new Date().toISOString();
+    }
+
+    nextEvidence[fieldKey] = fieldEvidence;
+  }
+
+  const existingMissing = Array.isArray(document.missing_fields)
+    ? document.missing_fields.filter((value): value is string => typeof value === "string")
+    : [];
+  const missingFields = requestedMissingFields ?? existingMissing;
+
+  const { error } = await supabase.rpc("update_kyrqen_document_draft", {
+    p_document_id: documentId,
+    p_document_type: document.document_type,
+    p_extracted_data: nextExtraction as Json,
+    p_field_evidence: nextEvidence as Json,
+    p_missing_fields: missingFields
+  });
+
+  return error ? { ok: false, errorCode: error.code ?? "P0001" } : { ok: true };
+}
+
+export async function saveDraftDocumentAction(formData: FormData) {
+  const documentId = String(formData.get("documentId") ?? "");
+  const returnTo = reviewReturnPath(formData);
+  if (!DOCUMENT_ID_PATTERN.test(documentId)) redirect(returnTo + "?review_error=invalid");
+
+  const supabase = await createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) redirect("/login");
+
+  const nextExtraction = parseJsonObjectInput(formData.get("draftValues"));
+  if (!nextExtraction) redirect(returnTo + "?review_error=invalid");
+
+  let missingFields: string[] | null = null;
+  const rawMissing = formData.get("missingFields");
+  if (typeof rawMissing === "string" && rawMissing.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(rawMissing);
+      if (!Array.isArray(parsed) || !parsed.every((value) => typeof value === "string")) {
+        redirect(returnTo + "?review_error=invalid");
+      }
+      missingFields = parsed;
+    } catch {
+      redirect(returnTo + "?review_error=invalid");
+    }
+  }
+
+  const saved = await persistDraftValues(supabase, documentId, nextExtraction, missingFields);
+  if (!saved.ok) {
+    const reason = saved.errorCode === "42501" ? "forbidden"
+      : saved.errorCode === "55000" ? "not_ready"
+        : "failed";
+    redirect(returnTo + "?review_error=" + reason);
+  }
+
+  revalidatePath("/workspace/queue");
+  revalidatePath(returnTo);
+  redirect(returnTo + "?review=saved");
+}
+
 export async function reviewDocumentAction(formData: FormData) {
   const documentId = String(formData.get("documentId") ?? "");
   const decision = String(formData.get("decision") ?? "");
@@ -267,26 +382,62 @@ export async function reviewDocumentAction(formData: FormData) {
   if (authError || !authData.user) redirect("/login");
 
   if (decision === "approve") {
+    const submittedExtraction = formData.get("draftValues");
+    if (typeof submittedExtraction === "string" && submittedExtraction.trim()) {
+      const nextExtraction = parseJsonObjectInput(submittedExtraction);
+      if (!nextExtraction) redirect(returnTo + "?review_error=invalid");
+
+      let missingFields: string[] | null = null;
+      const rawMissing = formData.get("missingFields");
+      if (typeof rawMissing === "string" && rawMissing.trim()) {
+        try {
+          const parsed: unknown = JSON.parse(rawMissing);
+          if (!Array.isArray(parsed) || !parsed.every((value) => typeof value === "string")) {
+            redirect(returnTo + "?review_error=invalid");
+          }
+          missingFields = parsed;
+        } catch {
+          redirect(returnTo + "?review_error=invalid");
+        }
+      }
+
+      const saved = await persistDraftValues(supabase, documentId, nextExtraction, missingFields);
+      if (!saved.ok) {
+        const reason = saved.errorCode === "42501" ? "forbidden"
+          : saved.errorCode === "55000" ? "not_ready"
+            : "failed";
+        redirect(returnTo + "?review_error=" + reason);
+      }
+    }
+
     const preflight = await preflightDraftApproval(supabase, documentId);
     if (preflight === "blocked") redirect(returnTo + "?review_error=not_ready");
     if (preflight === "unavailable") redirect(returnTo + "?review_error=failed");
   }
 
   const overrideReason = String(formData.get("overrideReason") ?? "").trim();
+  const rejectionReason = String(formData.get("rejectionReason") ?? "").trim();
+
+  if (decision === "reject" && rejectionReason.length < 10) {
+    redirect(returnTo + "?review_error=rejection_reason");
+  }
+
   const { data, error } = decision === "approve"
     ? await supabase.rpc("approve_shipment_draft", {
         p_document_id: documentId,
         p_override_reason: overrideReason || null
       })
-    : await supabase.rpc("reject_kyrqen_document", {
-        p_document_id: documentId
+    : await supabase.rpc("reject_kyrqen_document_with_reason", {
+        p_document_id: documentId,
+        p_reason: rejectionReason
       });
 
   if (error) {
     console.error("[Kyrqen] Document review failed:", error.code);
     const reason = error.code === "42501" ? "forbidden"
       : error.code === "55000" ? "not_ready"
-        : "failed";
+        : error.code === "22023" ? "invalid"
+          : "failed";
     redirect(returnTo + "?review_error=" + reason);
   }
 
