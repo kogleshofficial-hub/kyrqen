@@ -252,6 +252,7 @@ export default function HeroPacketPreview() {
         <span className="visual-file-icon">{approvedPreview ? "OK" : "HOLD"}</span>
         <div>
           <strong>{approvedPreview ? "Approved shipment preview" : "Human approval required"}</strong>
+          <br />
           <small>{approvedPreview
             ? "The demo state shows a committed shipment after an operator decision."
             : "No shipment record is created from this draft until an authorized operator approves it."}</small>
