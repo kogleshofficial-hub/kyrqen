@@ -377,6 +377,9 @@ async function persistDraftValues(
     ? document.missing_fields.filter((value): value is string => typeof value === "string")
     : [];
   const missingFields = requestedMissingFields ?? existingMissing;
+  const sameExtraction = JSON.stringify(previousExtraction) === JSON.stringify(nextExtraction);
+  const sameMissingFields = JSON.stringify(existingMissing) === JSON.stringify(missingFields);
+  if (sameExtraction && sameMissingFields) return { ok: true };
 
   const { error } = await supabase.rpc("update_kyrqen_document_draft", {
     p_document_id: documentId,
@@ -389,6 +392,56 @@ async function persistDraftValues(
   return error ? { ok: false, errorCode: error.code ?? "P0001" } : { ok: true };
 }
 
+type DraftPacketSaveInput = {
+  documentId: string;
+  draftValues: Record<string, unknown>;
+  missingFields: string[];
+};
+
+function parseDraftPacketSaveInput(raw: FormDataEntryValue | null): DraftPacketSaveInput[] | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 40) return null;
+    const seen = new Set<string>();
+    const result: DraftPacketSaveInput[] = [];
+    for (const entry of parsed) {
+      if (!isJsonObject(entry)
+        || typeof entry.documentId !== "string"
+        || !DOCUMENT_ID_PATTERN.test(entry.documentId)
+        || !isJsonObject(entry.draftValues)
+        || !Array.isArray(entry.missingFields)
+        || !entry.missingFields.every((value) => typeof value === "string")
+        || seen.has(entry.documentId)) return null;
+      seen.add(entry.documentId);
+      result.push({
+        documentId: entry.documentId,
+        draftValues: entry.draftValues,
+        missingFields: entry.missingFields
+      });
+    }
+    return result;
+  } catch {
+    return null;
+  }
+}
+
+async function persistDraftPacket(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  drafts: DraftPacketSaveInput[]
+): Promise<{ ok: true } | { ok: false; errorCode: string }> {
+  for (const draft of drafts) {
+    const saved = await persistDraftValues(
+      supabase,
+      draft.documentId,
+      draft.draftValues,
+      draft.missingFields
+    );
+    if (!saved.ok) return saved;
+  }
+  return { ok: true };
+}
+
 export async function saveDraftDocumentAction(formData: FormData) {
   const documentId = String(formData.get("documentId") ?? "");
   const returnTo = reviewReturnPath(formData);
@@ -398,24 +451,33 @@ export async function saveDraftDocumentAction(formData: FormData) {
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) redirect("/login");
 
-  const nextExtraction = parseJsonObjectInput(formData.get("draftValues"));
-  if (!nextExtraction) redirect(returnTo + "?review_error=invalid");
+  const packetDrafts = parseDraftPacketSaveInput(formData.get("packetDrafts"));
+  let saved: { ok: true } | { ok: false; errorCode: string };
 
-  let missingFields: string[] | null = null;
-  const rawMissing = formData.get("missingFields");
-  if (typeof rawMissing === "string" && rawMissing.trim()) {
-    try {
-      const parsed: unknown = JSON.parse(rawMissing);
-      if (!Array.isArray(parsed) || !parsed.every((value) => typeof value === "string")) {
-        redirect(returnTo + "?review_error=invalid");
-      }
-      missingFields = parsed;
-    } catch {
+  if (packetDrafts) {
+    if (!packetDrafts.some((draft) => draft.documentId === documentId)) {
       redirect(returnTo + "?review_error=invalid");
     }
-  }
+    saved = await persistDraftPacket(supabase, packetDrafts);
+  } else {
+    const nextExtraction = parseJsonObjectInput(formData.get("draftValues"));
+    if (!nextExtraction) redirect(returnTo + "?review_error=invalid");
 
-  const saved = await persistDraftValues(supabase, documentId, nextExtraction, missingFields);
+    let missingFields: string[] | null = null;
+    const rawMissing = formData.get("missingFields");
+    if (typeof rawMissing === "string" && rawMissing.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(rawMissing);
+        if (!Array.isArray(parsed) || !parsed.every((value) => typeof value === "string")) {
+          redirect(returnTo + "?review_error=invalid");
+        }
+        missingFields = parsed;
+      } catch {
+        redirect(returnTo + "?review_error=invalid");
+      }
+    }
+    saved = await persistDraftValues(supabase, documentId, nextExtraction, missingFields);
+  }
   if (!saved.ok) {
     const reason = saved.errorCode === "42501" ? "forbidden"
       : saved.errorCode === "55000" ? "not_ready"
@@ -442,8 +504,16 @@ export async function reviewDocumentAction(formData: FormData) {
   if (authError || !authData.user) redirect("/login");
 
   if (decision === "approve") {
+    const packetDrafts = parseDraftPacketSaveInput(formData.get("packetDrafts"));
     const submittedExtraction = formData.get("draftValues");
-    if (typeof submittedExtraction === "string" && submittedExtraction.trim()) {
+    let saved: { ok: true } | { ok: false; errorCode: string } = { ok: true };
+
+    if (packetDrafts) {
+      if (!packetDrafts.some((draft) => draft.documentId === documentId)) {
+        redirect(returnTo + "?review_error=invalid");
+      }
+      saved = await persistDraftPacket(supabase, packetDrafts);
+    } else if (typeof submittedExtraction === "string" && submittedExtraction.trim()) {
       const nextExtraction = parseJsonObjectInput(submittedExtraction);
       if (!nextExtraction) redirect(returnTo + "?review_error=invalid");
 
@@ -460,14 +530,14 @@ export async function reviewDocumentAction(formData: FormData) {
           redirect(returnTo + "?review_error=invalid");
         }
       }
+      saved = await persistDraftValues(supabase, documentId, nextExtraction, missingFields);
+    }
 
-      const saved = await persistDraftValues(supabase, documentId, nextExtraction, missingFields);
-      if (!saved.ok) {
-        const reason = saved.errorCode === "42501" ? "forbidden"
-          : saved.errorCode === "55000" ? "not_ready"
-            : "failed";
-        redirect(returnTo + "?review_error=" + reason);
-      }
+    if (!saved.ok) {
+      const reason = saved.errorCode === "42501" ? "forbidden"
+        : saved.errorCode === "55000" ? "not_ready"
+          : "failed";
+      redirect(returnTo + "?review_error=" + reason);
     }
 
     const preflight = await preflightDraftApproval(supabase, documentId);
