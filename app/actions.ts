@@ -561,15 +561,20 @@ export async function reviewDocumentAction(formData: FormData) {
 
   const overrideReason = String(formData.get("overrideReason") ?? "").trim();
   const rejectionReason = String(formData.get("rejectionReason") ?? "").trim();
+  const idempotencyKey = String(formData.get("idempotencyKey") ?? "");
+  if (decision === "approve" && !/^[A-Za-z0-9_-]{20,100}$/.test(idempotencyKey)) {
+    redirect(returnTo + "?review_error=invalid");
+  }
 
   if (decision === "reject" && rejectionReason.length < 10) {
     redirect(returnTo + "?review_error=rejection_reason");
   }
 
   const { data, error } = decision === "approve"
-    ? await supabase.rpc("approve_shipment_draft", {
+    ? await supabase.rpc("approve_shipment_draft_idempotent", {
         p_document_id: documentId,
-        p_override_reason: overrideReason || null
+        p_override_reason: overrideReason || null,
+        p_idempotency_key: idempotencyKey
       })
     : await supabase.rpc("reject_kyrqen_document_with_reason", {
         p_document_id: documentId,
