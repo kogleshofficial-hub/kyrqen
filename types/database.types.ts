@@ -664,6 +664,10 @@ export type Database = {
           updated_at: string
           plan_tier: string
           retention_days: number
+          stripe_customer_id: string | null
+          stripe_subscription_id: string | null
+          billing_status: string
+          billing_period_end: string | null
         }
         Insert: {
           created_at?: string
@@ -675,6 +679,10 @@ export type Database = {
           updated_at?: string
           plan_tier?: string
           retention_days?: number
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          billing_status?: string
+          billing_period_end?: string | null
         }
         Update: {
           created_at?: string
