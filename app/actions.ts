@@ -341,7 +341,8 @@ async function persistDraftValues(
   supabase: Awaited<ReturnType<typeof createClient>>,
   documentId: string,
   nextExtraction: Record<string, unknown>,
-  requestedMissingFields: string[] | null
+  requestedMissingFields: string[] | null,
+  actorId: string
 ): Promise<{ ok: true } | { ok: false; errorCode: string }> {
   const { data: document, error: fetchError } = await supabase
     .from("documents")
@@ -378,6 +379,7 @@ async function persistDraftValues(
       fieldEvidence.original_ai_value = originalAiValue ?? null;
       fieldEvidence.human_corrected_value = nextValue;
       fieldEvidence.edited_at = new Date().toISOString();
+      fieldEvidence.edited_by = actorId;
     }
 
     nextEvidence[fieldKey] = fieldEvidence;
@@ -438,14 +440,16 @@ function parseDraftPacketSaveInput(raw: FormDataEntryValue | null): DraftPacketS
 
 async function persistDraftPacket(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  drafts: DraftPacketSaveInput[]
+  drafts: DraftPacketSaveInput[],
+  actorId: string
 ): Promise<{ ok: true } | { ok: false; errorCode: string }> {
   for (const draft of drafts) {
     const saved = await persistDraftValues(
       supabase,
       draft.documentId,
       draft.draftValues,
-      draft.missingFields
+      draft.missingFields,
+      actorId
     );
     if (!saved.ok) return saved;
   }
@@ -468,7 +472,7 @@ export async function saveDraftDocumentAction(formData: FormData) {
     if (!packetDrafts.some((draft) => draft.documentId === documentId)) {
       redirect(returnTo + "?review_error=invalid");
     }
-    saved = await persistDraftPacket(supabase, packetDrafts);
+    saved = await persistDraftPacket(supabase, packetDrafts, authData.user.id);
   } else {
     const nextExtraction = parseJsonObjectInput(formData.get("draftValues"));
     if (!nextExtraction) redirect(returnTo + "?review_error=invalid");
@@ -486,7 +490,7 @@ export async function saveDraftDocumentAction(formData: FormData) {
         redirect(returnTo + "?review_error=invalid");
       }
     }
-    saved = await persistDraftValues(supabase, documentId, nextExtraction, missingFields);
+    saved = await persistDraftValues(supabase, documentId, nextExtraction, missingFields, authData.user.id);
   }
   if (!saved.ok) {
     const reason = saved.errorCode === "42501" ? "forbidden"
@@ -522,7 +526,7 @@ export async function reviewDocumentAction(formData: FormData) {
       if (!packetDrafts.some((draft) => draft.documentId === documentId)) {
         redirect(returnTo + "?review_error=invalid");
       }
-      saved = await persistDraftPacket(supabase, packetDrafts);
+      saved = await persistDraftPacket(supabase, packetDrafts, authData.user.id);
     } else if (typeof submittedExtraction === "string" && submittedExtraction.trim()) {
       const nextExtraction = parseJsonObjectInput(submittedExtraction);
       if (!nextExtraction) redirect(returnTo + "?review_error=invalid");
@@ -540,7 +544,7 @@ export async function reviewDocumentAction(formData: FormData) {
           redirect(returnTo + "?review_error=invalid");
         }
       }
-      saved = await persistDraftValues(supabase, documentId, nextExtraction, missingFields);
+      saved = await persistDraftValues(supabase, documentId, nextExtraction, missingFields, authData.user.id);
     }
 
     if (!saved.ok) {
