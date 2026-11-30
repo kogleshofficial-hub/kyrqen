@@ -1,4 +1,5 @@
 import Link from "next/link";
+import HeroPacketPreview, { InteractiveDemoLink } from "@/components/HeroPacketPreview";
 
 const capabilities = [
   {
@@ -16,12 +17,6 @@ const capabilities = [
     title: "Resolve before committing",
     description: "Surface container check-digit and cross-document review signals. An authorized operator decides whether a shipment can be created or linked."
   }
-];
-
-const sampleDocuments = [
-  { code: "BL", name: "master-bill-of-lading.pdf", status: "Source text found" },
-  { code: "CI", name: "commercial-invoice.pdf", status: "Source text found" },
-  { code: "PL", name: "packing-list.pdf", status: "Source text found" }
 ];
 
 const reviewPrinciples = [
@@ -70,64 +65,12 @@ export default function HomePage() {
           </p>
           <div className="hero-actions">
             <Link className="button button-primary button-large" href="/signup">Create your workspace <span aria-hidden="true">↗</span></Link>
-            <Link className="button button-secondary button-large" href="#workflow">Explore the workflow <span aria-hidden="true">↓</span></Link>
+            <InteractiveDemoLink />
           </div>
           <p className="hero-footnote">For freight forwarders, customs brokers and logistics operations teams.</p>
         </div>
 
-        <div className="hero-visual" aria-label="Illustrative Kyrqen shipment review workspace using fictional sample data">
-          <div className="visual-topline">
-            <span>KYRQEN / REVIEW WORKSPACE</span>
-            <span className="visual-demo-label">ILLUSTRATIVE · FICTIONAL DATA</span>
-          </div>
-          <div className="visual-heading">
-            <div><span className="muted-label">DOCUMENT INTELLIGENCE / DRAFT 0148</span><h2>Shipment packet review</h2></div>
-            <span className="visual-pill visual-pill-draft">AI DRAFT · UNVERIFIED</span>
-          </div>
-          <div className="route-card">
-            <div className="route-point">
-              <span className="route-kicker">PORT OF LOADING</span>
-              <strong>MYPKG</strong>
-              <span>Port Klang, Malaysia</span>
-            </div>
-            <div className="route-track" aria-hidden="true"><span /><span /><span /><span /><span /></div>
-            <div className="route-point route-point-right">
-              <span className="route-kicker">PORT OF DISCHARGE</span>
-              <strong>SGSIN</strong>
-              <span>Singapore</span>
-            </div>
-          </div>
-          <div className="visual-fields">
-            <div><span>Bill of Lading</span><strong>DEMO-BL-2026-0148</strong></div>
-            <div><span>Carrier</span><strong>Example Ocean Line</strong></div>
-            <div><span>Container count</span><strong>01 × 40&apos; GP</strong></div>
-            <div><span>Declared value</span><strong>USD 42,800.00</strong></div>
-          </div>
-          <div className="visual-documents" aria-label="Three fictional sample source documents">
-            <div className="visual-documents-heading"><span>SOURCE PACKET</span><span>3 FILES</span></div>
-            <div className="visual-document-list">
-              {sampleDocuments.map((document) => (
-                <div className="visual-document" key={document.code}>
-                  <span className="visual-document-code">{document.code}</span>
-                  <span className="visual-document-name">{document.name}</span>
-                  <span className="visual-document-status">{document.status}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="visual-review-alert">
-            <div className="visual-review-alert-heading"><span className="visual-warning-dot" /> REVIEW SIGNAL</div>
-            <strong>Gross-weight difference · 120 KG</strong>
-            <span>Bill of Lading: 18,450 KG · Packing List: 18,570 KG</span>
-            <small>Illustrative discrepancy only. Confirm both original documents before deciding.</small>
-          </div>
-          <div className="visual-bottom">
-            <span className="visual-file-icon">HOLD</span>
-            <div><strong>Human approval required</strong><small>No shipment record is created from this draft.</small></div>
-            <span className="visual-arrow">↗</span>
-          </div>
-          <div className="visual-caption">FICTIONAL SAMPLE PACKET · NOT A LIVE SHIPMENT OR CUSTOMER RECORD</div>
-        </div>
+        <HeroPacketPreview />
       </section>
 
       <section className="trust-strip container" id="platform">
