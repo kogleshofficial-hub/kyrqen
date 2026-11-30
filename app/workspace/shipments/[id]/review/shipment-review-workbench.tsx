@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import SourcePdfEvidenceViewer from "@/components/SourcePdfEvidenceViewer";
 import {
   decideFieldCorrectionAction,
   proposeFieldCorrectionAction,
@@ -311,13 +312,13 @@ export function ShipmentReviewWorkbench({
                 </div>
                 <span className="review-status-chip">{readable(selectedDocument.extraction_review_status)}</span>
               </div>
-              <div className="review-pdf-frame">
-                <iframe
+              <div className="review-pdf-frame review-pdf-canvas-frame">
+                <SourcePdfEvidenceViewer
                   key={selectedDocument.id + ":" + selectedField + ":" + String(evidence?.page_number ?? 0)}
-                  src={"/api/documents/" + selectedDocument.id + "/download?inline=1" + (typeof evidence?.page_number === "number" ? "#page=" + evidence.page_number : "")}
-                  title={"Source PDF: " + selectedDocument.file_name + (typeof evidence?.page_number === "number" ? ", page " + evidence.page_number : "")}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
+                  documentId={selectedDocument.id}
+                  fileName={selectedDocument.file_name}
+                  pageNumber={evidence?.page_number}
+                  evidence={evidence}
                 />
               </div>
               <div className="review-source-hash">
