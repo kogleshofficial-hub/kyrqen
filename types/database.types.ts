@@ -1340,6 +1340,21 @@ export type Database = {
         }
         Returns: Json
       }
+      change_kyrqen_member_role: {
+        Args: {
+          p_organization_id: string
+          p_user_id: string
+          p_role: Database["public"]["Enums"]["organization_role"]
+        }
+        Returns: Json
+      }
+      remove_kyrqen_member: {
+        Args: {
+          p_organization_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       document_status:
