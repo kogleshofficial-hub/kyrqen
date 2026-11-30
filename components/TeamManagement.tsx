@@ -1,9 +1,19 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 
 type Organization = { id: string; name: string; slug: string; retention_days: number };
+type WebhookEndpoint = {
+  id: string;
+  endpoint_url: string;
+  description: string;
+  event_types: string[];
+  enabled: boolean;
+  created_at: string;
+  last_success_at: string | null;
+  last_failure_at: string | null;
+};
 type TeamMember = {
   organization_id: string;
   user_id: string;
@@ -49,6 +59,12 @@ export default function TeamManagement({ organizations, members, currentUserId }
       : 90
   );
   const [savingRetention, setSavingRetention] = useState(false);
+  const [webhookUrl, setWebhookUrl] = useState("");
+  const [webhookDescription, setWebhookDescription] = useState("");
+  const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>([]);
+  const [webhookBusy, setWebhookBusy] = useState(false);
+  const [webhookSecret, setWebhookSecret] = useState("");
+  const [webhookCopied, setWebhookCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [workingUserId, setWorkingUserId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -59,6 +75,109 @@ export default function TeamManagement({ organizations, members, currentUserId }
     () => members.filter((member) => member.organization_id === organizationId),
     [members, organizationId]
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadWebhooks() {
+      if (!organizationId) {
+        setWebhooks([]);
+        return;
+      }
+      try {
+        const response = await fetch("/api/workspace/webhooks?organizationId=" + encodeURIComponent(organizationId), {
+          method: "GET",
+          cache: "no-store",
+          credentials: "same-origin"
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "Webhook endpoints could not be loaded.");
+        if (!cancelled) setWebhooks(Array.isArray(payload?.endpoints) ? payload.endpoints as WebhookEndpoint[] : []);
+      } catch (cause) {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : "Webhook endpoints could not be loaded.");
+      }
+    }
+    void loadWebhooks();
+    return () => { cancelled = true; };
+  }, [organizationId]);
+
+  async function createWebhook(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setWebhookBusy(true);
+    setError("");
+    setNotice("");
+    setWebhookSecret("");
+    try {
+      const response = await fetch("/api/workspace/webhooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ organizationId, endpointUrl: webhookUrl, description: webhookDescription })
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "Webhook endpoint could not be created.");
+      setWebhookSecret(String(payload.signing_secret ?? ""));
+      setNotice("Webhook endpoint created. Copy its signing secret now; it is not shown again.");
+      setWebhookUrl("");
+      setWebhookDescription("");
+      const refreshed = await fetch("/api/workspace/webhooks?organizationId=" + encodeURIComponent(organizationId), { cache: "no-store" });
+      const refreshedPayload = await refreshed.json().catch(() => null);
+      if (refreshed.ok && Array.isArray(refreshedPayload?.endpoints)) setWebhooks(refreshedPayload.endpoints as WebhookEndpoint[]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Webhook endpoint could not be created.");
+    } finally {
+      setWebhookBusy(false);
+    }
+  }
+
+  async function toggleWebhook(endpoint: WebhookEndpoint) {
+    setWebhookBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/workspace/webhooks", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ organizationId, endpointId: endpoint.id, enabled: !endpoint.enabled })
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "Webhook endpoint could not be updated.");
+      setWebhooks((current) => current.map((item) => item.id === endpoint.id ? { ...item, enabled: !endpoint.enabled } : item));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Webhook endpoint could not be updated.");
+    } finally {
+      setWebhookBusy(false);
+    }
+  }
+
+  async function removeWebhook(endpoint: WebhookEndpoint) {
+    setWebhookBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/workspace/webhooks", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ organizationId, endpointId: endpoint.id })
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "Webhook endpoint could not be removed.");
+      setWebhooks((current) => current.filter((item) => item.id !== endpoint.id));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Webhook endpoint could not be removed.");
+    } finally {
+      setWebhookBusy(false);
+    }
+  }
+
+  async function copyWebhookSecret() {
+    if (!webhookSecret) return;
+    try {
+      await navigator.clipboard.writeText(webhookSecret);
+      setWebhookCopied(true);
+    } catch {
+      setError("Clipboard access is unavailable. Select and copy the signing secret manually.");
+    }
+  }
 
   async function saveRetention() {
     if (!organizationId) return;
@@ -239,6 +358,48 @@ export default function TeamManagement({ organizations, members, currentUserId }
             <button className="button button-primary" type="button" disabled={savingRetention || !organizationId} onClick={() => void saveRetention()}>
               {savingRetention ? "Saving…" : "Save retention"}
             </button>
+          </div>
+        </section>
+
+        <section className="panel team-webhook-panel">
+          <div className="panel-header"><h2>Outbound webhooks</h2><span>OWNER / ADMIN ONLY</span></div>
+          <form className="team-webhook-form" onSubmit={createWebhook}>
+            <label>
+              <span className="field-label">HTTPS destination</span>
+              <input className="upload-select" type="url" required value={webhookUrl} onChange={(event) => setWebhookUrl(event.target.value)} placeholder="https://integrations.example.com/kyrqen" />
+            </label>
+            <label>
+              <span className="field-label">Description</span>
+              <input className="upload-select" maxLength={120} value={webhookDescription} onChange={(event) => setWebhookDescription(event.target.value)} placeholder="Warehouse system" />
+            </label>
+            <div className="team-webhook-event"><strong>Event</strong><span>shipment.approved</span><small>Triggered only after an authorized operator commits a shipment.</small></div>
+            <button className="button button-primary" type="submit" disabled={webhookBusy || !organizationId || !webhookUrl.trim()}>
+              {webhookBusy ? "Saving…" : "Add webhook"}
+            </button>
+          </form>
+          <p className="team-invite-note">Destinations must resolve to public IP addresses over HTTPS. Each signing secret is shown only once. The delivery worker requires KYRQEN_WEBHOOK_ENCRYPTION_KEY and CRON_SECRET in Vercel.</p>
+          {webhookSecret ? (
+            <div className="team-webhook-secret">
+              <strong>Signing secret · copy now</strong>
+              <code>{webhookSecret}</code>
+              <button className="button button-secondary" type="button" onClick={() => void copyWebhookSecret()}>{webhookCopied ? "Copied" : "Copy secret"}</button>
+            </div>
+          ) : null}
+          <div className="team-webhook-list">
+            {webhooks.map((endpoint) => (
+              <div className="team-webhook-row" key={endpoint.id}>
+                <div>
+                  <strong>{endpoint.description || endpoint.endpoint_url}</strong>
+                  <span>{endpoint.endpoint_url}</span>
+                  <small>{endpoint.enabled ? "Enabled" : "Paused"} · {endpoint.event_types.join(", ")} · {endpoint.last_success_at ? "Last success " + endpoint.last_success_at.slice(0,16).replace("T"," ") : "No successful delivery yet"}</small>
+                </div>
+                <div className="team-webhook-actions">
+                  <button className="button button-secondary" type="button" disabled={webhookBusy} onClick={() => void toggleWebhook(endpoint)}>{endpoint.enabled ? "Pause" : "Enable"}</button>
+                  <button className="button button-secondary team-remove-button" type="button" disabled={webhookBusy} onClick={() => void removeWebhook(endpoint)}>Remove</button>
+                </div>
+              </div>
+            ))}
+            {!webhooks.length ? <div className="team-webhook-empty">No outbound webhooks configured.</div> : null}
           </div>
         </section>
 
