@@ -13,6 +13,35 @@ function csvRow(values: unknown[]): string {
   return values.map(csvCell).join(",");
 }
 
+function xmlEscape(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
+function xmlTagName(value: string): string {
+  const safe = value.replace(/[^A-Za-z0-9_.-]/g, "_");
+  return /^[A-Za-z_]/.test(safe) ? safe : "_" + safe;
+}
+
+function xmlNode(name: string, value: unknown): string {
+  const tag = xmlTagName(name);
+  if (value === null || value === undefined) return "<" + tag + "/>";
+  if (Array.isArray(value)) {
+    return "<" + tag + ">" + value.map((item) => xmlNode("item", item)).join("") + "</" + tag + ">";
+  }
+  if (typeof value === "object") {
+    const children = Object.entries(value as Record<string, unknown>)
+      .map(([key, child]) => xmlNode(key, child))
+      .join("");
+    return "<" + tag + ">" + children + "</" + tag + ">";
+  }
+  return "<" + tag + ">" + xmlEscape(String(value)) + "</" + tag + ">";
+}
+
 export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> }
@@ -23,8 +52,8 @@ export async function GET(
   }
 
   const format = new URL(request.url).searchParams.get("format") ?? "json";
-  if (format !== "json" && format !== "csv") {
-    return NextResponse.json({ error: "Supported formats are json and csv." }, { status: 400 });
+  if (format !== "json" && format !== "csv" && format !== "xml") {
+    return NextResponse.json({ error: "Supported formats are json, csv and xml." }, { status: 400 });
   }
 
   const supabase = await createClient();
@@ -84,6 +113,27 @@ export async function GET(
     documents: documentsResult.data ?? [],
     review_events: eventsResult.data ?? []
   };
+
+  if (format === "xml") {
+    const xml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<kyrqen_shipment_export schema="kyrqen.shipment-export.v1" exported_at="' + xmlEscape(payload.exported_at) + '">',
+      xmlNode("shipment", payload.shipment),
+      xmlNode("containers", payload.containers),
+      xmlNode("documents", payload.documents),
+      xmlNode("review_events", payload.review_events),
+      "</kyrqen_shipment_export>"
+    ].join("");
+
+    return new Response(xml, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/xml; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="kyrqen-shipment-' + id + '.xml"',
+        "Cache-Control": "private, no-store"
+      }
+    });
+  }
 
   if (format === "json") {
     return NextResponse.json(payload, {
