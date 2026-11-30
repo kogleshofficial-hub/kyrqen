@@ -141,6 +141,16 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
+function numberOrString(value: unknown): number | string | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string") return value;
+  return null;
+}
+
+function stringOrNull(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
 function displayValue(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
   if (Array.isArray(value)) return value.join(", ");
@@ -329,21 +339,27 @@ export default function DraftReviewWorkbench(props: Props) {
         missingFields: currentMissingFieldsFor(document, values)
       };
     }));
-  const packetDocs: ExtractedDoc[] = props.documents.map((document) => ({
-    id: document.id,
-    documentType: document.documentType,
-    grossWeight: valuesByDocument[document.id]?.gross_weight ?? valuesByDocument[document.id]?.grossWeight,
-    grossWeightUnit: valuesByDocument[document.id]?.gross_weight_unit ?? valuesByDocument[document.id]?.weight_unit,
-    netWeight: valuesByDocument[document.id]?.net_weight,
-    netWeightUnit: valuesByDocument[document.id]?.net_weight_unit,
-    packageCount: valuesByDocument[document.id]?.package_count,
-    totalPackages: valuesByDocument[document.id]?.total_packages,
-    containerNumbers: Array.isArray(valuesByDocument[document.id]?.container_numbers)
-      ? valuesByDocument[document.id].container_numbers as string[]
-      : [],
-    incoterm: String(valuesByDocument[document.id]?.incoterms ?? valuesByDocument[document.id]?.trade_terms ?? ""),
-    freightTerms: String(valuesByDocument[document.id]?.freight_payment_terms ?? "")
-  }));
+  const blPacketDocument = props.documents.find((document) => document.documentType === "bill_of_lading");
+  const invoicePacketDocument = props.documents.find((document) => document.documentType === "commercial_invoice");
+  const packingListPacketDocument = props.documents.find((document) => document.documentType === "packing_list");
+  const packetDocs: ExtractedDoc[] = props.documents.map((document) => {
+    const values = valuesByDocument[document.id] ?? document.extractedData;
+    return {
+      id: document.id,
+      documentType: document.documentType,
+      grossWeight: numberOrString(values.gross_weight ?? values.grossWeight),
+      grossWeightUnit: stringOrNull(values.gross_weight_unit ?? values.weight_unit),
+      netWeight: numberOrString(values.net_weight),
+      netWeightUnit: stringOrNull(values.net_weight_unit),
+      packageCount: numberOrString(values.package_count),
+      totalPackages: numberOrString(values.total_packages),
+      containerNumbers: Array.isArray(values.container_numbers)
+        ? values.container_numbers.filter((item): item is string => typeof item === "string")
+        : [],
+      incoterm: String(values.incoterms ?? values.trade_terms ?? ""),
+      freightTerms: String(values.freight_payment_terms ?? "")
+    };
+  });
   const billOfLading = packetDocs.find((document) => document.documentType === "bill_of_lading");
   const invoice = packetDocs.find((document) => document.documentType === "commercial_invoice");
   const packingList = packetDocs.find((document) => document.documentType === "packing_list");
@@ -902,8 +918,14 @@ export default function DraftReviewWorkbench(props: Props) {
           <section className="workbench-entity-compare">
             <div className="workbench-section-heading"><h2>Party name comparison</h2><span>BL ↔ CI</span></div>
             {(["shipper", "consignee"] as const).map((field) => {
-              const blValue = billOfLading ? String((valuesByDocument[billOfLading.id] ?? billOfLading.extractedData)[field] ?? "") : "";
-              const ciValue = invoice ? String((valuesByDocument[invoice.id] ?? invoice.extractedData)[field] ?? "") : "";
+              const blValues = blPacketDocument
+                ? valuesByDocument[blPacketDocument.id] ?? blPacketDocument.extractedData
+                : null;
+              const ciValues = invoicePacketDocument
+                ? valuesByDocument[invoicePacketDocument.id] ?? invoicePacketDocument.extractedData
+                : null;
+              const blValue = blValues ? String(blValues[field] ?? "") : "";
+              const ciValue = ciValues ? String(ciValues[field] ?? "") : "";
               const similarity = partySimilarity(blValue, ciValue);
               return (
                 <div className="workbench-party-match" key={field}>
