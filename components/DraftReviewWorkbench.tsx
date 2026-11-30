@@ -160,9 +160,11 @@ function confidenceLevel(value: unknown): "high" | "medium" | "low" | "unscored"
   return "low";
 }
 
-function parsedValue(raw: string, original: unknown): unknown {
-  if (Array.isArray(original)) return raw.split(",").map((part) => part.trim()).filter(Boolean);
-  if (typeof original === "number") {
+function parsedValue(raw: string, original: unknown, kind?: FieldDefinition["kind"]): unknown {
+  if (kind === "list" || Array.isArray(original)) {
+    return raw.split(",").map((part) => part.trim()).filter(Boolean);
+  }
+  if (kind === "number" || typeof original === "number") {
     if (!raw.trim()) return null;
     const number = Number(raw.replace(/,/g, ""));
     return Number.isFinite(number) ? number : raw;
@@ -220,6 +222,55 @@ function collectMissingFields(document: DraftPacketDocument, values: Record<stri
   });
 }
 
+function requiredFieldErrors(document: DraftPacketDocument, values: Record<string, unknown>): string[] {
+  const type = document.documentType;
+  const missing: string[] = [];
+  const add = (key: string) => { if (isEmpty(values[key])) missing.push(key); };
+  const hasReference = [
+    values.primary_reference_number,
+    values.bill_of_lading_number,
+    values.house_bill_of_lading_number,
+    values.booking_reference,
+    values.shipment_reference,
+    values.tracking_number
+  ].some((value) => !isEmpty(value));
+
+  if (["bill_of_lading", "air_waybill", "consignment_note", "delivery_order", "customs_declaration"].includes(type)
+    && !hasReference) missing.push("shipment_reference");
+  if (["bill_of_lading", "air_waybill", "commercial_invoice", "customs_declaration"].includes(type)) {
+    add("shipper");
+    add("consignee");
+  }
+  if (["bill_of_lading", "air_waybill"].includes(type)) {
+    add("origin_port");
+    add("destination_port");
+  }
+  if (type === "consignment_note" || type === "delivery_order") {
+    add("origin_port");
+    add("destination_port");
+    if (isEmpty(values.package_count) && isEmpty(values.gross_weight)) {
+      missing.push("package_count_or_gross_weight");
+    }
+  }
+  if (type === "commercial_invoice") {
+    add("declared_value");
+    const currency = typeof values.declared_currency === "string" ? values.declared_currency.trim() : "";
+    if (!/^[A-Z]{3}$/.test(currency)) missing.push("declared_currency");
+  }
+  if (type === "packing_list") {
+    add("package_count");
+    add("gross_weight");
+    if (!["kg", "lb", "mt", "ton"].includes(String(values.weight_unit ?? ""))) {
+      missing.push("weight_unit");
+    }
+  }
+  if (type === "customs_declaration") {
+    if (!Array.isArray(values.hs_codes) || values.hs_codes.length === 0) missing.push("hs_codes");
+  }
+
+  return [...new Set(missing)];
+}
+
 export default function DraftReviewWorkbench(props: Props) {
   const [activeDocumentId, setActiveDocumentId] = useState(props.initialDocumentId);
   const [valuesByDocument, setValuesByDocument] = useState<Record<string, Record<string, unknown>>>(() =>
@@ -240,17 +291,20 @@ export default function DraftReviewWorkbench(props: Props) {
   const activeDocument = props.documents[activeIndex] ?? props.documents[0];
   const activeValues = valuesByDocument[activeDocument.id] ?? activeDocument.extractedData;
   const activeEvidence = activeDocument.fieldEvidence;
-  const currentMissingFields = collectMissingFields(activeDocument, activeValues).filter((field) => {
-    if (field === "container_numbers_invalid_check_digit") return false;
-    if (field === "net_weight_exceeds_gross_weight") return false;
-    if (field === "shipment_reference_or_tracking_number") {
-      return !String(activeValues.shipment_reference ?? activeValues.tracking_number ?? "").trim();
-    }
-    if (field === "package_count_or_gross_weight") {
-      return isEmpty(activeValues.package_count) && isEmpty(activeValues.gross_weight);
-    }
-    return true;
-  });
+  const currentMissingFields = [...new Set([
+    ...collectMissingFields(activeDocument, activeValues).filter((field) => {
+      if (field === "container_numbers_invalid_check_digit") return false;
+      if (field === "net_weight_exceeds_gross_weight") return false;
+      if (field === "shipment_reference_or_tracking_number") {
+        return !String(activeValues.shipment_reference ?? activeValues.tracking_number ?? "").trim();
+      }
+      if (field === "package_count_or_gross_weight") {
+        return isEmpty(activeValues.package_count) && isEmpty(activeValues.gross_weight);
+      }
+      return true;
+    }),
+    ...requiredFieldErrors(activeDocument, activeValues)
+  ])];
   const packetDocs: ExtractedDoc[] = props.documents.map((document) => ({
     id: document.id,
     documentType: document.documentType,
@@ -502,10 +556,12 @@ export default function DraftReviewWorkbench(props: Props) {
         ) : (
           <input
             id={"field-" + field.key}
-            type="text"
+            type={field.kind === "number" ? "number" : "text"}
+            inputMode={field.kind === "number" ? "decimal" : undefined}
+            step={field.kind === "number" ? "any" : undefined}
             value={textValue}
             onFocus={() => focusField(field.key)}
-            onChange={(event) => updateField(activeDocument.id, field.key, parsedValue(event.target.value, originalValue))}
+            onChange={(event) => updateField(activeDocument.id, field.key, parsedValue(event.target.value, originalValue, field.kind))}
           />
         )}
         {fieldEvidence?.raw_snippet || fieldEvidence?.source_line ? (
