@@ -17,7 +17,7 @@ const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_UPLOADS_PER_MINUTE = 8;
 const ALLOWED_ROLES = ["owner", "admin", "ops"] as const;
 
-const DOCUMENT_SPECIFIC_FIELD_KEYS = ["document_subtype","invoice_number","invoice_date","due_date","payment_terms","subtotal_amount","tax_amount","tax_rate","invoice_total","amount_paid","credit_note_number","credit_note_date","original_invoice_number","credit_reason","credited_total","purchase_order_number","order_date","expected_delivery_date","supplier_name","buyer_name","consignment_note_number","delivery_order_number","delivery_date","pickup_address","delivery_address","vehicle_registration","driver_name","air_waybill_number","master_air_waybill_number","flight_number","certificate_number","origin_country","manufacturer_name","issuing_authority","arrival_notice_number","estimated_arrival_date","booking_confirmation_number","shipping_instruction_reference","proof_of_delivery_reference","received_by"] as const;
+const DOCUMENT_SPECIFIC_FIELD_KEYS = ["document_subtype","invoice_number","invoice_date","due_date","payment_terms","subtotal_amount","tax_amount","tax_rate","invoice_total","amount_paid","credit_note_number","credit_note_date","original_invoice_number","credit_reason","credited_total","purchase_order_number","order_date","expected_delivery_date","supplier_name","buyer_name","consignment_note_number","delivery_order_number","delivery_date","pickup_address","delivery_address","vehicle_registration","driver_name","air_waybill_number","master_air_waybill_number","house_air_waybill_number","flight_number","certificate_number","origin_country","manufacturer_name","issuing_authority","arrival_notice_number","estimated_arrival_date","booking_confirmation_number","shipping_instruction_reference","proof_of_delivery_reference","received_by"] as const;
 const DocumentSpecificFieldsSchema = z.object({
   document_subtype: z.string().nullable(),
   invoice_number: z.string().nullable(),
@@ -48,6 +48,7 @@ const DocumentSpecificFieldsSchema = z.object({
   driver_name: z.string().nullable(),
   air_waybill_number: z.string().nullable(),
   master_air_waybill_number: z.string().nullable(),
+  house_air_waybill_number: z.string().nullable(),
   flight_number: z.string().nullable(),
   certificate_number: z.string().nullable(),
   origin_country: z.string().nullable(),
@@ -181,7 +182,9 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
       : data.document_type === "delivery_order"
         ? documentSpecificFields.delivery_order_number
         : data.document_type === "air_waybill"
-          ? documentSpecificFields.air_waybill_number
+          ? documentSpecificFields.master_air_waybill_number
+            ?? documentSpecificFields.air_waybill_number
+            ?? documentSpecificFields.house_air_waybill_number
           : subtype === "credit_note"
             ? documentSpecificFields.original_invoice_number
             : subtype === "purchase_order"
