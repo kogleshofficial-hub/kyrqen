@@ -53,7 +53,6 @@ const LETTER_VALUES: Readonly<Record<string, number>> = Object.freeze({
 });
 
 const CONTAINER_PATTERN = /^[A-Z]{3}[UJZ][0-9]{7}$/;
-const PREFIX_PATTERN = /^[A-Z]{3}[UJZ][0-9]{6}$/;
 
 function normalizeContainerNumber(value: string): string {
   return value.toUpperCase().replace(/[\s-]+/g, "");
@@ -155,11 +154,6 @@ function netKg(doc: ExtractedDoc): number | null {
 
 function packageCount(doc: ExtractedDoc): number | null {
   return numeric(firstPresent(doc.packageCount, doc.package_count, doc.totalPackages, doc.total_packages));
-}
-
-function documentType(doc: ExtractedDoc | undefined): string {
-  if (!doc) return "";
-  return normalizedText(firstPresent(doc.documentType, doc.document_type)).toLowerCase();
 }
 
 function addNetWeightFinding(doc: ExtractedDoc, label: string, signals: DiscrepancySignal[]): void {
