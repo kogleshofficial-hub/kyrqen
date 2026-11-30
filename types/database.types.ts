@@ -1422,6 +1422,25 @@ export type Database = {
         }
         Returns: Json
       }
+      list_kyrqen_retention_candidates: {
+        Args: {
+          p_limit?: number
+        }
+        Returns: {
+          document_id: string
+          organization_id: string
+          storage_path: string
+          file_name: string
+          created_at: string
+          retention_days: number
+        }[]
+      }
+      mark_kyrqen_source_purged: {
+        Args: {
+          p_document_id: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       document_status:
