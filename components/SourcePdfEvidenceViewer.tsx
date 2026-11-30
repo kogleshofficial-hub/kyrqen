@@ -32,6 +32,7 @@ export default function SourcePdfEvidenceViewer({
   const [documentReady, setDocumentReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [pageSize, setPageSize] = useState({ width: 0, height: 0 });
 
   const requestedPage = typeof evidence?.page_number === "number"
     ? evidence.page_number
@@ -116,6 +117,7 @@ export default function SourcePdfEvidenceViewer({
         const page = await pdf.getPage(activePage);
         if (cancelled) return;
         const viewport = page.getViewport({ scale: 1.35 });
+        setPageSize({ width: viewport.width, height: viewport.height });
         const outputScale = Math.min(window.devicePixelRatio || 1, 2);
         const context = canvas.getContext("2d");
         if (!context) throw new Error("PDF canvas rendering is unavailable.");
@@ -172,7 +174,12 @@ export default function SourcePdfEvidenceViewer({
       ) : null}
       {!loading && !error ? (
         <div className="source-pdf-scroll">
-          <div className="source-pdf-page">
+          <div
+            className="source-pdf-page"
+            style={pageSize.width > 0 && pageSize.height > 0
+              ? { aspectRatio: pageSize.width + " / " + pageSize.height }
+              : undefined}
+          >
             <canvas ref={canvasRef} aria-label={"Page " + activePage + " of " + fileName} />
             {hasUsableBox && highlightStyle ? (
               <div className="source-pdf-highlight" style={highlightStyle} aria-label="Selected source-line bounding box">
