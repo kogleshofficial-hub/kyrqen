@@ -240,7 +240,17 @@ export default function DraftReviewWorkbench(props: Props) {
   const activeDocument = props.documents[activeIndex] ?? props.documents[0];
   const activeValues = valuesByDocument[activeDocument.id] ?? activeDocument.extractedData;
   const activeEvidence = activeDocument.fieldEvidence;
-  const currentMissingFields = collectMissingFields(activeDocument, activeValues);
+  const currentMissingFields = collectMissingFields(activeDocument, activeValues).filter((field) => {
+    if (field === "container_numbers_invalid_check_digit") return false;
+    if (field === "net_weight_exceeds_gross_weight") return false;
+    if (field === "shipment_reference_or_tracking_number") {
+      return !String(activeValues.shipment_reference ?? activeValues.tracking_number ?? "").trim();
+    }
+    if (field === "package_count_or_gross_weight") {
+      return isEmpty(activeValues.package_count) && isEmpty(activeValues.gross_weight);
+    }
+    return true;
+  });
   const packetDocs: ExtractedDoc[] = props.documents.map((document) => ({
     id: document.id,
     documentType: document.documentType,
@@ -270,6 +280,7 @@ export default function DraftReviewWorkbench(props: Props) {
   const invalidContainers = containerChecks.filter((item) => !item.validation.valid);
   const criticalSignals = discrepancySignals.filter((signal) => signal.severity === "critical");
   const warningSignals = discrepancySignals.filter((signal) => signal.severity === "warning");
+  const unresolvedWarnings = warningSignals.filter((signal) => !resolutionNotes[signal.code + ":" + signal.field]);
   const overrideReady = invalidContainers.length > 0
     && props.canOverride
     && overrideReason.trim().length >= 10;
@@ -290,6 +301,7 @@ export default function DraftReviewWorkbench(props: Props) {
     && activeDocument.reviewStatus === "pending"
     && currentMissingFields.length === 0
     && criticalSignals.length === 0
+    && unresolvedWarnings.length === 0
     && !props.associationAmbiguous
     && !props.reconciliationUnavailable
     && (invalidContainers.length === 0 || overrideReady);
