@@ -1,10 +1,5 @@
 begin;
 
--- Backward-compatible role aliases:
---   org_admin       inherits the existing admin capability set (never owner-only actions)
---   senior_operator inherits the existing ops capability set
--- junior_clerk and auditor remain explicitly least-privileged.
-
 create or replace function private.is_org_member(
   p_organization_id uuid,
   p_allowed_roles public.organization_role[] default null
@@ -35,8 +30,6 @@ as $function$
   );
 $function$;
 
--- Junior clerks can create a private source-document record. Their membership
--- does not satisfy the UPDATE, DELETE, or shipment approval policy checks.
 drop policy if exists documents_insert on public.documents;
 create policy documents_insert
 on public.documents
@@ -55,9 +48,6 @@ with check (
   )
 );
 
--- Junior clerks can stage a source file into the private document bucket;
--- auditors retain read-only access through the existing membership-scoped
--- SELECT policy and receive no INSERT/UPDATE/DELETE capability.
 drop policy if exists kyrqen_documents_insert on storage.objects;
 create policy kyrqen_documents_insert
 on storage.objects
@@ -80,9 +70,6 @@ with check (
   end
 );
 
--- Auditors receive read-only access to immutable audit metadata. org_admin and
--- senior_operator are recognized through is_org_member's backward-compatible
--- admin/ops aliases. The INSERT policy remains actor-bound and append-only.
 drop policy if exists audit_logs_select on public.audit_logs;
 create policy audit_logs_select
 on public.audit_logs
@@ -99,7 +86,6 @@ using (
   )
 );
 
--- Junior clerks may propose a correction/flag. They cannot accept or reject it.
 do $patch_propose$
 declare
   v_definition text;
@@ -110,7 +96,7 @@ begin
     'private.propose_shipment_field_correction(uuid,text,jsonb,text)'::regprocedure
   );
 
-  if pg_catalog.position(v_old in v_definition) = 0 then
+  if pg_catalog.strpos(v_definition, v_old) = 0 then
     raise exception 'Expected proposal-role check was not found; refusing to modify correction authorization.';
   end if;
 
@@ -119,10 +105,6 @@ begin
 end;
 $patch_propose$;
 
--- Preserve the stricter critical container check-digit override while allowing
--- the organization administrator role to perform the same reasoned override
--- as a legacy admin. Senior operators still need the original evidence to
--- pass all check-digit validation before approval.
 do $patch_approval$
 declare
   v_definition text;
@@ -133,7 +115,7 @@ begin
     'private.approve_shipment_draft_impl(uuid,text)'::regprocedure
   );
 
-  if pg_catalog.position(v_old in v_definition) = 0 then
+  if pg_catalog.strpos(v_definition, v_old) = 0 then
     raise exception 'Expected container check-digit override guard was not found; refusing to modify approval authorization.';
   end if;
 
