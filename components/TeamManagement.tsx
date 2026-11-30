@@ -159,6 +159,7 @@ export default function TeamManagement({ organizations, members, currentUserId }
         <div className="dashboard-user">
           <Link className="button button-secondary" href="/dashboard">Operations</Link>
           <Link className="button button-secondary" href="/workspace/queue">Triage queue</Link>
+          <Link className="button button-secondary" href="/workspace/notifications">Inbox alerts</Link>
         </div>
       </header>
 
