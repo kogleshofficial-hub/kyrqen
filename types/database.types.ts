@@ -689,6 +689,57 @@ export type Database = {
         }
         Relationships: []
       }
+      organization_notifications: {
+        Row: {
+          id: string
+          organization_id: string
+          inbound_email_event_id: string | null
+          notification_type: string
+          title: string
+          body: string
+          document_ids: string[]
+          created_at: string
+          read_at: string | null
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          inbound_email_event_id?: string | null
+          notification_type: string
+          title: string
+          body: string
+          document_ids?: string[]
+          created_at?: string
+          read_at?: string | null
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          inbound_email_event_id?: string | null
+          notification_type?: string
+          title?: string
+          body?: string
+          document_ids?: string[]
+          created_at?: string
+          read_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_notifications_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "organization_notifications_inbound_email_event_id_fkey"
+            columns: ["inbound_email_event_id"]
+            isOneToOne: false
+            referencedRelation: "inbound_email_events"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       organization_usage_monthly: {
         Row: {
           organization_id: string
