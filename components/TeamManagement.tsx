@@ -42,7 +42,12 @@ export default function TeamManagement({ organizations, members, currentUserId }
   const [organizationId, setOrganizationId] = useState(organizations[0]?.id ?? "");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<(typeof ROLE_OPTIONS)[number]["value"]>("junior_clerk");
-  const [retentionDays, setRetentionDays] = useState<30 | 90 | 365>(organizations[0]?.retention_days ?? 90);
+  const initialRetention = organizations[0]?.retention_days;
+  const [retentionDays, setRetentionDays] = useState<30 | 90 | 365>(
+    initialRetention === 30 || initialRetention === 90 || initialRetention === 365
+      ? initialRetention
+      : 90
+  );
   const [savingRetention, setSavingRetention] = useState(false);
   const [busy, setBusy] = useState(false);
   const [workingUserId, setWorkingUserId] = useState<string | null>(null);
