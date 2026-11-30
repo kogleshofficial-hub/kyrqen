@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { runShipmentDiscrepancyAudit } from "@/lib/compliance/discrepancyEngine";
+import { compareShipmentPacket, type ExtractedDoc } from "@/src/lib/freight-validation";
+import { validateIso6346Container } from "@/src/lib/freight-validation";
 import type { Json } from "@/types/database.types";
 
 function makeSlug(name: string) {
@@ -225,18 +227,75 @@ async function preflightDraftApproval(
   if (candidates.size > 1) return "blocked";
 
   const matchedShipmentId = candidates.size === 1 ? [...candidates][0] : null;
-  const linkedDocumentsResult = matchedShipmentId
-    ? await supabase.from("documents")
-        .select("id, document_type, extracted_data")
-        .eq("organization_id", document.organization_id)
-        .eq("shipment_id", matchedShipmentId)
-        .neq("id", document.id)
-    : { data: [], error: null };
+  const [linkedDocumentsResult, pendingDocumentsResult] = await Promise.all([
+    matchedShipmentId
+      ? supabase.from("documents")
+          .select("id, document_type, extracted_data")
+          .eq("organization_id", document.organization_id)
+          .eq("shipment_id", matchedShipmentId)
+          .neq("id", document.id)
+      : Promise.resolve({ data: [], error: null }),
+    supabase.from("documents")
+      .select("id, document_type, extracted_data")
+      .eq("organization_id", document.organization_id)
+      .is("shipment_id", null)
+      .eq("extraction_review_status", "pending")
+      .neq("id", document.id)
+      .limit(40)
+  ]);
 
-  if (linkedDocumentsResult.error) return "unavailable";
+  if (linkedDocumentsResult.error || pendingDocumentsResult.error) return "unavailable";
+
+  const normalized = (value: unknown) => typeof value === "string"
+    ? value.trim().toUpperCase().replace(/[\\s-]+/g, "")
+    : "";
+  const referenceKeys = new Set([
+    extraction.primary_reference_number,
+    extraction.bill_of_lading_number,
+    extraction.house_bill_of_lading_number,
+    extraction.shipment_reference,
+    extraction.tracking_number,
+    extraction.booking_reference
+  ].map(normalized).filter(Boolean));
+  const containerKeys = new Set(
+    (Array.isArray(extraction.container_numbers) ? extraction.container_numbers : [])
+      .map(normalized)
+      .filter(Boolean)
+  );
+  const samePacket = (value: unknown) => {
+    const candidate = extractionObject(value);
+    const refs = [
+      candidate.primary_reference_number,
+      candidate.bill_of_lading_number,
+      candidate.house_bill_of_lading_number,
+      candidate.shipment_reference,
+      candidate.tracking_number,
+      candidate.booking_reference
+    ].map(normalized);
+    if (refs.some((item) => item && referenceKeys.has(item))) return true;
+    const candidateContainers = Array.isArray(candidate.container_numbers)
+      ? candidate.container_numbers.map(normalized)
+      : [];
+    return candidateContainers.some((item) => item && containerKeys.has(item));
+  };
+  const samePacketDocuments = (pendingDocumentsResult.data ?? []).filter((item) => samePacket(item.extracted_data));
+  const siblingHasInvalidContainer = samePacketDocuments.some((item) => {
+    if (item.id === document.id) return false;
+    const siblingExtraction = extractionObject(item.extracted_data);
+    const identifiers = Array.isArray(siblingExtraction.container_numbers)
+      ? siblingExtraction.container_numbers.filter((value): value is string => typeof value === "string")
+      : [];
+    return identifiers.some((value) => !validateIso6346Container(value).valid);
+  });
+  if (siblingHasInvalidContainer) return "blocked";
 
   const auditDocuments = [
     ...(linkedDocumentsResult.data ?? []).map((item) => ({
+      id: item.id,
+      document_type: item.document_type,
+      extracted_data: extractionObject(item.extracted_data)
+    })),
+    ...samePacketDocuments.map((item) => ({
       id: item.id,
       document_type: item.document_type,
       extracted_data: extractionObject(item.extracted_data)
@@ -248,9 +307,201 @@ async function preflightDraftApproval(
     }
   ];
   const findings = runShipmentDiscrepancyAudit(auditDocuments);
+  const packetDocuments: ExtractedDoc[] = auditDocuments.map((item) => ({
+    id: item.id,
+    documentType: item.document_type,
+    ...extractionObject(item.extracted_data)
+  }));
+  const billOfLading = packetDocuments.find((item) => item.documentType === "bill_of_lading");
+  const invoice = packetDocuments.find((item) => item.documentType === "commercial_invoice");
+  const packingList = packetDocuments.find((item) => item.documentType === "packing_list");
+  const packetFindings = compareShipmentPacket(billOfLading ?? {}, invoice, packingList);
+
   return findings.some((finding) => finding.severity === "critical_review")
+    || packetFindings.some((finding) => finding.severity === "critical")
     ? "blocked"
     : "ready";
+}
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function parseJsonObjectInput(raw: FormDataEntryValue | null): Record<string, unknown> | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isJsonObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function persistDraftValues(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  documentId: string,
+  nextExtraction: Record<string, unknown>,
+  requestedMissingFields: string[] | null,
+  actorId: string
+): Promise<{ ok: true } | { ok: false; errorCode: string }> {
+  const { data: document, error: fetchError } = await supabase
+    .from("documents")
+    .select("id, organization_id, document_type, shipment_id, extraction_review_status, extracted_data, field_evidence, missing_fields")
+    .eq("id", documentId)
+    .maybeSingle();
+
+  if (fetchError || !document) return { ok: false, errorCode: fetchError?.code ?? "P0002" };
+  if (document.shipment_id || document.extraction_review_status !== "pending") {
+    return { ok: false, errorCode: "55000" };
+  }
+
+  const previousExtraction = isJsonObject(document.extracted_data) ? document.extracted_data : {};
+  const previousEvidence = isJsonObject(document.field_evidence) ? document.field_evidence : {};
+  const nextEvidence: Record<string, unknown> = { ...previousEvidence };
+
+  for (const [fieldKey, nextValue] of Object.entries(nextExtraction)) {
+    const previousValue = previousExtraction[fieldKey];
+    if (JSON.stringify(previousValue) === JSON.stringify(nextValue)) continue;
+
+    const fieldEvidence = isJsonObject(previousEvidence[fieldKey])
+      ? { ...previousEvidence[fieldKey] as Record<string, unknown> }
+      : {};
+    const originalAiValue = Object.prototype.hasOwnProperty.call(fieldEvidence, "original_ai_value")
+      ? fieldEvidence.original_ai_value
+      : previousValue;
+
+    if (JSON.stringify(originalAiValue) === JSON.stringify(nextValue)) {
+      delete fieldEvidence.original_ai_value;
+      delete fieldEvidence.human_corrected_value;
+      delete fieldEvidence.edited_at;
+      delete fieldEvidence.edited_by;
+    } else {
+      fieldEvidence.original_ai_value = originalAiValue ?? null;
+      fieldEvidence.human_corrected_value = nextValue;
+      fieldEvidence.edited_at = new Date().toISOString();
+      fieldEvidence.edited_by = actorId;
+    }
+
+    nextEvidence[fieldKey] = fieldEvidence;
+  }
+
+  const existingMissing = Array.isArray(document.missing_fields)
+    ? document.missing_fields.filter((value): value is string => typeof value === "string")
+    : [];
+  const missingFields = requestedMissingFields ?? existingMissing;
+  const sameExtraction = JSON.stringify(previousExtraction) === JSON.stringify(nextExtraction);
+  const sameMissingFields = JSON.stringify(existingMissing) === JSON.stringify(missingFields);
+  if (sameExtraction && sameMissingFields) return { ok: true };
+
+  const { error } = await supabase.rpc("update_kyrqen_document_draft", {
+    p_document_id: documentId,
+    p_document_type: document.document_type,
+    p_extracted_data: nextExtraction as Json,
+    p_field_evidence: nextEvidence as Json,
+    p_missing_fields: missingFields
+  });
+
+  return error ? { ok: false, errorCode: error.code ?? "P0001" } : { ok: true };
+}
+
+type DraftPacketSaveInput = {
+  documentId: string;
+  draftValues: Record<string, unknown>;
+  missingFields: string[];
+};
+
+function parseDraftPacketSaveInput(raw: FormDataEntryValue | null): DraftPacketSaveInput[] | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 40) return null;
+    const seen = new Set<string>();
+    const result: DraftPacketSaveInput[] = [];
+    for (const entry of parsed) {
+      if (!isJsonObject(entry)
+        || typeof entry.documentId !== "string"
+        || !DOCUMENT_ID_PATTERN.test(entry.documentId)
+        || !isJsonObject(entry.draftValues)
+        || !Array.isArray(entry.missingFields)
+        || !entry.missingFields.every((value) => typeof value === "string")
+        || seen.has(entry.documentId)) return null;
+      seen.add(entry.documentId);
+      result.push({
+        documentId: entry.documentId,
+        draftValues: entry.draftValues,
+        missingFields: entry.missingFields
+      });
+    }
+    return result;
+  } catch {
+    return null;
+  }
+}
+
+async function persistDraftPacket(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  drafts: DraftPacketSaveInput[],
+  actorId: string
+): Promise<{ ok: true } | { ok: false; errorCode: string }> {
+  for (const draft of drafts) {
+    const saved = await persistDraftValues(
+      supabase,
+      draft.documentId,
+      draft.draftValues,
+      draft.missingFields,
+      actorId
+    );
+    if (!saved.ok) return saved;
+  }
+  return { ok: true };
+}
+
+export async function saveDraftDocumentAction(formData: FormData) {
+  const documentId = String(formData.get("documentId") ?? "");
+  const returnTo = reviewReturnPath(formData);
+  if (!DOCUMENT_ID_PATTERN.test(documentId)) redirect(returnTo + "?review_error=invalid");
+
+  const supabase = await createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) redirect("/login");
+
+  const packetDrafts = parseDraftPacketSaveInput(formData.get("packetDrafts"));
+  let saved: { ok: true } | { ok: false; errorCode: string };
+
+  if (packetDrafts) {
+    if (!packetDrafts.some((draft) => draft.documentId === documentId)) {
+      redirect(returnTo + "?review_error=invalid");
+    }
+    saved = await persistDraftPacket(supabase, packetDrafts, authData.user.id);
+  } else {
+    const nextExtraction = parseJsonObjectInput(formData.get("draftValues"));
+    if (!nextExtraction) redirect(returnTo + "?review_error=invalid");
+
+    let missingFields: string[] | null = null;
+    const rawMissing = formData.get("missingFields");
+    if (typeof rawMissing === "string" && rawMissing.trim()) {
+      try {
+        const parsed: unknown = JSON.parse(rawMissing);
+        if (!Array.isArray(parsed) || !parsed.every((value) => typeof value === "string")) {
+          redirect(returnTo + "?review_error=invalid");
+        }
+        missingFields = parsed;
+      } catch {
+        redirect(returnTo + "?review_error=invalid");
+      }
+    }
+    saved = await persistDraftValues(supabase, documentId, nextExtraction, missingFields, authData.user.id);
+  }
+  if (!saved.ok) {
+    const reason = saved.errorCode === "42501" ? "forbidden"
+      : saved.errorCode === "55000" ? "not_ready"
+        : "failed";
+    redirect(returnTo + "?review_error=" + reason);
+  }
+
+  revalidatePath("/workspace/queue");
+  revalidatePath(returnTo);
+  redirect(returnTo + "?review=saved");
 }
 
 export async function reviewDocumentAction(formData: FormData) {
@@ -267,26 +518,70 @@ export async function reviewDocumentAction(formData: FormData) {
   if (authError || !authData.user) redirect("/login");
 
   if (decision === "approve") {
+    const packetDrafts = parseDraftPacketSaveInput(formData.get("packetDrafts"));
+    const submittedExtraction = formData.get("draftValues");
+    let saved: { ok: true } | { ok: false; errorCode: string } = { ok: true };
+
+    if (packetDrafts) {
+      if (!packetDrafts.some((draft) => draft.documentId === documentId)) {
+        redirect(returnTo + "?review_error=invalid");
+      }
+      saved = await persistDraftPacket(supabase, packetDrafts, authData.user.id);
+    } else if (typeof submittedExtraction === "string" && submittedExtraction.trim()) {
+      const nextExtraction = parseJsonObjectInput(submittedExtraction);
+      if (!nextExtraction) redirect(returnTo + "?review_error=invalid");
+
+      let missingFields: string[] | null = null;
+      const rawMissing = formData.get("missingFields");
+      if (typeof rawMissing === "string" && rawMissing.trim()) {
+        try {
+          const parsed: unknown = JSON.parse(rawMissing);
+          if (!Array.isArray(parsed) || !parsed.every((value) => typeof value === "string")) {
+            redirect(returnTo + "?review_error=invalid");
+          }
+          missingFields = parsed;
+        } catch {
+          redirect(returnTo + "?review_error=invalid");
+        }
+      }
+      saved = await persistDraftValues(supabase, documentId, nextExtraction, missingFields, authData.user.id);
+    }
+
+    if (!saved.ok) {
+      const reason = saved.errorCode === "42501" ? "forbidden"
+        : saved.errorCode === "55000" ? "not_ready"
+          : "failed";
+      redirect(returnTo + "?review_error=" + reason);
+    }
+
     const preflight = await preflightDraftApproval(supabase, documentId);
     if (preflight === "blocked") redirect(returnTo + "?review_error=not_ready");
     if (preflight === "unavailable") redirect(returnTo + "?review_error=failed");
   }
 
   const overrideReason = String(formData.get("overrideReason") ?? "").trim();
+  const rejectionReason = String(formData.get("rejectionReason") ?? "").trim();
+
+  if (decision === "reject" && rejectionReason.length < 10) {
+    redirect(returnTo + "?review_error=rejection_reason");
+  }
+
   const { data, error } = decision === "approve"
     ? await supabase.rpc("approve_shipment_draft", {
         p_document_id: documentId,
         p_override_reason: overrideReason || null
       })
-    : await supabase.rpc("reject_kyrqen_document", {
-        p_document_id: documentId
+    : await supabase.rpc("reject_kyrqen_document_with_reason", {
+        p_document_id: documentId,
+        p_reason: rejectionReason
       });
 
   if (error) {
     console.error("[Kyrqen] Document review failed:", error.code);
     const reason = error.code === "42501" ? "forbidden"
       : error.code === "55000" ? "not_ready"
-        : "failed";
+        : error.code === "22023" ? "invalid"
+          : "failed";
     redirect(returnTo + "?review_error=" + reason);
   }
 
@@ -296,7 +591,7 @@ export async function reviewDocumentAction(formData: FormData) {
   };
   if (decision === "approve") {
     if (!result.shipment_id) redirect(returnTo + "?review_error=failed");
-    const destination = returnTo === "/workspace/queue"
+    const destination = returnTo === "/workspace/queue" || returnTo.startsWith("/workspace/review/")
       ? "/workspace/shipments/" + result.shipment_id
       : returnTo;
     const { data: documentScope, error: scopeError } = await supabase

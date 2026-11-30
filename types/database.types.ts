@@ -1315,6 +1315,23 @@ export type Database = {
         }
         Returns: Json
       }
+      reject_kyrqen_document_with_reason: {
+        Args: {
+          p_document_id: string
+          p_reason: string
+        }
+        Returns: Json
+      }
+      update_kyrqen_document_draft: {
+        Args: {
+          p_document_id: string
+          p_document_type: string
+          p_extracted_data: Json
+          p_field_evidence: Json
+          p_missing_fields: string[]
+        }
+        Returns: Json
+      }
     }
     Enums: {
       document_status:
