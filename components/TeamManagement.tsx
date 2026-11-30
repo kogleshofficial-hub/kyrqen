@@ -1,0 +1,240 @@
+"use client";
+
+import { useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
+
+type Organization = { id: string; name: string; slug: string };
+type TeamMember = {
+  organization_id: string;
+  user_id: string;
+  role: string;
+  created_at: string;
+  email: string | null;
+  email_confirmed: boolean;
+  is_owner: boolean;
+};
+type Props = {
+  organizations: Organization[];
+  members: TeamMember[];
+  currentUserId: string;
+};
+
+const ROLE_OPTIONS = [
+  { value: "org_admin", label: "Organization administrator", description: "Manage team access and workspace settings." },
+  { value: "senior_operator", label: "Senior operator", description: "Review evidence, resolve corrections and approve shipments." },
+  { value: "junior_clerk", label: "Junior clerk", description: "Upload documents, inspect drafts and propose corrections. Cannot approve." },
+  { value: "auditor", label: "Auditor", description: "Read-only access to shipment, source and audit records." },
+  { value: "finance", label: "Finance", description: "Existing finance role." },
+  { value: "viewer", label: "Viewer", description: "Existing read-only workspace role." }
+] as const;
+
+function labelForRole(role: string): string {
+  if (role === "owner") return "Workspace owner";
+  return ROLE_OPTIONS.find((option) => option.value === role)?.label ?? role.replaceAll("_", " ");
+}
+
+function memberState(member: TeamMember): string {
+  if (member.is_owner) return "Owner";
+  return member.email_confirmed ? "Account confirmed" : "Invitation pending sign-in";
+}
+
+export default function TeamManagement({ organizations, members, currentUserId }: Props) {
+  const [organizationId, setOrganizationId] = useState(organizations[0]?.id ?? "");
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<(typeof ROLE_OPTIONS)[number]["value"]>("junior_clerk");
+  const [busy, setBusy] = useState(false);
+  const [workingUserId, setWorkingUserId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const activeOrganization = organizations.find((organization) => organization.id === organizationId);
+  const visibleMembers = useMemo(
+    () => members.filter((member) => member.organization_id === organizationId),
+    [members, organizationId]
+  );
+
+  async function sendInvitation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setNotice("");
+
+    try {
+      const response = await fetch("/api/workspace/team/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ organizationId, email, role })
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "The invitation could not be created.");
+      setNotice("Invitation created for " + email + ". The member is assigned the " + labelForRole(role) + " role.");
+      setEmail("");
+      window.location.reload();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The invitation could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeRole(userId: string, nextRole: string) {
+    setWorkingUserId(userId);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/workspace/team/invite", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ organizationId, userId, role: nextRole })
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "The role could not be changed.");
+      setNotice("Member role updated to " + labelForRole(nextRole) + ".");
+      window.location.reload();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The role could not be changed.");
+    } finally {
+      setWorkingUserId(null);
+    }
+  }
+
+  async function removeMember(userId: string) {
+    setWorkingUserId(userId);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/workspace/team/invite", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ organizationId, userId })
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "The member could not be removed.");
+      setNotice("Workspace access removed.");
+      window.location.reload();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The member could not be removed.");
+    } finally {
+      setWorkingUserId(null);
+    }
+  }
+
+  return (
+    <main className="team-shell">
+      <header className="dashboard-header">
+        <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
+        <div className="dashboard-user">
+          <Link className="button button-secondary" href="/dashboard">Operations</Link>
+          <Link className="button button-secondary" href="/workspace/queue">Triage queue</Link>
+        </div>
+      </header>
+
+      <section className="team-main">
+        <div className="team-title-row">
+          <div>
+            <div className="eyebrow">WORKSPACE GOVERNANCE</div>
+            <h1>Team &amp; access</h1>
+            <p>Assign operational permissions without turning every teammate into an approver.</p>
+          </div>
+          <div className="team-member-count">{visibleMembers.length} member(s)</div>
+        </div>
+
+        {error ? <div className="dashboard-alert" role="alert">{error}</div> : null}
+        {notice ? <div className="dashboard-alert" role="status">{notice}</div> : null}
+
+        <section className="panel team-invite-panel">
+          <div className="panel-header"><h2>Invite a teammate</h2><span>OWNER / ADMIN ONLY</span></div>
+          <form className="team-invite-form" onSubmit={sendInvitation}>
+            <label>
+              <span className="field-label">Workspace</span>
+              <select className="upload-select" value={organizationId} onChange={(event) => setOrganizationId(event.target.value)}>
+                {organizations.map((organization) => <option value={organization.id} key={organization.id}>{organization.name}</option>)}
+              </select>
+            </label>
+            <label>
+              <span className="field-label">Work email</span>
+              <input className="upload-select" type="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="teammate@company.com" autoComplete="email" />
+            </label>
+            <label>
+              <span className="field-label">Workspace role</span>
+              <select className="upload-select" value={role} onChange={(event) => setRole(event.target.value as typeof role)}>
+                {ROLE_OPTIONS.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
+              </select>
+            </label>
+            <button className="button button-primary" type="submit" disabled={busy || !organizationId || !email.trim()}>
+              {busy ? "Creating invitation…" : "Send invitation"}
+            </button>
+          </form>
+          <p className="team-invite-note">The Supabase Auth email service must be configured for invitation delivery. Owner is not an assignable invite role. An invitation is separate from shipment approval authority.</p>
+          <div className="team-role-reference">
+            {ROLE_OPTIONS.slice(0, 4).map((option) => (
+              <div key={option.value}>
+                <strong>{option.label}</strong>
+                <span>{option.description}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="panel team-members-panel">
+          <div className="panel-header"><h2>Workspace members</h2><span>{activeOrganization?.name ?? "Select a workspace"}</span></div>
+          <div className="team-table-wrap">
+            <table className="team-table">
+              <thead>
+                <tr><th>Member</th><th>Role</th><th>Access status</th><th>Membership</th><th>Actions</th></tr>
+              </thead>
+              <tbody>
+                {visibleMembers.map((member) => {
+                  const isCurrentUser = member.user_id === currentUserId;
+                  const isProtected = member.is_owner;
+                  return (
+                    <tr key={member.user_id}>
+                      <td>
+                        <strong>{member.email ?? "Member account"}</strong>
+                        <small>{isCurrentUser ? "You" : member.user_id.slice(0, 8) + "…"}</small>
+                      </td>
+                      <td>
+                        {isProtected ? (
+                          <span className="team-role-label">{labelForRole(member.role)}</span>
+                        ) : (
+                          <select
+                            className="upload-select team-role-select"
+                            value={member.role}
+                            disabled={workingUserId === member.user_id}
+                            onChange={(event) => void changeRole(member.user_id, event.target.value)}
+                            aria-label={"Change role for " + (member.email ?? member.user_id)}
+                          >
+                            {ROLE_OPTIONS.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}
+                          </select>
+                        )}
+                      </td>
+                      <td><span className={member.email_confirmed ? "team-state-active" : "team-state-pending"}>{memberState(member)}</span></td>
+                      <td>{member.created_at.slice(0, 10)}</td>
+                      <td>
+                        {isProtected ? <span className="team-protected">Protected</span> : (
+                          <button
+                            className="button button-secondary team-remove-button"
+                            type="button"
+                            disabled={workingUserId === member.user_id}
+                            onClick={() => void removeMember(member.user_id)}
+                          >
+                            {workingUserId === member.user_id ? "Working…" : "Remove"}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {visibleMembers.length === 0 ? <tr><td colSpan={5}>No members found for this workspace.</td></tr> : null}
+              </tbody>
+            </table>
+          </div>
+          <p className="team-invite-note">Workspace owner accounts are protected. The database also prevents removal or demotion of the last administrator.</p>
+        </section>
+      </section>
+    </main>
+  );
+}
