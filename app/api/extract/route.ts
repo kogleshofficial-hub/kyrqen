@@ -480,7 +480,11 @@ function mergeProviderFields(
     document_specific_fields: Object.fromEntries(
       DOCUMENT_SPECIFIC_FIELD_KEYS.map((key) => [
         key,
-        cleanModelValue(model.document_specific_fields[key]) ?? local.extraction.document_specific_fields[key]
+        key === "master_air_waybill_number"
+          ? local.fieldEvidence.master_air_waybill_number
+            ? local.extraction.document_specific_fields.master_air_waybill_number
+            : null
+          : cleanModelValue(model.document_specific_fields[key]) ?? local.extraction.document_specific_fields[key]
       ])
     ),
     line_items: model.line_items.length > 0 ? model.line_items : local.extraction.line_items
