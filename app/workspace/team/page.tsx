@@ -7,7 +7,15 @@ import TeamManagement from "@/components/TeamManagement";
 export const metadata: Metadata = { title: "Team & Access" };
 export const dynamic = "force-dynamic";
 
-type Organization = { id: string; name: string; slug: string; retention_days: number };
+type Organization = {
+  id: string;
+  name: string;
+  slug: string;
+  retention_days: number;
+  plan_tier: string;
+  billing_status: string;
+  billing_period_end: string | null;
+};
 type Membership = {
   organization_id: string;
   user_id: string;
@@ -22,7 +30,7 @@ export default async function WorkspaceTeamPage() {
 
   const { data: organizationsData, error: organizationsError } = await supabase
     .from("organizations")
-    .select("id,name,slug,retention_days")
+    .select("id,name,slug,retention_days,plan_tier,billing_status,billing_period_end")
     .order("created_at", { ascending: true });
 
   if (organizationsError) {
