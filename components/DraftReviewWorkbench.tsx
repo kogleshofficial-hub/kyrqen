@@ -375,6 +375,12 @@ export default function DraftReviewWorkbench(props: Props) {
     const key = signal.field;
     const value = sourceValues[key];
     updateField(target.id, key, value);
+    if (key === "gross_weight" && sourceValues.weight_unit !== undefined) {
+      updateField(target.id, "weight_unit", sourceValues.weight_unit);
+    }
+    if (key === "net_weight" && sourceValues.net_weight_unit !== undefined) {
+      updateField(target.id, "net_weight_unit", sourceValues.net_weight_unit);
+    }
     setResolutionNotes((current) => ({
       ...current,
       [signal.code + ":" + signal.field]: "Accepted " + (sourceType === "bill_of_lading" ? "BL" : "PL") + " value for " + signal.field + "."
@@ -395,6 +401,8 @@ export default function DraftReviewWorkbench(props: Props) {
     const value = Number.isFinite(numericValue) ? numericValue : raw.trim();
     for (const item of targets.length ? targets : [target]) {
       updateField(item.id, signal.field, value);
+      if (signal.field === "gross_weight") updateField(item.id, "weight_unit", "kg");
+      if (signal.field === "net_weight") updateField(item.id, "net_weight_unit", "kg");
     }
     setResolutionNotes((current) => ({ ...current, [key]: "Applied operator-entered value: " + raw.trim() + "." }));
     setActiveDocumentId(target.id);
