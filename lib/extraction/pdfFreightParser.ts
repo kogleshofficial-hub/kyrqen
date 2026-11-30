@@ -1,7 +1,8 @@
 import { extractText, extractTextItems, getDocumentProxy } from "unpdf";
 import { parseFreightDocumentText } from "@/lib/extraction/freightText";
 import { parseTradeDocumentFields, type TradeDocumentEvidence } from "@/lib/extraction/tradeDocumentParser";
-import { resolvePdfFieldEvidence, type ResolvedFieldEvidence } from "@/lib/extraction/pdfEvidence";
+import { resolvePdfFieldEvidence, type PdfEvidencePage, type ResolvedFieldEvidence } from "@/lib/extraction/pdfEvidence";
+import { analyzeScannedFreightPdfWithAzure, isAzureDocumentIntelligenceConfigured } from "@/lib/extraction/azureDocumentIntelligence";
 
 const MAX_PDF_PAGES = 40;
 const MAX_TEXT_CHARACTERS = 32_000;
@@ -26,6 +27,7 @@ export type DeterministicPdfParseResult = Omit<BaseParse, "extraction" | "fieldE
   text: string;
   totalPages: number;
   textCharacters: number;
+  extractionProvider: "deterministic_pdf_text" | "azure_document_intelligence_layout";
 };
 
 type PdfTextEvidence = BaseParse["fieldEvidence"][string] | TradeDocumentEvidence;
@@ -104,11 +106,34 @@ export async function parseFreightPdfDeterministically(
     throw new Error("PDF_PAGE_LIMIT: Kyrqen accepts PDFs with 1–40 pages in this release.");
   }
 
-  const [extracted, positionedPages] = await Promise.all([
+  const [extracted, localPositionedPages] = await Promise.all([
     extractText(pdf, { mergePages: true }),
     buildPositionedEvidencePages(pdf)
   ]);
-  const text = extracted.text.replace(/\u0000/g, "").trim();
+
+  let text = extracted.text.replace(/\\u0000/g, "").trim();
+  let positionedPages: PdfEvidencePage[] = localPositionedPages;
+  let extractionProvider: DeterministicPdfParseResult["extractionProvider"] = "deterministic_pdf_text";
+  let providerWarnings: string[] = [];
+
+  // Readable text-layer PDFs remain deterministic and do not incur a cloud OCR
+  // request. Image-only/scanned PDFs use Azure Layout only when both secrets
+  // are configured on the server.
+  if (text.length < 40 && isAzureDocumentIntelligenceConfigured()) {
+    const ocr = await analyzeScannedFreightPdfWithAzure(pdfBytes);
+    text = ocr.text;
+    positionedPages = ocr.pages;
+    extractionProvider = ocr.provider;
+    if (ocr.pageCount < pdf.numPages) {
+      providerWarnings.push(
+        "Azure OCR returned layout for " + ocr.pageCount + " of " + pdf.numPages
+        + " PDF pages. Confirm the Azure service tier page limit before approval."
+      );
+    }
+    providerWarnings.push(
+      "OCR-assisted extraction was used. Verify all extracted fields and source polygons against the original scan."
+    );
+  }
 
   if (text.length > MAX_TEXT_CHARACTERS) {
     throw new Error("PDF_TEXT_LIMIT: This document contains more than 32,000 characters of extractable text.");
@@ -124,6 +149,7 @@ export async function parseFreightPdfDeterministically(
 
   return {
     ...freightResult,
+    warnings: [...freightResult.warnings, ...providerWarnings],
     extraction: {
       ...freightResult.extraction,
       document_specific_fields: tradeResult.document_specific_fields,
@@ -132,6 +158,7 @@ export async function parseFreightPdfDeterministically(
     fieldEvidence,
     text,
     totalPages: pdf.numPages,
-    textCharacters: text.length
+    textCharacters: text.length,
+    extractionProvider
   };
 }
