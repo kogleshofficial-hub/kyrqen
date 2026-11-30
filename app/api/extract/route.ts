@@ -768,7 +768,7 @@ export async function POST(request: Request) {
     }
 
     let rawExtraction: ShipmentExtraction;
-    let extractionMethod: "groq_api" | "openrouter_api" | "deterministic_pdf_text" = "deterministic_pdf_text";
+    let extractionMethod: "groq_api" | "openrouter_api" | "deterministic_pdf_text" | "azure_document_intelligence_layout" = "deterministic_pdf_text";
     let extractionWarnings: string[] = [];
     let fieldEvidence: Record<string, unknown> = {};
     let invalidContainerNumbers: Array<{
@@ -788,6 +788,13 @@ export async function POST(request: Request) {
         ])
       );
       invalidContainerNumbers = local.invalidContainerNumbers;
+      extractionMethod = local.extractionProvider;
+      if (local.extractionProvider === "azure_document_intelligence_layout") {
+        extractionWarnings.push(
+          "Azure OCR layout was used. Confirm each field against the original scan before approval.",
+          ...local.warnings
+        );
+      }
 
       const providers = getExtractionProviders();
       if (providers.length > 0 && local.text.length >= 80) {
@@ -803,19 +810,23 @@ export async function POST(request: Request) {
           const reason = providerError instanceof Error ? providerError.message : "unknown provider error";
           console.warn("[Kyrqen] Groq/OpenRouter extraction failed; using local rules:", reason);
           rawExtraction = shipmentExtractionFromLocal(local);
-          extractionMethod = "deterministic_pdf_text";
+          extractionMethod = local.extractionProvider;
           extractionWarnings = [
-            "Groq/OpenRouter was unavailable or rejected this request. Kyrqen used deterministic local PDF text rules; verify every field manually.",
+            local.extractionProvider === "azure_document_intelligence_layout"
+              ? "AI enrichment was unavailable. Kyrqen kept the Azure OCR layout extraction; verify every field manually."
+              : "Groq/OpenRouter was unavailable or rejected this request. Kyrqen used deterministic local PDF text rules; verify every field manually.",
             ...local.warnings
           ];
         }
       } else {
         rawExtraction = shipmentExtractionFromLocal(local);
-        extractionMethod = "deterministic_pdf_text";
+        extractionMethod = local.extractionProvider;
         extractionWarnings = [
-          providers.length === 0
-            ? "No GROQ_API_KEY or OPENROUTER_API_KEY is configured. Kyrqen used deterministic local PDF text rules only."
-            : "The PDF did not contain enough readable text for AI extraction. Kyrqen used deterministic local PDF text rules only.",
+          local.extractionProvider === "azure_document_intelligence_layout"
+            ? "Azure OCR layout was used without AI enrichment. Verify the extracted fields and source coordinates manually."
+            : providers.length === 0
+              ? "No GROQ_API_KEY or OPENROUTER_API_KEY is configured. Kyrqen used deterministic local PDF text rules only."
+              : "The PDF did not contain enough readable text for AI extraction. Kyrqen used deterministic local PDF text rules only.",
           ...local.warnings
         ];
       }
