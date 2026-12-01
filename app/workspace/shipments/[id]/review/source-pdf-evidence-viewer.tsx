@@ -109,19 +109,13 @@ export function SourcePdfEvidenceViewer({
           throw new Error("SOURCE_PAGE_LIMIT");
         }
 
-        if (cancelled) {
-          await pdf.destroy();
-          return;
-        }
+        if (cancelled) return;
 
         pdfRef.current = pdf;
         setPageCount(pdf.numPages);
         setPdfStatus("ready");
       } catch (error) {
-        if (loadedPdf) {
-          await loadedPdf.destroy().catch(() => undefined);
-          loadedPdf = null;
-        }
+        loadedPdf = null;
         if (!cancelled) {
           const code = error instanceof Error ? error.message : "SOURCE_UNAVAILABLE";
           const safeMessages: Record<string, string> = {
@@ -142,14 +136,13 @@ export function SourcePdfEvidenceViewer({
 
     return () => {
       cancelled = true;
-      if (loadedPdf) void loadedPdf.destroy().catch(() => undefined);
       if (pdfRef.current === loadedPdf) pdfRef.current = null;
     };
   }, [documentId, contentType, sha256]);
 
   useEffect(() => {
-    const pdf = pdfRef.current;
-    if (!pdf || pdfStatus !== "ready") return;
+    const pdfDocument = pdfRef.current;
+    if (pdfStatus !== "ready" || pdfDocument === null) return;
     let cancelled = false;
 
     async function renderPage() {
@@ -157,7 +150,7 @@ export function SourcePdfEvidenceViewer({
       setPageImage(null);
       try {
         const unpdf = await import("unpdf");
-        const rendered = await unpdf.renderPageAsImage(pdf, activePage, {
+        const rendered = await unpdf.renderPageAsImage(pdfDocument, activePage, {
           scale: 1.5,
           toDataURL: true
         });
