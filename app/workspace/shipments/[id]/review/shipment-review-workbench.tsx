@@ -16,7 +16,8 @@ import type {
 type Props = {
   shipmentId: string;
   role: string;
-  canReview: boolean;
+  canProposeCorrections: boolean;
+  canDecideCorrections: boolean;
   documents: ReviewDocument[];
   findings: ReviewFinding[];
   corrections: FieldCorrection[];
@@ -183,7 +184,8 @@ function eventSummary(snapshot: unknown): string {
 export function ShipmentReviewWorkbench({
   shipmentId,
   role,
-  canReview,
+  canProposeCorrections,
+  canDecideCorrections,
   documents,
   findings,
   corrections,
@@ -384,7 +386,7 @@ export function ShipmentReviewWorkbench({
                   )}
                 </div>
 
-                {canReview ? (
+                {canProposeCorrections ? (
                   <form action={proposeFieldCorrectionAction} className="review-correction-form">
                     <input type="hidden" name="shipmentId" value={shipmentId}/>
                     <input type="hidden" name="documentId" value={selectedDocument.id}/>
@@ -459,7 +461,7 @@ export function ShipmentReviewWorkbench({
                     <strong>{FIELD_LABELS[finding.field_key] ?? finding.field_key} · {finding.rule_code}</strong>
                     <code>{JSON.stringify(finding.observed_values)}</code>
                   </div>
-                  {finding.status === "open" && canReview ? (
+                  {finding.status === "open" && canDecideCorrections ? (
                     <form action={resolveShipmentFindingAction} className="review-resolution-form">
                       <input type="hidden" name="shipmentId" value={shipmentId}/>
                       <input type="hidden" name="discrepancyId" value={finding.id}/>
