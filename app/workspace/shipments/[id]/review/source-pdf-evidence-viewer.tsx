@@ -141,8 +141,9 @@ export function SourcePdfEvidenceViewer({
   }, [documentId, contentType, sha256]);
 
   useEffect(() => {
-    const pdfDocument = pdfRef.current;
-    if (pdfStatus !== "ready" || pdfDocument === null) return;
+    const pdfDocumentRef = pdfRef.current;
+    if (pdfStatus !== "ready" || pdfDocumentRef === null) return;
+    const pdfDocument: PdfDocumentProxy = pdfDocumentRef;
     let cancelled = false;
 
     async function renderPage() {
