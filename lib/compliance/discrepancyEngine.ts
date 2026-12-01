@@ -133,7 +133,7 @@ function normalizedCurrency(value: unknown): string | null {
 
 function normalizedIncoterm(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  return value.toUpperCase().match(/\\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\\b/)?.[1] ?? null;
+  return value.toUpperCase().match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/)?.[1] ?? null;
 }
 
 function makePairFinding(
