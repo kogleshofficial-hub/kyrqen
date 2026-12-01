@@ -8,6 +8,7 @@ import { runShipmentDiscrepancyAudit } from "@/lib/compliance/discrepancyEngine"
 import { compareShipmentPacket, type ExtractedDoc } from "@/src/lib/freight-validation";
 import { validateIso6346Container } from "@/src/lib/freight-validation";
 import type { Json } from "@/types/database.types";
+import { hasKyrqenCapability } from "@/lib/auth/roleCapabilities";
 
 function makeSlug(name: string) {
   const base = name
@@ -683,7 +684,7 @@ export async function linkSupportingDocumentAction(formData: FormData) {
     .eq("user_id", authData.user.id)
     .maybeSingle();
 
-  if (membershipError || !membership || !["owner", "admin", "ops"].includes(membership.role)) {
+  if (membershipError || !membership || !hasKyrqenCapability(membership.role, "link_supporting_documents")) {
     redirect("/dashboard?link_error=forbidden");
   }
 

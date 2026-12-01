@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { SourcePdfEvidenceViewer } from "./source-pdf-evidence-viewer";
 import {
   decideFieldCorrectionAction,
   proposeFieldCorrectionAction,
@@ -16,7 +17,8 @@ import type {
 type Props = {
   shipmentId: string;
   role: string;
-  canReview: boolean;
+  canProposeCorrections: boolean;
+  canDecideCorrections: boolean;
   documents: ReviewDocument[];
   findings: ReviewFinding[];
   corrections: FieldCorrection[];
@@ -183,7 +185,8 @@ function eventSummary(snapshot: unknown): string {
 export function ShipmentReviewWorkbench({
   shipmentId,
   role,
-  canReview,
+  canProposeCorrections,
+  canDecideCorrections,
   documents,
   findings,
   corrections,
@@ -223,6 +226,14 @@ export function ShipmentReviewWorkbench({
   function selectField(key: string) {
     setSelectedField(key);
     setProposedValue(jsonForCorrection(extraction[key]));
+  }
+
+  function inspectFindingSource(finding: ReviewFinding, sourceDocumentId: string) {
+    const sourceDocument = documents.find((document) => document.id === sourceDocumentId);
+    if (!sourceDocument) return;
+    setSelectedDocumentId(sourceDocument.id);
+    setSelectedField(finding.field_key);
+    setProposedValue(jsonForCorrection(sourceDocument.extracted_data?.[finding.field_key]));
   }
 
   return (
@@ -271,15 +282,15 @@ export function ShipmentReviewWorkbench({
                 </div>
                 <span className="review-status-chip">{readable(selectedDocument.extraction_review_status)}</span>
               </div>
-              <div className="review-pdf-frame">
-                <iframe
-                  key={selectedDocument.id + ":" + selectedField + ":" + String(evidence?.page_number ?? 0)}
-                  src={"/api/documents/" + selectedDocument.id + "/download?inline=1" + (typeof evidence?.page_number === "number" ? "#page=" + evidence.page_number : "")}
-                  title={"Source PDF: " + selectedDocument.file_name + (typeof evidence?.page_number === "number" ? ", page " + evidence.page_number : "")}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                />
-              </div>
+              <SourcePdfEvidenceViewer
+                documentId={selectedDocument.id}
+                fileName={selectedDocument.file_name}
+                contentType={selectedDocument.content_type}
+                sha256={selectedDocument.sha256}
+                pageNumber={evidence?.page_number ?? null}
+                boundingBox={evidence?.bounding_box ?? null}
+                sourceLine={evidence?.raw_snippet ?? evidence?.source_line ?? null}
+              />
               <div className="review-source-hash">
                 <span>SHA-256 SOURCE FINGERPRINT</span>
                 <code>{selectedDocument.sha256}</code>
@@ -384,7 +395,7 @@ export function ShipmentReviewWorkbench({
                   )}
                 </div>
 
-                {canReview ? (
+                {canProposeCorrections ? (
                   <form action={proposeFieldCorrectionAction} className="review-correction-form">
                     <input type="hidden" name="shipmentId" value={shipmentId}/>
                     <input type="hidden" name="documentId" value={selectedDocument.id}/>
@@ -454,12 +465,30 @@ export function ShipmentReviewWorkbench({
                     <span className="review-finding-status">{readable(finding.status)}</span>
                   </div>
                   <p>{finding.description}</p>
+                  {finding.source_document_ids.length ? (
+                    <div className="review-finding-source-actions">
+                      <span>INSPECT SOURCE DOCUMENT</span>
+                      {finding.source_document_ids.map((sourceDocumentId) => {
+                        const sourceDocument = documents.find((document) => document.id === sourceDocumentId);
+                        if (!sourceDocument) return null;
+                        return (
+                          <button
+                            type="button"
+                            key={sourceDocumentId}
+                            onClick={() => inspectFindingSource(finding, sourceDocumentId)}
+                          >
+                            {sourceDocument.file_name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                   <div className="review-finding-observed">
                     <span>FIELD / RULE</span>
                     <strong>{FIELD_LABELS[finding.field_key] ?? finding.field_key} · {finding.rule_code}</strong>
                     <code>{JSON.stringify(finding.observed_values)}</code>
                   </div>
-                  {finding.status === "open" && canReview ? (
+                  {finding.status === "open" && canDecideCorrections ? (
                     <form action={resolveShipmentFindingAction} className="review-resolution-form">
                       <input type="hidden" name="shipmentId" value={shipmentId}/>
                       <input type="hidden" name="discrepancyId" value={finding.id}/>
@@ -521,7 +550,7 @@ export function ShipmentReviewWorkbench({
                     {correction.source_evidence?.source_line ? (
                       <blockquote className="review-correction-evidence">Source: {String(correction.source_evidence.source_line)}</blockquote>
                     ) : null}
-                    {correction.status === "pending" && canReview ? (
+                    {correction.status === "pending" && canDecideCorrections ? (
                       <div className="review-decision-actions">
                         <form action={decideFieldCorrectionAction}>
                           <input type="hidden" name="shipmentId" value={shipmentId}/>
