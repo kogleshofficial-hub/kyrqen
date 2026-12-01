@@ -228,6 +228,14 @@ export function ShipmentReviewWorkbench({
     setProposedValue(jsonForCorrection(extraction[key]));
   }
 
+  function inspectFindingSource(finding: ReviewFinding, sourceDocumentId: string) {
+    const sourceDocument = documents.find((document) => document.id === sourceDocumentId);
+    if (!sourceDocument) return;
+    setSelectedDocumentId(sourceDocument.id);
+    setSelectedField(finding.field_key);
+    setProposedValue(jsonForCorrection(sourceDocument.extracted_data?.[finding.field_key]));
+  }
+
   return (
     <div className="review-workbench">
       <div className="review-workbench-topline">
@@ -457,6 +465,24 @@ export function ShipmentReviewWorkbench({
                     <span className="review-finding-status">{readable(finding.status)}</span>
                   </div>
                   <p>{finding.description}</p>
+                  {finding.source_document_ids.length ? (
+                    <div className="review-finding-source-actions">
+                      <span>INSPECT SOURCE DOCUMENT</span>
+                      {finding.source_document_ids.map((sourceDocumentId) => {
+                        const sourceDocument = documents.find((document) => document.id === sourceDocumentId);
+                        if (!sourceDocument) return null;
+                        return (
+                          <button
+                            type="button"
+                            key={sourceDocumentId}
+                            onClick={() => inspectFindingSource(finding, sourceDocumentId)}
+                          >
+                            {sourceDocument.file_name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                   <div className="review-finding-observed">
                     <span>FIELD / RULE</span>
                     <strong>{FIELD_LABELS[finding.field_key] ?? finding.field_key} · {finding.rule_code}</strong>
