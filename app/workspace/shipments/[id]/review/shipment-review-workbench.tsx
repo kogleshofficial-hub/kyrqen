@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { SourcePdfEvidenceViewer } from "./source-pdf-evidence-viewer";
 import {
   decideFieldCorrectionAction,
   proposeFieldCorrectionAction,
@@ -273,15 +274,15 @@ export function ShipmentReviewWorkbench({
                 </div>
                 <span className="review-status-chip">{readable(selectedDocument.extraction_review_status)}</span>
               </div>
-              <div className="review-pdf-frame">
-                <iframe
-                  key={selectedDocument.id + ":" + selectedField + ":" + String(evidence?.page_number ?? 0)}
-                  src={"/api/documents/" + selectedDocument.id + "/download?inline=1" + (typeof evidence?.page_number === "number" ? "#page=" + evidence.page_number : "")}
-                  title={"Source PDF: " + selectedDocument.file_name + (typeof evidence?.page_number === "number" ? ", page " + evidence.page_number : "")}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                />
-              </div>
+              <SourcePdfEvidenceViewer
+                documentId={selectedDocument.id}
+                fileName={selectedDocument.file_name}
+                contentType={selectedDocument.content_type}
+                sha256={selectedDocument.sha256}
+                pageNumber={evidence?.page_number ?? null}
+                boundingBox={evidence?.bounding_box ?? null}
+                sourceLine={evidence?.raw_snippet ?? evidence?.source_line ?? null}
+              />
               <div className="review-source-hash">
                 <span>SHA-256 SOURCE FINGERPRINT</span>
                 <code>{selectedDocument.sha256}</code>
