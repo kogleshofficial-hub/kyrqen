@@ -523,7 +523,7 @@ export function ShipmentReviewWorkbench({
                     {correction.source_evidence?.source_line ? (
                       <blockquote className="review-correction-evidence">Source: {String(correction.source_evidence.source_line)}</blockquote>
                     ) : null}
-                    {correction.status === "pending" && canReview ? (
+                    {correction.status === "pending" && canDecideCorrections ? (
                       <div className="review-decision-actions">
                         <form action={decideFieldCorrectionAction}>
                           <input type="hidden" name="shipmentId" value={shipmentId}/>
