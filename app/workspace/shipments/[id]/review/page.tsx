@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { hasKyrqenCapability } from "@/lib/auth/roleCapabilities";
 import { ShipmentReviewWorkbench } from "./shipment-review-workbench";
 import { CounterpartyIntakeManager } from "./counterparty-intake-manager";
 
@@ -213,12 +214,14 @@ export default async function ShipmentEvidenceReviewPage({
   const corrections = (correctionResult.data ?? []) as unknown as FieldCorrection[];
   const events = (eventResult.data ?? []) as unknown as ReviewEvent[];
   const role = String(memberResult.data.role ?? "viewer");
-  const canReview = ["owner", "admin", "ops"].includes(role);
+  const canProposeCorrections = hasKyrqenCapability(role, "propose_corrections");
+  const canDecideCorrections = hasKyrqenCapability(role, "decide_corrections");
+  const canManageIntake = hasKyrqenCapability(role, "manage_intake_links");
 
   let intakeTokens: CounterpartyIntakeToken[] = [];
   let intakeUploads: CounterpartyIntakeUpload[] = [];
   let intakeDataError: unknown = null;
-  if (canReview) {
+  if (canManageIntake) {
     const [tokenResult, uploadResult] = await Promise.all([
       supabase
         .from("counterparty_intake_tokens")
@@ -287,13 +290,14 @@ export default async function ShipmentEvidenceReviewPage({
         <ShipmentReviewWorkbench
           shipmentId={shipment.id}
           role={role}
-          canReview={canReview}
+          canProposeCorrections={canProposeCorrections}
+          canDecideCorrections={canDecideCorrections}
           documents={documents}
           findings={findings}
           corrections={corrections}
           events={events}
         />
-        {canReview ? (
+        {canManageIntake ? (
           <CounterpartyIntakeManager
             shipmentId={shipment.id}
             tokens={intakeTokens}
