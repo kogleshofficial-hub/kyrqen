@@ -34,6 +34,7 @@ export type ReviewDocument = {
   processing_status: string;
   extraction_review_status: string;
   file_name: string;
+  content_type: string;
   file_size: number;
   sha256: string;
   extracted_data: Record<string, unknown> | null;
@@ -181,7 +182,7 @@ export default async function ShipmentEvidenceReviewPage({
       .maybeSingle(),
     supabase
       .from("documents")
-      .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, file_name, file_size, sha256, extracted_data, field_evidence, missing_fields, created_at")
+      .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, file_name, content_type, file_size, sha256, extracted_data, field_evidence, missing_fields, created_at")
       .eq("organization_id", organizationId)
       .eq("shipment_id", shipment.id)
       .order("created_at", { ascending: false }),
