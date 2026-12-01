@@ -125,6 +125,17 @@ function relativeVariancePercent(left: number, right: number): number {
   return denominator === 0 ? 0 : Math.abs(left - right) / denominator * 100;
 }
 
+function normalizedCurrency(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
+}
+
+function normalizedIncoterm(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return value.toUpperCase().match(/\\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\\b/)?.[1] ?? null;
+}
+
 function makePairFinding(
   ruleCode: string,
   fieldKey: string,
@@ -204,6 +215,35 @@ export function runShipmentDiscrepancyAudit(
     ]],
     ["bill_of_lading", "commercial_invoice", [
       { key: "package_count", title: "Bill-of-lading-to-invoice package-count variance", unit: "packages" }
+    ]],
+    ["bill_of_lading", "consignment_note", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["bill_of_lading", "air_waybill", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["packing_list", "consignment_note", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["packing_list", "air_waybill", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["air_waybill", "consignment_note", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" }
     ]]
   ];
 
@@ -337,6 +377,100 @@ export function runShipmentDiscrepancyAudit(
         `The Commercial Invoice states ${incoterm} while the Bill of Lading states freight collect. Verify the carrier contract, freight payment status and commercial terms before approval.`
       );
       findings.push(finding);
+    }
+  }
+
+  // Commercial values are compared only between a single invoice and a single
+  // customs declaration. Multiple source documents may represent amendments,
+  // split shipments or partial declarations, so selecting one automatically
+  // would create a false reconciliation.
+  const commercialInvoices = validDocuments.filter((doc) => doc.document_type === "commercial_invoice");
+  const customsDeclarations = validDocuments.filter((doc) => doc.document_type === "customs_declaration");
+
+  if (commercialInvoices.length > 1 && customsDeclarations.length > 0) {
+    findings.push({
+      rule_code: "TRADE_VALUE_RECONCILIATION_AMBIGUOUS_DOCUMENT_SET",
+      field_key: "declared_value",
+      severity: "advisory",
+      title: "Multiple commercial invoices require source selection",
+      description: "Automated invoice-to-customs financial reconciliation was withheld because this packet contains multiple commercial invoices. They may represent amendments or split shipments. Identify the active invoice and its corresponding declaration before comparing values.",
+      observed_values: {
+        commercial_invoice_count: commercialInvoices.length,
+        customs_declaration_count: customsDeclarations.length
+      },
+      source_document_ids: [...commercialInvoices, ...customsDeclarations].map((doc) => doc.id)
+    });
+  } else if (customsDeclarations.length > 1 && commercialInvoices.length > 0) {
+    findings.push({
+      rule_code: "TRADE_VALUE_RECONCILIATION_AMBIGUOUS_DOCUMENT_SET",
+      field_key: "declared_value",
+      severity: "advisory",
+      title: "Multiple customs declarations require source selection",
+      description: "Automated invoice-to-customs financial reconciliation was withheld because this packet contains multiple customs declarations. They may cover split or partial shipments. Identify the declaration corresponding to the invoice before comparing values.",
+      observed_values: {
+        commercial_invoice_count: commercialInvoices.length,
+        customs_declaration_count: customsDeclarations.length
+      },
+      source_document_ids: [...commercialInvoices, ...customsDeclarations].map((doc) => doc.id)
+    });
+  } else if (commercialInvoices.length === 1 && customsDeclarations.length === 1) {
+    const invoice = commercialInvoices[0];
+    const declaration = customsDeclarations[0];
+    const invoiceData = invoice.extracted_data ?? {};
+    const declarationData = declaration.extracted_data ?? {};
+    const invoiceCurrency = normalizedCurrency(invoiceData.declared_currency);
+    const declarationCurrency = normalizedCurrency(declarationData.declared_currency);
+
+    if (invoiceCurrency && declarationCurrency && invoiceCurrency !== declarationCurrency) {
+      findings.push(makePairFinding(
+        "DECLARED_CURRENCY_MISMATCH",
+        "declared_currency",
+        "Declared currency differs",
+        "declared_currency",
+        invoice,
+        declaration,
+        invoiceCurrency,
+        declarationCurrency,
+        "warning",
+        `The Commercial Invoice uses ${invoiceCurrency}, while the Customs Declaration uses ${declarationCurrency}. Do not compare the raw declared amounts until the intended declaration currency and any conversion basis are verified.`
+      ));
+    } else if (invoiceCurrency && declarationCurrency && invoiceCurrency === declarationCurrency) {
+      const invoiceValue = numericValue(invoiceData.declared_value);
+      const declarationValue = numericValue(declarationData.declared_value);
+
+      if (invoiceValue !== null && declarationValue !== null && Math.abs(invoiceValue - declarationValue) > 0.01) {
+        const delta = declarationValue - invoiceValue;
+        const variance = relativeVariancePercent(invoiceValue, declarationValue);
+        findings.push(makePairFinding(
+          "DECLARED_VALUE_VARIANCE",
+          "declared_value",
+          "Declared-value variance",
+          "declared_value",
+          invoice,
+          declaration,
+          { amount: invoiceValue, currency: invoiceCurrency },
+          { amount: declarationValue, currency: declarationCurrency },
+          "warning",
+          `The Customs Declaration differs from the Commercial Invoice by ${delta >= 0 ? "+" : "−"}${Math.abs(delta).toFixed(2)} ${invoiceCurrency} (${variance.toFixed(2)}%). This is a review signal only; check valuation basis, freight/insurance treatment, adjustments and any linked amendment before submission.`
+        ));
+      }
+    }
+
+    const invoiceIncoterm = normalizedIncoterm(invoiceData.incoterms ?? invoiceData.trade_terms);
+    const declarationIncoterm = normalizedIncoterm(declarationData.incoterms ?? declarationData.trade_terms);
+    if (invoiceIncoterm && declarationIncoterm && invoiceIncoterm !== declarationIncoterm) {
+      findings.push(makePairFinding(
+        "CROSS_DOCUMENT_INCOTERM_MISMATCH",
+        "incoterms",
+        "Incoterms differ between commercial documents",
+        "incoterms",
+        invoice,
+        declaration,
+        invoiceIncoterm,
+        declarationIncoterm,
+        "warning",
+        `The Commercial Invoice states ${invoiceIncoterm}, while the Customs Declaration states ${declarationIncoterm}. Confirm the agreed Incoterms rule and named place before customs submission.`
+      ));
     }
   }
 
