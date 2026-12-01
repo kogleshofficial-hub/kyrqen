@@ -1562,3 +1562,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .workbench-evidence-overlay { animation: none; }
 }
+
+
+.review-finding-source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.review-finding-source-actions > span { width: 100%; color: #718195; font-size: 7px; font-weight: 800; letter-spacing: .7px; }
+.review-finding-source-actions button { max-width: 100%; overflow-wrap: anywhere; padding: 6px 8px; border: 1px solid rgba(209,122,92,.25); border-radius: 5px; color: #dfaa8b; background: rgba(209,122,92,.07); font-size: 8px; text-align: left; cursor: pointer; }
+.review-finding-source-actions button:hover { border-color: rgba(209,122,92,.55); background: rgba(209,122,92,.12); }
