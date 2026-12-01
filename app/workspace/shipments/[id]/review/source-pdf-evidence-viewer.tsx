@@ -1,5 +1,6 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element -- Page previews are generated in memory by PDF.js. */
 import { useEffect, useRef, useState } from "react";
 
 type BoundingBox = { x: number; y: number; width: number; height: number };
@@ -46,15 +47,16 @@ export function SourcePdfEvidenceViewer({
   const [pdfStatus, setPdfStatus] = useState<"loading" | "ready" | "error" | "unsupported">("loading");
   const [renderStatus, setRenderStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [pageCount, setPageCount] = useState(0);
-  const [activePage, setActivePage] = useState(1);
-  const [zoom, setZoom] = useState(1);
+  const [manualPage, setManualPage] = useState<{ targetPage: number; page: number } | null>(null);
+  const [manualZoom, setManualZoom] = useState<number | null>(null);
   const [pageImage, setPageImage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    setActivePage(typeof pageNumber === "number" && pageNumber > 0 ? pageNumber : 1);
-    setZoom(hasBoundingBox ? 1.25 : 1);
-  }, [documentId, pageNumber, hasBoundingBox]);
+  const requestedPage = typeof pageNumber === "number" && pageNumber > 0 ? pageNumber : 1;
+  const activePage = Math.min(
+    Math.max(manualPage?.targetPage === requestedPage ? manualPage.page : requestedPage, 1),
+    pageCount > 0 ? pageCount : MAX_PDF_PAGES
+  );
+  const zoom = manualZoom ?? (hasBoundingBox ? 1.25 : 1);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,7 +116,6 @@ export function SourcePdfEvidenceViewer({
 
         pdfRef.current = pdf;
         setPageCount(pdf.numPages);
-        setActivePage((current) => Math.min(Math.max(current, 1), pdf.numPages));
         setPdfStatus("ready");
       } catch (error) {
         if (loadedPdf) {
@@ -180,7 +181,7 @@ export function SourcePdfEvidenceViewer({
   }, [pageImage, hasBoundingBox, zoom, boundingBox]);
 
   function adjustZoom(direction: -1 | 1) {
-    setZoom((current) => Math.min(2.25, Math.max(0.75, Number((current + direction * 0.25).toFixed(2)))));
+    setManualZoom(Math.min(2.25, Math.max(0.75, Number((zoom + direction * 0.25).toFixed(2)))));
   }
 
   return (
@@ -191,12 +192,12 @@ export function SourcePdfEvidenceViewer({
           {hasBoundingBox ? <strong>VISUAL EVIDENCE FOUND</strong> : <small>NO UNIQUE BOX RESOLVED</small>}
         </div>
         <div className="review-pdf-controls">
-          <button type="button" onClick={() => setActivePage((page) => Math.max(1, page - 1))} disabled={pdfStatus !== "ready" || activePage <= 1} aria-label="Previous page">− Page</button>
-          <button type="button" onClick={() => setActivePage((page) => Math.min(pageCount, page + 1))} disabled={pdfStatus !== "ready" || activePage >= pageCount} aria-label="Next page">+ Page</button>
+          <button type="button" onClick={() => setManualPage({ targetPage: requestedPage, page: Math.max(1, activePage - 1) })} disabled={pdfStatus !== "ready" || activePage <= 1} aria-label="Previous page">− Page</button>
+          <button type="button" onClick={() => setManualPage({ targetPage: requestedPage, page: Math.min(pageCount, activePage + 1) })} disabled={pdfStatus !== "ready" || activePage >= pageCount} aria-label="Next page">+ Page</button>
           <button type="button" onClick={() => adjustZoom(-1)} disabled={zoom <= 0.75} aria-label="Zoom out">−</button>
           <span>{Math.round(zoom * 100)}%</span>
           <button type="button" onClick={() => adjustZoom(1)} disabled={zoom >= 2.25} aria-label="Zoom in">+</button>
-          <button type="button" onClick={() => setZoom(1)} aria-label="Fit page">Fit</button>
+          <button type="button" onClick={() => setManualZoom(1)} aria-label="Fit page">Fit</button>
         </div>
       </div>
 
