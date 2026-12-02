@@ -639,6 +639,11 @@ declare
            coalesce(v_document.extracted_data::text, 'null') || '|'
            || coalesce(v_document.field_evidence::text, 'null')
          )
+         and preflight.risk_reference_revision = coalesce((
+           select revision
+             from public.organization_trade_risk_rule_versions
+            where organization_id = v_document.organization_id
+         ), -1)
     ) then
       raise exception using errcode = '55000',
         message = 'Run customs preflight against the current saved draft before shipment approval.';
@@ -654,6 +659,11 @@ declare
            coalesce(v_document.extracted_data::text, 'null') || '|'
            || coalesce(v_document.field_evidence::text, 'null')
          )
+         and preflight.risk_reference_revision = coalesce((
+           select revision
+             from public.organization_trade_risk_rule_versions
+            where organization_id = v_document.organization_id
+         ), -1)
          and (
            finding.value ->> 'severity' = 'critical'
            or finding.value ->> 'code' in (
