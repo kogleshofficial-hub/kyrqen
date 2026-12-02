@@ -268,6 +268,8 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     classification_source: data.classification_source,
     scanned_page_numbers: data.scanned_page_numbers,
     ocr_status: data.ocr_status,
+    ocr_engine: data.ocr_engine,
+    ocr_languages: data.ocr_languages,
     shipment_reference: cleanText(data.shipment_reference) ?? preferredReference,
     bill_of_lading_number: cleanText(data.bill_of_lading_number)?.toUpperCase() ?? null,
     house_bill_of_lading_number: cleanText(data.house_bill_of_lading_number)?.toUpperCase() ?? null,
