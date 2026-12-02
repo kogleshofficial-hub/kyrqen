@@ -164,8 +164,9 @@ export function validateUNLocode(
   knownLocodes?: ReadonlySet<string>
 ): UNLocodeValidation {
   const normalized = value.replace(/\s+/g, "").toUpperCase();
-  const structureValid = /^[A-Z]{5}$/.test(normalized);
-  const countryCodeValid = structureValid && ISO_3166_ALPHA2.has(normalized.slice(0, 2));
+  const structureValid = /^[A-Z]{2}[A-Z2-9]{3}$/.test(normalized);
+  const countryCodeValid = structureValid
+    && (ISO_3166_ALPHA2.has(normalized.slice(0, 2)) || normalized.slice(0, 2) === "XZ");
   const existsInReferenceDataset = knownLocodes
     ? structureValid && countryCodeValid && knownLocodes.has(normalized)
     : null;
