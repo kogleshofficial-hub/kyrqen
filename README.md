@@ -1,6 +1,6 @@
 # Kyrqen
 
-**Freight paperwork, made operational.**
+**Freight paperwork. Made operational. — Draft first. Verify next. Commit last. Zero customs surprises.**
 
 Kyrqen is an early-stage document-first workspace for freight operations. It combines auditable local PDF text parsing, optional hosted AI extraction, freight-specific validation and shipment discrepancy checks.
 
