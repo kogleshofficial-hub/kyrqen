@@ -97,10 +97,14 @@ export default function FinancialProtectionWorkbench(props: Props) {
     setMessage("");
     try {
       const data = new FormData(event.currentTarget);
+      const values = Object.fromEntries(data.entries());
+      if (typeof values.sourceUpdatedAt === "string" && values.sourceUpdatedAt) {
+        values.sourceUpdatedAt = new Date(values.sourceUpdatedAt).toISOString();
+      }
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(Object.fromEntries(data.entries()))
+        body: JSON.stringify(values)
       });
       const payload = record(await response.json().catch(() => ({})));
       if (!response.ok) throw new Error(text(payload.error, "The request could not be completed."));
