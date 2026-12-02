@@ -212,6 +212,31 @@ export default function FinancialProtectionWorkbench(props: Props) {
     }
   }
 
+  async function deactivateRiskRule(ruleId: string) {
+    const reason = window.prompt("Record why this trade-risk source entry is being deactivated (10–1,000 characters).");
+    if (!reason || reason.trim().length < 10) {
+      setError("A deactivation reason of at least 10 characters is required.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/intelligence/trade-risk-rules/" + ruleId, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ active: false, reviewNote: reason.trim() })
+      });
+      const payload = record(await response.json().catch(() => ({})));
+      if (!response.ok) throw new Error(text(payload.error, "The trade-risk rule could not be deactivated."));
+      setMessage("Trade-risk rule deactivated. Existing preflight results are now stale and must be refreshed.");
+      router.refresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The trade-risk rule could not be deactivated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function acknowledgeAlert(alertId: string) {
     setError("");
     try {
@@ -365,7 +390,11 @@ export default function FinancialProtectionWorkbench(props: Props) {
                 {props.riskRules.slice(0, 30).map((rule) => (
                   <article key={String(rule.id)} className="protection-list-item">
                     <div><strong>{text(rule.match_value)}</strong><small>{text(rule.subject_type)} · {text(rule.rule_kind)}</small></div>
-                    <div className="protection-source"><span>{text(rule.source_name)}</span><small>{text(rule.source_version)} · updated {dateTime(rule.source_updated_at)}</small></div>
+                    <div className="protection-source">
+                      <span>{text(rule.source_name)}</span>
+                      <small>{text(rule.source_version)} · updated {dateTime(rule.source_updated_at)}</small>
+                      {rule.active ? <button className="button button-quiet" type="button" disabled={busy} onClick={() => void deactivateRiskRule(String(rule.id))}>Deactivate source rule</button> : <small>Inactive reference</small>}
+                    </div>
                   </article>
                 ))}
               </div>
