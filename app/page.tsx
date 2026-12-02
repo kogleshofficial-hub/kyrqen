@@ -122,6 +122,7 @@ export default function HomePage() {
           <div className="security-copy">
             <p>Kyrqen uses authenticated access, organization membership checks, PostgreSQL row-level security and a private document bucket as the foundation for tenant separation.</p>
             <p>A transactional review gate separates extraction from operational writes. Only authorized owner, admin or operations members can approve or reject a document, and the database repeats key completeness and container check-digit validations. These controls do not constitute a security certification or independent audit.</p>
+            <p>Kyrqen is designed to surface document issues before submission. It does not guarantee customs clearance, prevent every fee or delay, or replace customs authorities and qualified trade professionals.</p>
             <Link href="/signup" className="text-link">Set up a workspace <span aria-hidden="true">↗</span></Link>
           </div>
         </div>
