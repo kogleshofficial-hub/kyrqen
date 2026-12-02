@@ -22,6 +22,8 @@ export type DynamicQuery = PromiseLike<DynamicResult> & {
   neq(column: string, value: unknown): DynamicQuery;
   in(column: string, values: readonly unknown[]): DynamicQuery;
   is(column: string, value: null | boolean): DynamicQuery;
+  lte(column: string, value: unknown): DynamicQuery;
+  gte(column: string, value: unknown): DynamicQuery;
   order(column: string, options?: { ascending?: boolean; nullsFirst?: boolean }): DynamicQuery;
   limit(count: number): DynamicQuery;
   maybeSingle(): DynamicQuery;
