@@ -98,8 +98,9 @@ export default function FinancialProtectionWorkbench(props: Props) {
     setError("");
     setMessage("");
     try {
-      const data = new FormData(event.currentTarget);
-      const values = Object.fromEntries(data.entries());
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      const values: Record<string, unknown> = Object.fromEntries(data.entries());
       for (const optionalField of ["sourceUrl", "sourceUpdatedAt", "jurisdiction", "reviewNote"]) {
         if (values[optionalField] === "") delete values[optionalField];
       }
@@ -114,6 +115,7 @@ export default function FinancialProtectionWorkbench(props: Props) {
       });
       const payload = record(await response.json().catch(() => ({})));
       if (!response.ok) throw new Error(text(payload.error, "The request could not be completed."));
+      form.reset();
       onSuccess(payload);
       setMessage("Saved. The latest workspace data is being refreshed.");
       router.refresh();
@@ -130,7 +132,8 @@ export default function FinancialProtectionWorkbench(props: Props) {
     setError("");
     setMessage("");
     try {
-      const data = new FormData(event.currentTarget);
+      const form = event.currentTarget;
+      const data = new FormData(form);
       const startAt = new Date(formValue(data, "startAt"));
       const expiresAt = new Date(formValue(data, "freeTimeExpiresAt"));
       if (Number.isNaN(startAt.getTime()) || Number.isNaN(expiresAt.getTime())) throw new Error("Enter valid milestone and expiry times.");
@@ -163,7 +166,7 @@ export default function FinancialProtectionWorkbench(props: Props) {
       const result = record(await response.json().catch(() => ({})));
       if (!response.ok) throw new Error(text(result.error, "The free-time watch could not be saved."));
       setMessage("Free-time watch created. Countdown and scheduled in-app alerts are active.");
-      event.currentTarget.reset();
+      form.reset();
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The free-time watch could not be saved.");
@@ -178,12 +181,13 @@ export default function FinancialProtectionWorkbench(props: Props) {
     setError("");
     setMessage("");
     try {
-      const data = new FormData(event.currentTarget);
+      const form = event.currentTarget;
+      const data = new FormData(form);
       const response = await fetch("/api/intelligence/trade-risk-rules/import", { method: "POST", body: data });
       const result = record(await response.json().catch(() => ({})));
       if (!response.ok) throw new Error(text(result.error, "Trade-risk references could not be imported."));
       setMessage(String(result.imported) + " trade-risk rule(s) imported from " + text(result.sourceName) + ".");
-      event.currentTarget.reset();
+      form.reset();
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Trade-risk references could not be imported.");
@@ -198,12 +202,13 @@ export default function FinancialProtectionWorkbench(props: Props) {
     setError("");
     setMessage("");
     try {
-      const data = new FormData(event.currentTarget);
+      const form = event.currentTarget;
+      const data = new FormData(form);
       const response = await fetch("/api/intelligence/tariff-catalogue/import", { method: "POST", body: data });
       const result = record(await response.json().catch(() => ({})));
       if (!response.ok) throw new Error(text(result.error, "Tariff data could not be imported."));
       setMessage(String(result.imported) + " tariff rows imported for " + text(result.jurisdiction) + ". Source and licence metadata were recorded.");
-      event.currentTarget.reset();
+      form.reset();
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Tariff data could not be imported.");
@@ -363,7 +368,7 @@ export default function FinancialProtectionWorkbench(props: Props) {
           <div className="panel protection-card">
             <h3>Add a reference rule</h3>
             <p>Use a source your organisation is authorized to use. Matches are potential leads, not legal determinations.</p>
-            <form onSubmit={(event) => submitJson(event, "/api/intelligence/trade-risk-rules", () => event.currentTarget.reset())}>
+            <form onSubmit={(event) => submitJson(event, "/api/intelligence/trade-risk-rules", () => undefined)}>
               <label>Workspace<select name="organizationId" required defaultValue={String(props.organizations[0]?.id ?? "")}>{props.organizations.map((org) => <option key={String(org.id)} value={String(org.id)}>{text(org.name)}</option>)}</select></label>
               <div className="protection-form-row">
                 <label>Subject<select name="subjectType"><option value="entity">Company / party</option><option value="vessel">Vessel</option><option value="port">Port</option><option value="country">Country</option></select></label>
