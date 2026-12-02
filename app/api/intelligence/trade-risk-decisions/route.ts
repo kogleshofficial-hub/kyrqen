@@ -12,8 +12,6 @@ const RequestSchema = z.object({
   decisionNote: z.string().trim().min(20).max(2000)
 }).strict();
 
-const DecisionRoles = new Set(["owner", "admin", "org_admin", "senior_operator"]);
-
 export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
