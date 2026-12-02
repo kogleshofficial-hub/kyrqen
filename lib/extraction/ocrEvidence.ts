@@ -59,7 +59,7 @@ function mapRotatedRectangleBack(
 }
 
 /**
- * Parse the TSV output emitted by Tesseract.js. Word boxes are transformed back
+ * Parse Tesseract TSV into source lines. Word boxes are transformed back
  * to the original rendered PDF page coordinates when OCR used a rotated image.
  */
 export function parseTesseractTsv(
@@ -88,7 +88,6 @@ export function parseTesseractTsv(
     confidence: number;
   };
 
-  const words: ParsedWord[] = [];
   const lineOrder = new Map<string, number>();
   const lineWords = new Map<string, ParsedWord[]>();
 
@@ -121,7 +120,6 @@ export function parseTesseractTsv(
       height,
       confidence: Math.max(0, Math.min(100, confidence))
     };
-    words.push(parsed);
     const group = lineWords.get(lineId) ?? [];
     group.push(parsed);
     lineWords.set(lineId, group);
