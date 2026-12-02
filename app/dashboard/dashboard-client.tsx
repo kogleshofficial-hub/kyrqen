@@ -289,11 +289,11 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       body.append("organizationId", organizationId);
       const ocrJson = JSON.stringify(ocrPages);
       const ocrBytes = new TextEncoder().encode(ocrJson).byteLength;
-      if (ocrBytes <= 1_500_000) {
+      if (ocrBytes <= 240_000) {
         body.append("ocrPages", ocrJson);
         body.append("ocrLanguages", JSON.stringify(ocrLanguages));
       } else {
-        ocrFallback = "OCR evidence exceeded the transfer limit. Detected low-text pages will require manual review.";
+        ocrFallback = "OCR evidence exceeded the 240 KB transfer limit. Detected low-text pages will require manual review.";
         setOcrProgress("OCR evidence exceeded the secure transfer limit. Pages will require manual review.");
         body.append("ocrPages", "[]");
         body.append("ocrLanguages", JSON.stringify(ocrLanguages));
