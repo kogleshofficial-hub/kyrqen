@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { linkSupportingDocumentAction, reviewDocumentAction } from "@/app/actions";
+import { runBrowserPdfOcr } from "@/lib/extraction/browserOcr";
 
 type Organization = { id: string; name: string; slug: string };
 type Shipment = {
@@ -44,6 +45,10 @@ type Props = {
 type ExtractionData = {
   document_type: string;
   classification_source: string;
+  scanned_page_numbers?: number[];
+  ocr_status?: "not_assessed" | "required_not_configured" | "completed" | "partial";
+  ocr_engine?: string | null;
+  ocr_languages?: string[];
   document_specific_fields?: Record<string, string | null>;
   line_items?: Array<{
     description: string;
@@ -235,6 +240,8 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ExtractionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [ocrLanguage, setOcrLanguage] = useState("eng+msa");
+  const [ocrProgress, setOcrProgress] = useState("");
 
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -258,12 +265,40 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       return;
     }
 
-    const body = new FormData();
-    body.append("file", file);
-    body.append("organizationId", organizationId);
-
     setBusy(true);
+    setOcrProgress("Preparing private browser-side OCR…");
     try {
+      let ocrPages: Awaited<ReturnType<typeof runBrowserPdfOcr>>["pages"] = [];
+      let ocrLanguages: string[] = [];
+      let ocrFallback = "";
+
+      try {
+        const ocrResult = await runBrowserPdfOcr(file, ocrLanguage, setOcrProgress);
+        ocrPages = ocrResult.pages;
+        ocrLanguages = ocrResult.languages;
+        setOcrProgress(ocrResult.attemptedPageNumbers.length
+          ? "OCR evidence prepared for page(s) " + ocrResult.attemptedPageNumbers.join(", ") + ". Submitting the draft…"
+          : "No low-text pages were found. Native PDF text extraction will be used.");
+      } catch (ocrError) {
+        ocrFallback = ocrError instanceof Error ? ocrError.message : "Browser OCR could not run.";
+        setOcrProgress("Browser OCR unavailable. Low-text pages will be held for direct operator inspection.");
+      }
+
+      const body = new FormData();
+      body.append("file", file);
+      body.append("organizationId", organizationId);
+      const ocrJson = JSON.stringify(ocrPages);
+      const ocrBytes = new TextEncoder().encode(ocrJson).byteLength;
+      if (ocrBytes <= 1_500_000) {
+        body.append("ocrPages", ocrJson);
+        body.append("ocrLanguages", JSON.stringify(ocrLanguages));
+      } else {
+        ocrFallback = "OCR evidence exceeded the transfer limit. Detected low-text pages will require manual review.";
+        setOcrProgress("OCR evidence exceeded the secure transfer limit. Pages will require manual review.");
+        body.append("ocrPages", "[]");
+        body.append("ocrLanguages", JSON.stringify(ocrLanguages));
+      }
+
       const response = await fetch("/api/extract", {
         method: "POST",
         headers: { "x-kyrqen-request": "1" },
@@ -271,6 +306,9 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       });
       const payload = (await response.json()) as ExtractionResult;
       if (!response.ok) throw new Error(payload.error ?? "Document processing failed.");
+      if (ocrFallback) {
+        payload.extraction_warnings = [...(payload.extraction_warnings ?? []), ocrFallback];
+      }
       setResult(payload);
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -339,12 +377,30 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 }}
               />
             </label>
+            <label className="field-label" htmlFor="ocr-language">Scanned document language</label>
+            <select
+              className="upload-select"
+              id="ocr-language"
+              value={ocrLanguage}
+              onChange={(event) => setOcrLanguage(event.target.value)}
+              disabled={busy}
+            >
+              <option value="eng">English</option>
+              <option value="eng+msa">English + Malay</option>
+              <option value="eng+chi_sim">English + Simplified Chinese</option>
+              <option value="eng+tam">English + Tamil</option>
+              <option value="eng+ara">English + Arabic</option>
+              <option value="eng+fra">English + French</option>
+              <option value="eng+deu">English + German</option>
+              <option value="eng+spa">English + Spanish</option>
+            </select>
             <div className="upload-actions">
-              <span className="upload-note">Private PDF intake. Embedded text is parsed locally; configured AI providers may receive extracted text for structured fields and invoice line items. Image-only scans require OCR/manual review. Never upload customer freight documents without authorization.</span>
+              <span className="upload-note">Private PDF intake. Scanned pages are rendered and OCR-processed in this browser. Only text candidates and page coordinates accompany the upload. Configured AI providers may receive extracted text for structured fields. Every low-text page still requires an operator's visual inspection and recorded review before shipment approval.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
             </div>
+            {ocrProgress ? <p className="upload-result" role="status">{ocrProgress}</p> : null}
             {error ? <p className="upload-result error" role="alert">{error}</p> : null}
             {result ? (
               <div className="upload-result success" role="status">
@@ -360,6 +416,12 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 <div className="extraction-meta">
                   <span>{result.document?.file_name ?? "Uploaded PDF"}</span>
                   <span>{result.extraction_method === "groq_api" ? "Groq API · GPT-OSS 120B" : result.extraction_method === "openrouter_api" ? "OpenRouter · free model router" : "Local deterministic text rules"}</span>
+                  {result.extraction?.ocr_status && result.extraction.ocr_status !== "not_assessed"
+                    ? <span>Browser OCR: {result.extraction.ocr_status.replaceAll("_", " ")} · {result.extraction.scanned_page_numbers?.length ?? 0} page(s)</span>
+                    : null}
+                  {result.extraction?.ocr_languages?.length
+                    ? <span>OCR language(s): {result.extraction.ocr_languages.join(", ")}</span>
+                    : null}
                   {result.shipment?.reference ? <span>Shipment: {result.shipment.reference}</span> : null}
                   {result.shipment?.tracking_number ? <span>Tracking: {result.shipment.tracking_number}</span> : null}
                 </div>
