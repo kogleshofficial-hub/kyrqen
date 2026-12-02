@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  recordScannedPageReviewAction,
   reviewDocumentAction,
   saveDraftDocumentAction
 } from "@/app/actions";
@@ -33,6 +34,9 @@ export type DraftPacketDocument = {
   documentType: string;
   processingStatus: string;
   reviewStatus: string;
+  scanReviewedAt: string | null;
+  scanReviewedBy: string | null;
+  scanReviewNote: string | null;
   createdAt: string;
   extractedData: Record<string, unknown>;
   fieldEvidence: Record<string, DraftEvidence>;
@@ -315,6 +319,8 @@ export default function DraftReviewWorkbench(props: Props) {
     Object.fromEntries(props.documents.map((document) => [document.id, document.extractedData]))
   );
   const [activeField, setActiveField] = useState<string | null>(null);
+  const [manualPage, setManualPage] = useState<number | null>(null);
+  const [scanReviewNotes, setScanReviewNotes] = useState<Record<string, string>>({});
   const [zoom, setZoom] = useState(100);
   const [highlightEvidence, setHighlightEvidence] = useState(true);
   const [mobilePane, setMobilePane] = useState<"source" | "fields">("fields");
@@ -378,6 +384,16 @@ export default function DraftReviewWorkbench(props: Props) {
     validation: validateIso6346Container(value)
   }));
   const invalidContainers = containerChecks.filter((item) => !item.validation.valid);
+  const scanReviewDocuments = props.documents.map((document) => {
+    const rawPages = document.extractedData.scanned_page_numbers;
+    const pages = Array.isArray(rawPages)
+      ? rawPages.filter((value): value is number =>
+        typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 40
+      )
+      : [];
+    return { document, pages };
+  }).filter((entry) => entry.pages.length > 0);
+  const unreviewedScanDocuments = scanReviewDocuments.filter((entry) => !entry.document.scanReviewedAt);
   const siblingInvalidContainers = props.documents.flatMap((document) => {
     if (document.id === activeDocument.id) return [];
     const siblingValues = valuesByDocument[document.id] ?? document.extractedData;
@@ -399,6 +415,9 @@ export default function DraftReviewWorkbench(props: Props) {
     ...(props.associationAmbiguous ? ["Shipment association is ambiguous."] : []),
     ...(props.reconciliationUnavailable ? ["Cross-document review data could not be loaded."] : []),
     ...(!props.canReview ? ["Your workspace role is read-only."] : []),
+    ...unreviewedScanDocuments.map((entry) =>
+      entry.document.fileName + ": scan or low-text pages " + entry.pages.join(", ") + " must be opened, inspected and attested."
+    ),
     ...(activeDocument.processingStatus !== "processed" ? ["Document extraction is not in processed state."] : []),
     ...(activeDocument.reviewStatus !== "pending" ? ["Document is not pending review."] : []),
     ...siblingInvalidContainers.map((item) =>
@@ -414,6 +433,7 @@ export default function DraftReviewWorkbench(props: Props) {
     && currentMissingFields.length === 0
     && criticalSignals.length === 0
     && warningSignals.length === 0
+    && unreviewedScanDocuments.length === 0
     && siblingInvalidContainers.length === 0
     && !props.associationAmbiguous
     && !props.reconciliationUnavailable
@@ -428,10 +448,11 @@ export default function DraftReviewWorkbench(props: Props) {
   const evidence = activeField ? activeEvidence[activeField] : undefined;
   const pageNumber = typeof evidence?.page_number === "number" ? evidence.page_number : 1;
   const boundingBox = evidence?.bounding_box ?? null;
-  const sourceDocument = props.documents.find((document) => document.id === evidence?.source_document_id) ?? activeDocument;
-  const displayedPage = sourceDocument.totalPages
+  const evidenceDocument = props.documents.find((document) => document.id === evidence?.source_document_id) ?? activeDocument;
+  const sourceDocument = manualPage === null ? evidenceDocument : activeDocument;
+  const displayedPage = manualPage ?? (sourceDocument.totalPages
     ? Math.min(pageNumber, sourceDocument.totalPages)
-    : pageNumber;
+    : pageNumber);
 
   function updateField(documentId: string, fieldKey: string, value: unknown) {
     setValuesByDocument((current) => {
@@ -450,8 +471,16 @@ export default function DraftReviewWorkbench(props: Props) {
   }
 
   function focusField(fieldKey: string, documentId = activeDocument.id) {
+    setManualPage(null);
     setActiveField(fieldKey);
     setActiveDocumentId(documentId);
+  }
+
+  function openScanPage(documentId: string, pageNumber: number) {
+    setActiveDocumentId(documentId);
+    setActiveField(null);
+    setManualPage(pageNumber);
+    setMobilePane("source");
   }
 
   function resetField(fieldKey: string) {
@@ -493,6 +522,7 @@ export default function DraftReviewWorkbench(props: Props) {
         const current = activeField ? flaggedFields.indexOf(activeField) : -1;
         const next = flaggedFields[(current + 1) % flaggedFields.length];
         setActiveField(next);
+        setManualPage(null);
         const evidenceSource = activeDocument.fieldEvidence[next]?.source_document_id;
         if (evidenceSource) setActiveDocumentId(evidenceSource);
         setMobilePane("fields");
@@ -737,7 +767,7 @@ export default function DraftReviewWorkbench(props: Props) {
               className={document.id === activeDocument.id ? "is-active" : ""}
               key={document.id}
               type="button"
-              onClick={() => { setActiveDocumentId(document.id); setActiveField(null); }}
+              onClick={() => { setActiveDocumentId(document.id); setActiveField(null); setManualPage(null); }}
             >
               <span>{index + 1}</span> {DOCUMENT_SHORT[document.documentType] ?? "DOC"}
             </button>
@@ -793,8 +823,8 @@ export default function DraftReviewWorkbench(props: Props) {
           <div className="workbench-pdf-viewport">
             {Array.isArray(activeValues.scanned_page_numbers) && activeValues.scanned_page_numbers.length > 0 ? (
               <div className="source-pdf-scan-warning" role="status">
-                <strong>Likely scanned page{activeValues.scanned_page_numbers.length === 1 ? "" : "s"}: {activeValues.scanned_page_numbers.join(", ")}</strong>
-                <span>OCR is not configured for this workspace. These pages require direct operator inspection; no text values have been inferred from their pixels.</span>
+                <strong>Scan / low-text review required · {activeValues.scanned_page_numbers.join(", ")}</strong>
+                <span>OCR status: {String(activeValues.ocr_status ?? "not recorded").replaceAll("_", " ")}. OCR output is an unverified draft candidate. Inspect the original pages and verify the extracted values before attesting.</span>
               </div>
             ) : null}
             <div className="workbench-pdf-stage" style={{ width: zoom + "%" }}>
@@ -827,6 +857,66 @@ export default function DraftReviewWorkbench(props: Props) {
               <strong>Approval blocked</strong>
               {hardBlockers.map((blocker) => <span key={blocker}>{blocker}</span>)}
             </div>
+          ) : null}
+
+          {scanReviewDocuments.length > 0 ? (
+            <section className="workbench-discrepancy-section scan-review-section" aria-labelledby="scan-review-title">
+              <div className="workbench-section-heading">
+                <h2 id="scan-review-title">Scanned page verification</h2>
+                <span>{unreviewedScanDocuments.length} DOCUMENT(S) AWAITING ATTESTATION</span>
+              </div>
+              <p>Open every flagged page in the original source viewer. Confirm its printed content is legible and that OCR candidates, where present, match the document. A note is required for the audit record. This attestation does not approve the shipment.</p>
+              {scanReviewDocuments.map(({ document, pages }) => (
+                <article className="scan-review-document" key={document.id}>
+                  <div className="scan-review-document-heading">
+                    <div>
+                      <strong>{document.fileName}</strong>
+                      <small>{DOCUMENT_SHORT[document.documentType] ?? "DOC"} · OCR {String(document.extractedData.ocr_status ?? "not recorded").replaceAll("_", " ")}</small>
+                    </div>
+                    <span className={document.scanReviewedAt ? "scan-review-status is-reviewed" : "scan-review-status is-pending"}>
+                      {document.scanReviewedAt ? "INSPECTED" : "INSPECTION REQUIRED"}
+                    </span>
+                  </div>
+                  <div className="scan-review-pages">
+                    {pages.map((page) => (
+                      <button type="button" key={page} onClick={() => openScanPage(document.id, page)}>
+                        Open original page {page}
+                      </button>
+                    ))}
+                  </div>
+                  {document.scanReviewedAt ? (
+                    <div className="scan-review-recorded">
+                      <strong>Inspection recorded · {new Date(document.scanReviewedAt).toLocaleString()}</strong>
+                      <span>{document.scanReviewNote}</span>
+                    </div>
+                  ) : (
+                    <form action={recordScannedPageReviewAction} className="scan-review-form">
+                      <input type="hidden" name="documentId" value={document.id} />
+                      <input type="hidden" name="returnTo" value={returnTo} />
+                      <label htmlFor={"scan-review-note-" + document.id}>Inspection note</label>
+                      <textarea
+                        id={"scan-review-note-" + document.id}
+                        name="scanReviewNote"
+                        value={scanReviewNotes[document.id] ?? ""}
+                        onChange={(event) => setScanReviewNotes((current) => ({ ...current, [document.id]: event.target.value }))}
+                        minLength={10}
+                        maxLength={2000}
+                        rows={3}
+                        required
+                        placeholder="Describe which source pages you opened and what you verified against the printed document."
+                      />
+                      <button
+                        className="workbench-save-button"
+                        type="submit"
+                        disabled={!props.canReview || (scanReviewNotes[document.id] ?? "").trim().length < 10}
+                      >
+                        Record source inspection
+                      </button>
+                    </form>
+                  )}
+                </article>
+              ))}
+            </section>
           ) : null}
 
           <section className="workbench-discrepancy-section" aria-labelledby="customs-preflight-title">
