@@ -243,7 +243,12 @@ function evidenceLabel(evidence: EvidenceReference): string {
   const location: string[] = [];
   if (evidence.pageNumber !== null) location.push("page " + evidence.pageNumber);
   if (evidence.lineNumber !== null) location.push("line " + evidence.lineNumber);
-  if (evidence.boundingBox) location.push("visual coordinates stored");
+  if (evidence.boundingBox) {
+    const box = evidence.boundingBox;
+    location.push("visual coordinates x=" + box.x + ", y=" + box.y + ", width=" + box.width + ", height=" + box.height);
+  }
+  const sourceLine = evidence.sourceLine?.replace(/\\s+/g, " ").trim().slice(0, 180);
+  if (sourceLine) location.push('source excerpt "' + sourceLine + '"');
   return location.length ? location.join(", ") : "no page/line locator was stored";
 }
 
