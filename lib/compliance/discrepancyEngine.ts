@@ -138,7 +138,7 @@ function normalizedCurrency(value: unknown): string | null {
 function incotermCode(data: Record<string, unknown>): string | null {
   const raw = data.incoterms ?? data.trade_terms;
   if (typeof raw !== "string") return null;
-  return raw.toUpperCase().match(/\\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\\b/)?.[1] ?? null;
+  return raw.toUpperCase().match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/)?.[1] ?? null;
 }
 
 function partyValue(data: Record<string, unknown>, fieldKey: string): unknown {
