@@ -35,7 +35,7 @@ export async function POST(request: Request) {
 
   const { data: document, error: documentError } = await supabase
     .from("documents")
-    .select("id, organization_id, shipment_id, extraction_review_status, extracted_data")
+    .select("id, organization_id, shipment_id, extraction_review_status, extracted_data, field_evidence")
     .eq("id", parsed.data.documentId)
     .maybeSingle();
 
@@ -135,22 +135,23 @@ export async function POST(request: Request) {
     }))
   });
 
-  const { data: preflightRun, error: auditError } = await dynamicTable(supabase, "document_customs_preflight_runs")
-    .insert({
-      organization_id: document.organization_id,
-      document_id: document.id,
-      executed_by: user.id,
-      engine: result.engine,
-      engine_version: result.engineVersion,
-      score: result.score,
-      status: result.status,
-      findings: result.findings
-    })
-    .select("id")
-    .single();
+  const { data: preflightRun, error: auditError } = await dynamicRpc(supabase, "record_kyrqen_customs_preflight", {
+    p_document_id: document.id,
+    p_engine: result.engine,
+    p_engine_version: result.engineVersion,
+    p_score: result.score,
+    p_status: result.status,
+    p_findings: result.findings,
+    p_extracted_snapshot: document.extracted_data,
+    p_evidence_snapshot: document.field_evidence
+  });
 
   if (auditError || !preflightRun) {
-    return NextResponse.json({ error: "The preflight result could not be recorded.", detail: auditError?.message }, { status: 500 });
+    const status = auditError?.code === "40001" ? 409
+      : auditError?.code === "42501" ? 403
+        : auditError?.code === "55000" ? 409
+          : 500;
+    return NextResponse.json({ error: auditError?.message ?? "The preflight result could not be recorded." }, { status });
   }
 
   return NextResponse.json({ ...result, preflightRunId: (preflightRun as Record<string, unknown>).id }, {
