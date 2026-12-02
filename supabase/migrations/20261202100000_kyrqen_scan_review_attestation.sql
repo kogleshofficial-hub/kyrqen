@@ -50,6 +50,18 @@ begin
   end if;
 
   if v_sensitive_extraction_changed then
+    -- Once a source has been classified as containing scan/low-text pages,
+    -- an ordinary draft edit cannot erase that review requirement.
+    if pg_catalog.jsonb_typeof(coalesce(old.extracted_data, '{}'::jsonb) -> 'scanned_page_numbers') = 'array'
+       and pg_catalog.jsonb_array_length(old.extracted_data -> 'scanned_page_numbers') > 0 then
+      new.extracted_data := pg_catalog.jsonb_set(
+        coalesce(new.extracted_data, '{}'::jsonb),
+        '{scanned_page_numbers}',
+        old.extracted_data -> 'scanned_page_numbers',
+        true
+      );
+    end if;
+
     new.scan_reviewed_at := null;
     new.scan_reviewed_by := null;
     new.scan_review_note := null;
