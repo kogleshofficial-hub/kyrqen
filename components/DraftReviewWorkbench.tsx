@@ -14,6 +14,7 @@ import {
 } from "@/src/lib/freight-validation";
 import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
 import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
+import DraftPdfEvidenceViewer from "@/components/DraftPdfEvidenceViewer";
 
 export type DraftEvidence = {
   source_line?: string;
@@ -747,6 +748,12 @@ export default function DraftReviewWorkbench(props: Props) {
     const resolved = Boolean(resolutionNotes[noteKey]);
     const blDoc = props.documents.find((document) => document.documentType === "bill_of_lading");
     const plDoc = props.documents.find((document) => document.documentType === "packing_list");
+    const sourceDocuments = props.documents.filter((document) => {
+      const values = valuesByDocument[document.id] ?? document.extractedData;
+      const value = values[signal.field];
+      return value !== null && value !== undefined && value !== ""
+        && !(Array.isArray(value) && value.length === 0);
+    });
     return (
       <article className={"workbench-discrepancy" + (signal.severity === "critical" ? " is-critical" : "") + (resolved ? " is-resolved" : "")} key={noteKey}>
         <div className="workbench-discrepancy-heading">
@@ -759,6 +766,32 @@ export default function DraftReviewWorkbench(props: Props) {
             <div key={key}><span>{key.replaceAll("_", " ")}</span><strong>{Array.isArray(value) ? value.join(", ") : String(value)}</strong></div>
           ))}
         </div>
+        {sourceDocuments.length ? (
+          <div className="workbench-discrepancy-source-links" aria-label={"Original sources for " + signal.title}>
+            <span>Inspect source:</span>
+            {sourceDocuments.map((document) => {
+              const evidence = document.fieldEvidence[signal.field];
+              const hasVisualEvidence = typeof evidence?.page_number === "number"
+                && evidence.bounding_box !== null
+                && evidence.bounding_box !== undefined;
+              const label = document.documentType.replaceAll("_", " ").toUpperCase();
+              return (
+                <button
+                  type="button"
+                  className="workbench-discrepancy-source-link"
+                  key={document.id}
+                  onClick={() => focusField(signal.field, document.id)}
+                  aria-label={"View " + label + " source for " + signal.title}
+                  title={hasVisualEvidence
+                    ? "Open the source page and highlight the stored evidence box."
+                    : "Open the original source. A unique visual evidence box is not available for this field."}
+                >
+                  View {label} source
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         {!resolved && signal.code === "GROSS_WEIGHT_VARIANCE" ? (
           <div className="workbench-resolution-controls">
             {blDoc ? <button type="button" onClick={() => applyResolution(signal, "bill_of_lading")}>Accept BL ({displayValue((valuesByDocument[blDoc.id] ?? blDoc.extractedData).gross_weight)} KG)</button> : null}
@@ -856,36 +889,26 @@ export default function DraftReviewWorkbench(props: Props) {
           </div>
           <div className="workbench-pdf-viewport">
             <div className="workbench-pdf-stage" style={{ width: zoom + "%" }}>
-              <iframe
-                key={sourceDocument.id + ":" + displayedPage}
-                src={"/api/documents/" + sourceDocument.id + "/download?inline=1#page=" + displayedPage}
-                title={"Source PDF " + sourceDocument.fileName + " page " + displayedPage}
-                loading="lazy"
-                referrerPolicy="no-referrer"
+              <DraftPdfEvidenceViewer
+                documentId={sourceDocument.id}
+                fileName={sourceDocument.fileName}
+                sha256={sourceDocument.sha256}
+                pageNumber={displayedPage}
+                boundingBox={evidence?.source_document_id === sourceDocument.id ? boundingBox : null}
+                sourceLine={evidence?.source_line ?? evidence?.raw_snippet ?? null}
+                highlightEvidence={highlightEvidence}
               />
-              {highlightEvidence && boundingBox && evidence?.source_document_id === sourceDocument.id ? (
-                <div
-                  className="workbench-evidence-overlay"
-                  style={{
-                    left: (boundingBox.x * 100) + "%",
-                    top: (boundingBox.y * 100) + "%",
-                    width: (boundingBox.width * 100) + "%",
-                    height: (boundingBox.height * 100) + "%"
-                  }}
-                  aria-label="Selected source-line bounding box"
-                />
-              ) : null}
             </div>
           </div>
           <div className="workbench-source-footnote">
             <span>PRIVATE DOCUMENT</span>
-            <span>Evidence boxes are normalized to page dimensions. PDF viewer rendering can add internal margins; verify the highlighted line against the source.</span>
+            <span>The original PDF is SHA-256 verified before rendering. Evidence is highlighted on the rendered page itself, not positioned over the browser PDF toolbar.</span>
           </div>
         </section>
 
         <section className={"workbench-inspector-pane" + (mobilePane === "fields" ? " mobile-visible" : "")}>
           <div className="workbench-inspector-heading">
-            <div><span>02 / STRUCTURED REVIEW</span><h1>Shipment draft</h1></div>
+            <div><span>02 / STRUCTURED REVIEW</span><h1>Shipment draft</h1><small className="workbench-brand-line">Draft first. Verify next. Commit last.</small></div>
             <span className="workbench-role-chip">{props.role.replaceAll("_", " ")}</span>
           </div>
 

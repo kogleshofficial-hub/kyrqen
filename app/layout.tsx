@@ -4,10 +4,10 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Kyrqen — Freight paperwork, made operational.",
+    default: "Kyrqen — Freight paperwork. Made operational. Draft first. Verify next. Commit last.",
     template: "%s | Kyrqen"
   },
-  description: "Document intelligence for global freight operations. Turn freight documents into structured shipment records that teams can review.",
+  description: "Freight paperwork. Made operational. Draft first. Verify next. Commit last. Source-linked document review and operational checks for global freight teams. Customs outcomes are not guaranteed.",
   metadataBase: new URL("https://kyrqen.io"),
   applicationName: "Kyrqen"
 };

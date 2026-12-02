@@ -12,7 +12,9 @@ export async function GET(
   { params }: { params: Promise<{ documentId: string }> }
 ) {
   const { documentId } = await params;
-  const inline = new URL(request.url).searchParams.get("inline") === "1";
+  const searchParams = new URL(request.url).searchParams;
+  const inline = searchParams.get("inline") === "1";
+  const raw = searchParams.get("raw") === "1";
   if (!UUID_PATTERN.test(documentId)) {
     return NextResponse.json({ error: "Document not found." }, { status: 404 });
   }
@@ -29,7 +31,7 @@ export async function GET(
   // The documents SELECT policy limits this lookup to organizations the user belongs to.
   const { data: document, error: documentError } = await supabase
     .from("documents")
-    .select("storage_path, file_name")
+    .select("storage_path, file_name, content_type, file_size")
     .eq("id", documentId)
     .maybeSingle();
 
@@ -41,9 +43,16 @@ export async function GET(
     );
   }
 
+  if (raw && (document.content_type !== "application/pdf" || document.file_size > 4 * 1024 * 1024)) {
+    return NextResponse.json(
+      { error: "This source is not an eligible PDF preview." },
+      { status: 415, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   const { data: signed, error: signingError } = await supabase.storage
     .from(BUCKET)
-    .createSignedUrl(document.storage_path, 120, { download: inline ? false : document.file_name });
+    .createSignedUrl(document.storage_path, 120, { download: inline || raw ? false : document.file_name });
 
   if (signingError || !signed?.signedUrl) {
     console.error("[Kyrqen] Private document signing failed:", signingError?.name ?? "unknown");
@@ -51,6 +60,55 @@ export async function GET(
       { error: "This document could not be downloaded right now." },
       { status: 502, headers: { "Cache-Control": "no-store" } }
     );
+  }
+
+  if (raw) {
+    try {
+      const sourceResponse = await fetch(signed.signedUrl, {
+        method: "GET",
+        cache: "no-store",
+        signal: request.signal
+      });
+      if (!sourceResponse.ok) {
+        return NextResponse.json(
+          { error: "The source file could not be retrieved." },
+          { status: 502, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+
+      const sourceBytes = await sourceResponse.arrayBuffer();
+      if (sourceBytes.byteLength === 0 || sourceBytes.byteLength > 4 * 1024 * 1024
+        || sourceBytes.byteLength !== document.file_size) {
+        return NextResponse.json(
+          { error: "The stored source size does not match its document record." },
+          { status: 502, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+
+      return new NextResponse(sourceBytes, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Length": String(sourceBytes.byteLength),
+          "Content-Disposition": "inline",
+          "Cache-Control": "private, no-store, max-age=0",
+          "Referrer-Policy": "no-referrer",
+          "X-Content-Type-Options": "nosniff"
+        }
+      });
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        return NextResponse.json(
+          { error: "The source request was cancelled." },
+          { status: 499, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+      console.error("[Kyrqen] Private document preview failed.");
+      return NextResponse.json(
+        { error: "The source preview could not be retrieved." },
+        { status: 502, headers: { "Cache-Control": "no-store" } }
+      );
+    }
   }
 
   const response = NextResponse.redirect(signed.signedUrl, 302);
