@@ -1572,3 +1572,12 @@ button, a { -webkit-tap-highlight-color: transparent; }
   font-size: 7px;
   line-height: 1.65;
 }
+
+.workbench-brand-line {
+  display: block;
+  margin-top: 4px;
+  color: #718196;
+  font-size: 7px;
+  font-weight: 650;
+  letter-spacing: .45px;
+}
