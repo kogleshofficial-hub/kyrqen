@@ -611,6 +611,91 @@ begin
 end;
 $trade_risk_guard$;
 
+create or replace function private.get_kyrqen_customs_preflight_state_impl(
+  p_document_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := (select auth.uid());
+  v_document public.documents%rowtype;
+  v_run public.document_customs_preflight_runs%rowtype;
+  v_fingerprint text;
+begin
+  if v_actor is null then
+    raise exception using errcode = '42501', message = 'Authentication required.';
+  end if;
+  if p_document_id is null then
+    raise exception using errcode = '22023', message = 'A document identifier is required.';
+  end if;
+
+  select d.* into v_document
+    from public.documents as d
+   where d.id = p_document_id;
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Document not found.';
+  end if;
+  if not private.is_org_member(
+    v_document.organization_id,
+    array['owner','admin','org_admin','ops','senior_operator','junior_clerk','finance','viewer','auditor']::public.organization_role[]
+  ) then
+    raise exception using errcode = '42501', message = 'Workspace membership required.';
+  end if;
+
+  v_fingerprint := pg_catalog.md5(
+    coalesce(v_document.extracted_data::text, 'null') || '|'
+    || coalesce(v_document.field_evidence::text, 'null')
+  );
+
+  select p.* into v_run
+    from public.document_customs_preflight_runs as p
+   where p.organization_id = v_document.organization_id
+     and p.document_id = v_document.id
+   order by p.created_at desc, p.id desc
+   limit 1;
+
+  if not found then
+    return pg_catalog.jsonb_build_object(
+      'document_id', v_document.id,
+      'is_current', false,
+      'run_id', null,
+      'status', null,
+      'findings', '[]'::jsonb,
+      'created_at', null
+    );
+  end if;
+
+  return pg_catalog.jsonb_build_object(
+    'document_id', v_document.id,
+    'is_current', v_run.extraction_fingerprint = v_fingerprint,
+    'run_id', v_run.id,
+    'status', v_run.status,
+    'findings', v_run.findings,
+    'created_at', v_run.created_at
+  );
+end;
+$function$;
+
+revoke all on function private.get_kyrqen_customs_preflight_state_impl(uuid) from public, anon;
+grant execute on function private.get_kyrqen_customs_preflight_state_impl(uuid) to authenticated;
+
+create or replace function public.get_kyrqen_customs_preflight_state(
+  p_document_id uuid
+)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $function$
+  select private.get_kyrqen_customs_preflight_state_impl(p_document_id);
+$function$;
+
+revoke all on function public.get_kyrqen_customs_preflight_state(uuid) from public, anon;
+grant execute on function public.get_kyrqen_customs_preflight_state(uuid) to authenticated;
+
 comment on table public.organization_trade_risk_rules is
   'Tenant-managed, source-attributed trade risk rules. Matches are leads for human review, not legal sanctions determinations.';
 comment on table public.organization_tariff_entries is
