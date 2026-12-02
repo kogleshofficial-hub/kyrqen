@@ -528,6 +528,8 @@ as $function$
 declare
   v_actor uuid := (select auth.uid());
   v_run public.document_customs_preflight_runs%rowtype;
+  v_document public.documents%rowtype;
+  v_risk_revision bigint;
   v_note text := pg_catalog.btrim(coalesce(p_decision_note, ''));
   v_result public.document_trade_risk_decisions%rowtype;
 begin
@@ -550,6 +552,29 @@ begin
    for update;
   if not found then
     raise exception using errcode = 'P0002', message = 'Preflight run not found.';
+  end if;
+
+  select d.* into v_document
+    from public.documents as d
+   where d.id = v_run.document_id
+     and d.organization_id = v_run.organization_id
+   for share;
+  if not found or v_document.extraction_review_status <> 'pending' or v_document.shipment_id is not null then
+    raise exception using errcode = '55000', message = 'Trade-risk decisions can only be recorded against a pending, uncommitted document.';
+  end if;
+
+  select revision into v_risk_revision
+    from public.organization_trade_risk_rule_versions
+   where organization_id = v_run.organization_id
+   for share;
+  if not found
+     or v_run.risk_reference_revision is distinct from v_risk_revision
+     or v_run.extraction_fingerprint is distinct from pg_catalog.md5(
+       coalesce(v_document.extracted_data::text, 'null') || '|'
+       || coalesce(v_document.field_evidence::text, 'null')
+     ) then
+    raise exception using errcode = '40001',
+      message = 'This preflight is stale because the document or trade-risk references changed. Rerun preflight before recording a disposition.';
   end if;
 
   if not private.is_org_member(
