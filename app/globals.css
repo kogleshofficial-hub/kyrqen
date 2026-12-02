@@ -1679,3 +1679,79 @@ button, a { -webkit-tap-highlight-color: transparent; }
   line-height: 1.55;
 }
 .scan-review-recorded strong { color: #a9d2b8; }
+
+ 
+/* Phase 2 — financial protection workspace */
+.protection-main { padding-top: 32px; }
+.protection-workbench { display: flex; flex-direction: column; gap: 34px; }
+.protection-intro { padding: 25px 28px; background: radial-gradient(ellipse at 90% 15%, rgba(230,109,76,.10), transparent 42%), #101720; }
+.protection-intro h1 { margin: 14px 0 7px; font-size: clamp(25px, 3vw, 35px); letter-spacing: -1.2px; }
+.protection-intro p { margin: 0; color: #c4ced9; font-size: 13px; line-height: 1.7; }
+.protection-intro small { display: block; margin-top: 11px; color: #8392a3; font-size: 10px; line-height: 1.7; }
+.protection-message, .protection-error { padding: 12px 15px; border-radius: 7px; font-size: 12px; line-height: 1.6; }
+.protection-message { border: 1px solid rgba(120,198,163,.28); color: #abd9c1; background: rgba(120,198,163,.07); }
+.protection-error { border: 1px solid rgba(230,109,76,.32); color: #ffb49e; background: rgba(230,109,76,.08); }
+.protection-section { display: flex; flex-direction: column; gap: 15px; }
+.protection-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.protection-heading h2 { margin: 7px 0 0; font-size: 21px; letter-spacing: -.7px; }
+.protection-heading > span, .protection-heading small { color: #8594a6; font-size: 10px; }
+.protection-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; align-items: start; }
+.protection-card { padding: 20px; overflow: visible; }
+.protection-card h3 { margin: 0 0 9px; font-size: 14px; }
+.protection-card > p { margin: 0 0 15px; color: #8998a8; font-size: 11px; line-height: 1.7; }
+.protection-card > small { display: block; margin-top: 14px; color: #7c8b9c; font-size: 10px; line-height: 1.65; }
+.protection-card form { display: flex; flex-direction: column; gap: 12px; margin-top: 15px; }
+.protection-card label, .protection-email-draft label { display: flex; flex-direction: column; gap: 6px; color: #aab6c3; font-size: 10px; font-weight: 700; }
+.protection-card input, .protection-card select, .protection-card textarea, .protection-email-draft input, .protection-email-draft textarea {
+  width: 100%; min-width: 0; border: 1px solid rgba(161,178,198,.19); border-radius: 6px;
+  color: #e7edf3; background: #090e15; padding: 10px 11px; outline: none; font-size: 11px;
+}
+.protection-card input, .protection-card select, .protection-email-draft input { min-height: 38px; }
+.protection-card textarea, .protection-email-draft textarea { resize: vertical; line-height: 1.6; }
+.protection-card input:focus, .protection-card select:focus, .protection-card textarea:focus { border-color: #d17a5c; box-shadow: 0 0 0 3px rgba(209,122,92,.09); }
+.protection-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.protection-checkbox { flex-direction: row !important; align-items: flex-start; line-height: 1.6; }
+.protection-checkbox input { width: auto; min-height: auto; margin-top: 2px; }
+.protection-inline-form { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.protection-inline-form label { flex: 1 1 290px; }
+.protection-list { display: flex; flex-direction: column; gap: 0; }
+.protection-list-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.protection-list-item:last-child { border-bottom: 0; }
+.protection-list-item > div { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.protection-list-item strong { color: #e2e8ef; font-size: 11px; line-height: 1.5; }
+.protection-list-item small { color: #8391a2; font-size: 9px; line-height: 1.5; }
+.protection-source { text-align: right; max-width: 48%; }
+.protection-countdown { text-align: right; }
+.protection-countdown strong { color: #f0ad8f; }
+.protection-empty { padding: 18px; color: #8493a4; font-size: 11px; line-height: 1.7; }
+.protection-alert-action { flex-direction: row !important; align-items: center; }
+.protection-alert-action span { color: #9aa8b7; font-size: 10px; }
+.protection-risk-item { display: flex; flex-direction: column; gap: 12px; }
+.protection-pill { border-radius: 20px; padding: 6px 9px; font-size: 9px; white-space: nowrap; }
+.protection-pill.is-hold { border: 1px solid rgba(230,109,76,.4); color: #f1a58c; background: rgba(230,109,76,.08); }
+.protection-pill.is-cleared { border: 1px solid rgba(120,198,163,.3); color: #9ed1b8; background: rgba(120,198,163,.07); }
+.protection-finding { padding: 10px 12px; border-left: 2px solid #d17a5c; background: rgba(230,109,76,.045); }
+.protection-finding strong { font-size: 10px; color: #efaa91; }
+.protection-finding p { margin: 5px 0; color: #bac5d0; font-size: 10px; line-height: 1.65; }
+.protection-finding small, .protection-decision { color: #8594a5; font-size: 9px; line-height: 1.6; }
+.protection-suggestions { margin-top: 16px; padding-top: 15px; border-top: 1px solid var(--line); }
+.protection-suggestions > strong { color: #e2e8ef; font-size: 11px; }
+.protection-suggestions > p { color: #8796a6; font-size: 10px; line-height: 1.6; }
+.protection-suggestions > small { display: block; margin-top: 10px; color: #8493a4; font-size: 9px; line-height: 1.65; }
+.protection-email-draft { display: flex; flex-direction: column; gap: 12px; margin-top: 18px; padding-top: 15px; border-top: 1px solid var(--line); }
+.protection-email-draft .protection-heading { margin-bottom: 2px; color: #e6edf4; font-size: 11px; }
+.protection-email-draft > small { color: #8795a5; font-size: 9px; line-height: 1.6; }
+.protection-footnote { padding: 15px 18px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.015); }
+.protection-footnote strong { color: #d6dfe8; font-size: 11px; }
+.protection-footnote p { margin: 7px 0 0; color: #8291a2; font-size: 10px; line-height: 1.7; }
+
+@media (max-width: 760px) {
+  .protection-grid { grid-template-columns: 1fr; }
+  .protection-heading { align-items: flex-start; }
+  .protection-form-row { grid-template-columns: 1fr; }
+  .protection-list-item { flex-direction: column; }
+  .protection-source, .protection-countdown { text-align: left; max-width: none; }
+  .protection-alert-action { flex-direction: column !important; align-items: flex-start; }
+  .protection-email-draft .protection-heading { flex-direction: column; align-items: flex-start; }
+  .protection-inline-form { align-items: stretch; }
+}
