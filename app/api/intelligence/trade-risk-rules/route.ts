@@ -18,6 +18,7 @@ const RuleSchema = z.object({
   sourceUrl: z.string().url().refine((value) => value.startsWith("https://"), "Source URL must use HTTPS.").nullable().optional(),
   sourceVersion: z.string().trim().min(1).max(100),
   sourceUpdatedAt: z.string().datetime({ offset: true }).nullable().optional(),
+  licenseAttestation: z.string().trim().min(20).max(2000),
   effectiveFrom: z.string().date().nullable().optional(),
   effectiveUntil: z.string().date().nullable().optional(),
   reviewNote: z.string().trim().max(1000).nullable().optional()
@@ -83,6 +84,9 @@ export async function POST(request: Request) {
     source_url: value.sourceUrl || null,
     source_version: value.sourceVersion,
     source_updated_at: value.sourceUpdatedAt || null,
+    license_attestation: value.licenseAttestation,
+    rights_confirmed_by: user.id,
+    rights_confirmed_at: new Date().toISOString(),
     effective_from: value.effectiveFrom || null,
     effective_until: value.effectiveUntil || null,
     review_note: value.reviewNote || null,
