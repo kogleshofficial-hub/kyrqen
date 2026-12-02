@@ -748,6 +748,12 @@ export default function DraftReviewWorkbench(props: Props) {
     const resolved = Boolean(resolutionNotes[noteKey]);
     const blDoc = props.documents.find((document) => document.documentType === "bill_of_lading");
     const plDoc = props.documents.find((document) => document.documentType === "packing_list");
+    const sourceDocuments = props.documents.filter((document) => {
+      const values = valuesByDocument[document.id] ?? document.extractedData;
+      const value = values[signal.field];
+      return value !== null && value !== undefined && value !== ""
+        && !(Array.isArray(value) && value.length === 0);
+    });
     return (
       <article className={"workbench-discrepancy" + (signal.severity === "critical" ? " is-critical" : "") + (resolved ? " is-resolved" : "")} key={noteKey}>
         <div className="workbench-discrepancy-heading">
@@ -760,6 +766,32 @@ export default function DraftReviewWorkbench(props: Props) {
             <div key={key}><span>{key.replaceAll("_", " ")}</span><strong>{Array.isArray(value) ? value.join(", ") : String(value)}</strong></div>
           ))}
         </div>
+        {sourceDocuments.length ? (
+          <div className="workbench-discrepancy-source-links" aria-label={"Original sources for " + signal.title}>
+            <span>Inspect source:</span>
+            {sourceDocuments.map((document) => {
+              const evidence = document.fieldEvidence[signal.field];
+              const hasVisualEvidence = typeof evidence?.page_number === "number"
+                && evidence.bounding_box !== null
+                && evidence.bounding_box !== undefined;
+              const label = document.documentType.replaceAll("_", " ").toUpperCase();
+              return (
+                <button
+                  type="button"
+                  className="workbench-discrepancy-source-link"
+                  key={document.id}
+                  onClick={() => focusField(signal.field, document.id)}
+                  aria-label={"View " + label + " source for " + signal.title}
+                  title={hasVisualEvidence
+                    ? "Open the source page and highlight the stored evidence box."
+                    : "Open the original source. A unique visual evidence box is not available for this field."}
+                >
+                  View {label} source
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         {!resolved && signal.code === "GROSS_WEIGHT_VARIANCE" ? (
           <div className="workbench-resolution-controls">
             {blDoc ? <button type="button" onClick={() => applyResolution(signal, "bill_of_lading")}>Accept BL ({displayValue((valuesByDocument[blDoc.id] ?? blDoc.extractedData).gross_weight)} KG)</button> : null}
