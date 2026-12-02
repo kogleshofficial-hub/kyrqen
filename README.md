@@ -4,7 +4,7 @@
 
 Kyrqen is an early-stage document-first workspace for freight operations. It combines auditable local PDF text parsing, optional hosted AI extraction, freight-specific validation and shipment discrepancy checks.
 
-The long-term direction is an intelligence layer for global trade. The current application is a prototype; it is not autonomous customs processing or a certified enterprise freight platform.
+The long-term direction is an intelligence layer for global trade. “Zero customs surprises” is the product ambition, not a guarantee of customs clearance or an assurance that every fee, fine or delay can be prevented. The current application is an early-stage workspace; it is not autonomous customs processing or a certified enterprise freight platform.
 
 ## Current capabilities
 
