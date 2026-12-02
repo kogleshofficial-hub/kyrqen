@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
+import { dynamicTable } from "@/lib/supabase/dynamic";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -55,15 +56,59 @@ export async function POST(request: Request) {
 
   const extracted = record(document.extracted_data);
   const specific = record(extracted.document_specific_fields);
+  const [shipmentResult, riskResult] = await Promise.all([
+    document.shipment_id
+      ? supabase.from("shipments")
+          .select("shipper, consignee, notify_party, carrier, vessel_or_flight_number, origin_port, destination_port, cargo_description, gross_weight, package_count, declared_value, declared_currency, incoterms, freight_payment_terms, hs_codes")
+          .eq("id", document.shipment_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    dynamicTable(supabase, "organization_trade_risk_rules")
+      .select("id, subject_type, rule_kind, match_value, normalized_value, jurisdiction, source_name, source_url, source_version, source_updated_at, active")
+      .eq("organization_id", document.organization_id)
+      .eq("active", true)
+      .limit(1000)
+  ]);
+
+  if (shipmentResult.error || riskResult.error) {
+    return NextResponse.json({ error: "Trade preflight data could not be loaded completely." }, { status: 500 });
+  }
+
+  const shipment = record(shipmentResult.data);
+  const riskRules = Array.isArray(riskResult.data)
+    ? riskResult.data as Array<{
+      id: string;
+      subject_type: "entity" | "vessel" | "port" | "country";
+      rule_kind: "sanctions" | "restricted_port" | "restricted_country" | "internal_watchlist";
+      match_value: string;
+      normalized_value: string;
+      jurisdiction: string | null;
+      source_name: string;
+      source_url: string | null;
+      source_version: string;
+      source_updated_at: string | null;
+      active: boolean;
+    }>
+    : [];
+
   const result = runCustomsPreflight({
-    cargoDescription: extracted.cargo_description,
+    cargoDescription: extracted.cargo_description ?? shipment.cargo_description,
     countryOfOrigin: extracted.origin_country ?? specific.origin_country,
-    incoterms: extracted.incoterms ?? extracted.trade_terms,
-    freightPaymentTerms: extracted.freight_payment_terms,
-    hsCodes: extracted.hs_codes,
+    destinationCountry: extracted.destination_country ?? null,
+    incoterms: extracted.incoterms ?? extracted.trade_terms ?? shipment.incoterms,
+    freightPaymentTerms: extracted.freight_payment_terms ?? shipment.freight_payment_terms,
+    hsCodes: extracted.hs_codes ?? shipment.hs_codes,
     lineItems: extracted.line_items,
-    declaredValue: extracted.declared_value,
-    declaredCurrency: extracted.declared_currency
+    declaredValue: extracted.declared_value ?? shipment.declared_value,
+    declaredCurrency: extracted.declared_currency ?? shipment.declared_currency,
+    shipper: extracted.shipper ?? shipment.shipper,
+    consignee: extracted.consignee ?? shipment.consignee,
+    originPort: extracted.origin_port ?? shipment.origin_port,
+    destinationPort: extracted.destination_port ?? shipment.destination_port,
+    vessel: extracted.vessel_or_flight_number ?? shipment.vessel_or_flight_number,
+    grossWeight: extracted.gross_weight ?? shipment.gross_weight,
+    packageCount: extracted.package_count ?? shipment.package_count,
+    riskRules
   });
 
   const auditTable = (supabase as unknown as {
