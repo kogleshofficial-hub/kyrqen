@@ -53,6 +53,7 @@ create policy trade_risk_rules_operator_insert
   on public.organization_trade_risk_rules for insert to authenticated
   with check (
     created_by = (select auth.uid())
+    and rights_confirmed_by = (select auth.uid())
     and private.is_org_member(organization_id, array['owner','admin','org_admin','ops','senior_operator']::public.organization_role[])
   );
 
@@ -62,6 +63,7 @@ create policy trade_risk_rules_operator_update
   using (private.is_org_member(organization_id, array['owner','admin','org_admin','ops','senior_operator']::public.organization_role[]))
   with check (
     updated_by = (select auth.uid())
+    and rights_confirmed_by = (select auth.uid())
     and private.is_org_member(organization_id, array['owner','admin','org_admin','ops','senior_operator']::public.organization_role[])
   );
 
