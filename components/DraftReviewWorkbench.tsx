@@ -14,6 +14,7 @@ import {
 } from "@/src/lib/freight-validation";
 import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
 import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
+import DraftPdfEvidenceViewer from "@/components/DraftPdfEvidenceViewer";
 
 export type DraftEvidence = {
   source_line?: string;
@@ -856,30 +857,20 @@ export default function DraftReviewWorkbench(props: Props) {
           </div>
           <div className="workbench-pdf-viewport">
             <div className="workbench-pdf-stage" style={{ width: zoom + "%" }}>
-              <iframe
-                key={sourceDocument.id + ":" + displayedPage}
-                src={"/api/documents/" + sourceDocument.id + "/download?inline=1#page=" + displayedPage}
-                title={"Source PDF " + sourceDocument.fileName + " page " + displayedPage}
-                loading="lazy"
-                referrerPolicy="no-referrer"
+              <DraftPdfEvidenceViewer
+                documentId={sourceDocument.id}
+                fileName={sourceDocument.fileName}
+                sha256={sourceDocument.sha256}
+                pageNumber={displayedPage}
+                boundingBox={evidence?.source_document_id === sourceDocument.id ? boundingBox : null}
+                sourceLine={evidence?.source_line ?? evidence?.raw_snippet ?? null}
+                highlightEvidence={highlightEvidence}
               />
-              {highlightEvidence && boundingBox && evidence?.source_document_id === sourceDocument.id ? (
-                <div
-                  className="workbench-evidence-overlay"
-                  style={{
-                    left: (boundingBox.x * 100) + "%",
-                    top: (boundingBox.y * 100) + "%",
-                    width: (boundingBox.width * 100) + "%",
-                    height: (boundingBox.height * 100) + "%"
-                  }}
-                  aria-label="Selected source-line bounding box"
-                />
-              ) : null}
             </div>
           </div>
           <div className="workbench-source-footnote">
             <span>PRIVATE DOCUMENT</span>
-            <span>Evidence boxes are normalized to page dimensions. PDF viewer rendering can add internal margins; verify the highlighted line against the source.</span>
+            <span>The original PDF is SHA-256 verified before rendering. Evidence is highlighted on the rendered page itself, not positioned over the browser PDF toolbar.</span>
           </div>
         </section>
 
