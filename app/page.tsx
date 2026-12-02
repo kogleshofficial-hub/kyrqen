@@ -67,6 +67,7 @@ export default function HomePage() {
             <Link className="button button-primary button-large" href="/signup">Create your workspace <span aria-hidden="true">↗</span></Link>
             <InteractiveDemoLink />
           </div>
+          <p className="hero-footnote">Draft first. Verify next. Commit last. Zero customs surprises.</p>
           <p className="hero-footnote">For freight forwarders, customs brokers and logistics operations teams.</p>
         </div>
 
