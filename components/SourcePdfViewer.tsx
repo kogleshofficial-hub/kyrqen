@@ -82,7 +82,8 @@ export default function SourcePdfViewer({
   }, [documentId]);
 
   useEffect(() => {
-    if (!pdf) return;
+    const documentProxy = pdf;
+    if (!documentProxy) return;
     let active = true;
     setRendering(true);
     setImageSource(null);
@@ -91,11 +92,11 @@ export default function SourcePdfViewer({
 
     async function renderSelectedPage() {
       try {
-        const safePageNumber = Math.max(1, Math.min(currentPage, pdf.numPages));
-        const page = await pdf.getPage(safePageNumber);
+        const safePageNumber = Math.max(1, Math.min(currentPage, documentProxy.numPages));
+        const page = await documentProxy.getPage(safePageNumber);
         const viewport = page.getViewport({ scale: 1 });
         const scale = Math.max(1.25, Math.min(1.6, 1.25 * (zoom / 100)));
-        const rendered = await renderPageAsImage(pdf, safePageNumber, { scale, toDataURL: true });
+        const rendered = await renderPageAsImage(documentProxy, safePageNumber, { scale, toDataURL: true });
         if (!active) return;
         setImageSize({
           width: Math.max(1, Math.round(viewport.width * scale)),
