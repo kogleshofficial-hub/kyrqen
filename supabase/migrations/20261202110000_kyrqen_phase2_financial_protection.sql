@@ -746,6 +746,11 @@ begin
     || coalesce(v_document.field_evidence::text, 'null')
   );
 
+  select revision into v_risk_revision
+    from public.organization_trade_risk_rule_versions
+   where organization_id = v_document.organization_id;
+  if not found then v_risk_revision := -1; end if;
+
   select p.* into v_run
     from public.document_customs_preflight_runs as p
    where p.organization_id = v_document.organization_id
@@ -766,7 +771,8 @@ begin
 
   return pg_catalog.jsonb_build_object(
     'document_id', v_document.id,
-    'is_current', v_run.extraction_fingerprint = v_fingerprint,
+    'is_current', v_run.extraction_fingerprint = v_fingerprint
+      and v_run.risk_reference_revision = v_risk_revision,
     'run_id', v_run.id,
     'status', v_run.status,
     'findings', v_run.findings,
@@ -812,6 +818,7 @@ declare
   v_document public.documents%rowtype;
   v_run public.document_customs_preflight_runs%rowtype;
   v_fingerprint text;
+  v_current_risk_revision bigint;
 begin
   if v_actor is null then
     raise exception using errcode = '42501', message = 'Authentication required.';
