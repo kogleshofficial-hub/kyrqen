@@ -81,6 +81,7 @@ const ShipmentExtractionSchema = z.object({
     "commercial_invoice",
     "packing_list",
     "customs_declaration",
+    "certificate_of_origin",
     "consignment_note",
     "delivery_order",
     "air_waybill",
@@ -88,6 +89,8 @@ const ShipmentExtractionSchema = z.object({
     "unknown"
   ]),
   classification_source: z.enum(["document_heading", "file_name", "unclassified", "ai_model"]),
+  scanned_page_numbers: z.array(z.number().int().min(1).max(40)).max(40).default([]),
+  ocr_status: z.enum(["not_assessed", "required_not_configured"]).default("not_assessed"),
   shipment_reference: z.string().nullable(),
   bill_of_lading_number: z.string().nullable(),
   house_bill_of_lading_number: z.string().nullable(),
@@ -221,6 +224,8 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
   return {
     document_type: data.document_type,
     classification_source: data.classification_source,
+    scanned_page_numbers: data.scanned_page_numbers,
+    ocr_status: data.ocr_status,
     shipment_reference: cleanText(data.shipment_reference) ?? preferredReference,
     bill_of_lading_number: cleanText(data.bill_of_lading_number)?.toUpperCase() ?? null,
     house_bill_of_lading_number: cleanText(data.house_bill_of_lading_number)?.toUpperCase() ?? null,
@@ -274,6 +279,7 @@ const ProviderShipmentFieldsSchema = z.object({
     "commercial_invoice",
     "packing_list",
     "customs_declaration",
+    "certificate_of_origin",
     "consignment_note",
     "delivery_order",
     "air_waybill",
@@ -330,7 +336,7 @@ const providerJsonSchema = {
   properties: {
     document_type: {
       type: "string",
-      enum: ["bill_of_lading", "commercial_invoice", "packing_list", "customs_declaration", "consignment_note", "delivery_order", "air_waybill", "other", "unknown"]
+      enum: ["bill_of_lading", "commercial_invoice", "packing_list", "customs_declaration", "certificate_of_origin", "consignment_note", "delivery_order", "air_waybill", "other", "unknown"]
     },
     tracking_number: { anyOf: [{ type: "string" }, { type: "null" }] },
     carrier: { anyOf: [{ type: "string" }, { type: "null" }] },

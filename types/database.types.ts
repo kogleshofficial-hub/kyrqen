@@ -1497,6 +1497,7 @@ export const Constants = {
         "commercial_invoice",
         "packing_list",
         "customs_declaration",
+        "certificate_of_origin",
         "consignment_note",
         "delivery_order",
         "air_waybill",

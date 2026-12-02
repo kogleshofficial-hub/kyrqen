@@ -1,4 +1,5 @@
-import { extractText, extractTextItems, getDocumentProxy } from "unpdf";
+import { extractImages, extractText, extractTextItems, getDocumentProxy } from "unpdf";
+import { looksLikeFullPageScan } from "@/lib/extraction/scanDetection";
 import { parseFreightDocumentText } from "@/lib/extraction/freightText";
 import { parseTradeDocumentFields, type TradeDocumentEvidence } from "@/lib/extraction/tradeDocumentParser";
 import { resolvePdfFieldEvidence, type ResolvedFieldEvidence } from "@/lib/extraction/pdfEvidence";
@@ -11,6 +12,8 @@ type BaseParse = ReturnType<typeof parseFreightDocumentText>;
 export type DeterministicPdfParseResult = Omit<BaseParse, "extraction" | "fieldEvidence"> & {
   extraction: BaseParse["extraction"] & {
     document_specific_fields: ReturnType<typeof parseTradeDocumentFields>["document_specific_fields"];
+    scanned_page_numbers: number[];
+    ocr_status: "not_assessed" | "required_not_configured";
     line_items: Array<{
       description: string;
       quantity: number | null;
@@ -121,12 +124,41 @@ export async function parseFreightPdfDeterministically(
     ...tradeResult.fieldEvidence
   };
   const fieldEvidence = resolvePdfFieldEvidence(sourceEvidence, positionedPages);
+  const scannedPageNumbers: number[] = [];
+
+  // Inspect only text-poor pages to keep image decoding bounded. This detects
+  // likely full-page raster scans; it does not recognize text from the pixels.
+  for (const page of positionedPages) {
+    const visibleTextLength = page.items.reduce((total, item) => total + item.str.trim().length, 0);
+    if (visibleTextLength >= 40) continue;
+    try {
+      const images = await extractImages(pdf, page.page_number);
+      if (looksLikeFullPageScan({
+        pageNumber: page.page_number,
+        textLength: visibleTextLength,
+        pageWidth: page.width,
+        pageHeight: page.height,
+        images
+      })) scannedPageNumbers.push(page.page_number);
+    } catch {
+      // A decoder failure must never be interpreted as proof that a page is text-based.
+      continue;
+    }
+  }
+
+  const warnings = [...freightResult.warnings];
+  if (scannedPageNumbers.length > 0) {
+    warnings.push("Likely scanned or image-only content detected on page(s) " + scannedPageNumbers.join(", ") + ". OCR is not configured; manually inspect these pages before approval.");
+  }
 
   return {
     ...freightResult,
+    warnings,
     extraction: {
       ...freightResult.extraction,
       document_specific_fields: tradeResult.document_specific_fields,
+      scanned_page_numbers: scannedPageNumbers,
+      ocr_status: scannedPageNumbers.length > 0 ? "required_not_configured" : "not_assessed",
       line_items: []
     },
     fieldEvidence,

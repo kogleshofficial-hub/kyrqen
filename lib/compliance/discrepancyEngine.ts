@@ -115,7 +115,11 @@ function labelForDocument(type: string): string {
     bill_of_lading: "Bill of Lading",
     commercial_invoice: "Commercial Invoice",
     packing_list: "Packing List",
-    customs_declaration: "Customs Declaration"
+    customs_declaration: "Customs Declaration",
+    certificate_of_origin: "Certificate of Origin",
+    consignment_note: "Consignment Note",
+    air_waybill: "Air Waybill",
+    delivery_order: "Delivery Order"
   };
   return labels[type] ?? type.replaceAll("_", " ");
 }
@@ -123,6 +127,32 @@ function labelForDocument(type: string): string {
 function relativeVariancePercent(left: number, right: number): number {
   const denominator = Math.max(Math.abs(left), Math.abs(right));
   return denominator === 0 ? 0 : Math.abs(left - right) / denominator * 100;
+}
+
+function normalizedCurrency(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : null;
+}
+
+function incotermCode(data: Record<string, unknown>): string | null {
+  const raw = data.incoterms ?? data.trade_terms;
+  if (typeof raw !== "string") return null;
+  return raw.toUpperCase().match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/)?.[1] ?? null;
+}
+
+function partyValue(data: Record<string, unknown>, fieldKey: string): unknown {
+  const nested = data.document_specific_fields;
+  const specific = nested && typeof nested === "object" && !Array.isArray(nested)
+    ? nested as Record<string, unknown>
+    : {};
+  if (fieldKey === "shipper") {
+    return data.shipper ?? specific.supplier_name ?? specific.manufacturer_name;
+  }
+  if (fieldKey === "consignee") {
+    return data.consignee ?? specific.buyer_name;
+  }
+  return data[fieldKey];
 }
 
 function makePairFinding(
@@ -249,7 +279,9 @@ export function runShipmentDiscrepancyAudit(
             : field.key === "measurement_cbm" ? "CBM"
               : field.unit;
 
-          findings.push(makePairFinding(
+          const signedDifference = rightValue - leftValue;
+          const signedDifferenceText = `${signedDifference > 0 ? "+" : ""}${signedDifference.toFixed(2)}`;
+          const finding = makePairFinding(
             isWeight ? "CROSS_DOCUMENT_WEIGHT_VARIANCE" : "CROSS_DOCUMENT_NUMERIC_VARIANCE",
             field.key,
             field.title,
@@ -260,37 +292,35 @@ export function runShipmentDiscrepancyAudit(
             { value: Number(rightValue.toFixed(3)), unit: rightUnit, source_value: rightData[field.key], source_unit: rightUnitValue ?? null },
             "warning",
             isWeight
-              ? `${field.title} differs by ${absoluteDifference.toFixed(2)} kg (${variance.toFixed(2)}%). Flagged because the difference exceeds 5 kg or ${tolerancePercent.toFixed(2)}%. Confirm both source documents and units.`
-              : `${field.title} is ${variance.toFixed(2)}%, above the configured ${tolerancePercent.toFixed(2)}% review tolerance. Confirm both source documents and their units.`
-          ));
+              ? `${field.title} has a signed delta of ${signedDifferenceText} kg from ${labelForDocument(leftDoc.document_type)} to ${labelForDocument(rightDoc.document_type)} (absolute difference ${absoluteDifference.toFixed(2)} kg; ${variance.toFixed(2)}%). Flagged because the difference exceeds 5 kg or ${tolerancePercent.toFixed(2)}%. Confirm both source documents and units.`
+              : `${field.title} has a signed delta of ${signedDifferenceText} ${leftUnit} from ${labelForDocument(leftDoc.document_type)} to ${labelForDocument(rightDoc.document_type)} (${variance.toFixed(2)}%), above the configured ${tolerancePercent.toFixed(2)}% review tolerance. Confirm both source documents and their units.`
+          );
+          finding.observed_values.delta = {
+            value: Number(signedDifference.toFixed(3)),
+            direction: "right_minus_left",
+            unit: leftUnit
+          };
+          finding.observed_values.absolute_difference = Number(absoluteDifference.toFixed(3));
+          findings.push(finding);
         }
       }
     }
   }
 
-  const identityPairs: Array<[string, string, string, string]> = [
-    ["bill_of_lading", "commercial_invoice", "shipper", "Shipper name differs between the Bill of Lading and Commercial Invoice."],
-    ["bill_of_lading", "commercial_invoice", "consignee", "Consignee name differs between the Bill of Lading and Commercial Invoice."],
-    ["bill_of_lading", "packing_list", "shipper", "Shipper name differs between the Bill of Lading and Packing List."],
-    ["bill_of_lading", "packing_list", "consignee", "Consignee name differs between the Bill of Lading and Packing List."],
-    ["bill_of_lading", "consignment_note", "shipper", "Shipper name differs between the Bill of Lading and Consignment Note."],
-    ["bill_of_lading", "consignment_note", "consignee", "Consignee name differs between the Bill of Lading and Consignment Note."],
-    ["commercial_invoice", "consignment_note", "shipper", "Seller / shipper name differs between the Commercial Invoice and Consignment Note."],
-    ["commercial_invoice", "consignment_note", "consignee", "Buyer / consignee name differs between the Commercial Invoice and Consignment Note."]
-  ];
-
-  for (const [leftType, rightType, fieldKey, description] of identityPairs) {
-    const leftDocs = validDocuments.filter((doc) => doc.document_type === leftType);
-    const rightDocs = validDocuments.filter((doc) => doc.document_type === rightType);
-
-    for (const leftDoc of leftDocs) {
-      for (const rightDoc of rightDocs) {
-        const leftValue = leftDoc.extracted_data?.[fieldKey];
-        const rightValue = rightDoc.extracted_data?.[fieldKey];
+  // Compare parties across each distinct document type, including Certificates of Origin.
+  for (let leftIndex = 0; leftIndex < validDocuments.length; leftIndex += 1) {
+    const leftDoc = validDocuments[leftIndex];
+    const leftData = leftDoc.extracted_data ?? {};
+    for (let rightIndex = leftIndex + 1; rightIndex < validDocuments.length; rightIndex += 1) {
+      const rightDoc = validDocuments[rightIndex];
+      if (leftDoc.document_type === rightDoc.document_type) continue;
+      const rightData = rightDoc.extracted_data ?? {};
+      for (const fieldKey of ["shipper", "consignee"] as const) {
+        const leftValue = partyValue(leftData, fieldKey);
+        const rightValue = partyValue(rightData, fieldKey);
         if (typeof leftValue !== "string" || typeof rightValue !== "string") continue;
         const similarity = entitySimilarity(leftValue, rightValue);
         if (similarity >= 0.85) continue;
-
         const finding = makePairFinding(
           "CROSS_DOCUMENT_PARTY_MISMATCH",
           fieldKey,
@@ -301,10 +331,88 @@ export function runShipmentDiscrepancyAudit(
           leftValue,
           rightValue,
           "warning",
-          description + ` Name similarity is ${(similarity * 100).toFixed(1)}%, below the 85% review threshold. Review legal entity names, suffixes, addresses and registration identifiers; this check does not resolve corporate aliases.`
+          `${fieldKey === "shipper" ? "Shipper / supplier / manufacturer" : "Consignee / buyer"} names differ between ${labelForDocument(leftDoc.document_type)} and ${labelForDocument(rightDoc.document_type)}. Name similarity is ${(similarity * 100).toFixed(1)}%, below the 85% review threshold. Review legal entity names, addresses and registration identifiers; this check does not resolve corporate aliases.`
         );
         finding.observed_values.similarity_score = Number(similarity.toFixed(4));
         findings.push(finding);
+      }
+    }
+  }
+
+  // Never compare declared amounts across currencies without an explicit,
+  // traceable exchange-rate source and conversion timestamp.
+  const comparableDocuments = validDocuments.filter((doc) =>
+    !["other", "unknown"].includes(doc.document_type)
+  );
+  for (let leftIndex = 0; leftIndex < comparableDocuments.length; leftIndex += 1) {
+    const leftDoc = comparableDocuments[leftIndex];
+    const leftData = leftDoc.extracted_data ?? {};
+    const leftCurrency = normalizedCurrency(leftData.declared_currency);
+    const leftAmount = numericValue(leftData.declared_value);
+    const leftIncoterm = incotermCode(leftData);
+    for (let rightIndex = leftIndex + 1; rightIndex < comparableDocuments.length; rightIndex += 1) {
+      const rightDoc = comparableDocuments[rightIndex];
+      if (leftDoc.document_type === rightDoc.document_type) continue;
+      const rightData = rightDoc.extracted_data ?? {};
+      const rightCurrency = normalizedCurrency(rightData.declared_currency);
+      const rightAmount = numericValue(rightData.declared_value);
+      const rightIncoterm = incotermCode(rightData);
+
+      if (leftCurrency && rightCurrency && leftCurrency !== rightCurrency) {
+        findings.push(makePairFinding(
+          "CROSS_DOCUMENT_CURRENCY_MISMATCH",
+          "declared_currency",
+          "Declared currency mismatch",
+          "declared_currency",
+          leftDoc,
+          rightDoc,
+          leftCurrency,
+          rightCurrency,
+          "warning",
+          `${labelForDocument(leftDoc.document_type)} states ${leftCurrency}, while ${labelForDocument(rightDoc.document_type)} states ${rightCurrency}. Amounts were not compared because no traceable exchange-rate conversion was supplied.`
+        ));
+      } else if (leftCurrency && rightCurrency && leftCurrency === rightCurrency
+        && leftAmount !== null && rightAmount !== null) {
+        const difference = rightAmount - leftAmount;
+        const absoluteDifference = Math.abs(difference);
+        const variance = relativeVariancePercent(leftAmount, rightAmount);
+        if (variance > tolerancePercent) {
+          const signed = `${difference > 0 ? "+" : ""}${difference.toFixed(2)}`;
+          const finding = makePairFinding(
+            "CROSS_DOCUMENT_DECLARED_VALUE_VARIANCE",
+            "declared_value",
+            "Declared-value variance",
+            "declared_value",
+            leftDoc,
+            rightDoc,
+            { value: leftAmount, currency: leftCurrency },
+            { value: rightAmount, currency: rightCurrency },
+            "warning",
+            `Declared value has a signed delta of ${signed} ${leftCurrency} from ${labelForDocument(leftDoc.document_type)} to ${labelForDocument(rightDoc.document_type)} (absolute difference ${absoluteDifference.toFixed(2)} ${leftCurrency}; ${variance.toFixed(2)}%). Confirm invoice revision, shipment scope and declared-value basis.`
+          );
+          finding.observed_values.delta = {
+            value: Number(difference.toFixed(2)),
+            direction: "right_minus_left",
+            currency: leftCurrency
+          };
+          finding.observed_values.absolute_difference = Number(absoluteDifference.toFixed(2));
+          findings.push(finding);
+        }
+      }
+
+      if (leftIncoterm && rightIncoterm && leftIncoterm !== rightIncoterm) {
+        findings.push(makePairFinding(
+          "CROSS_DOCUMENT_INCOTERM_MISMATCH",
+          "incoterms",
+          "Incoterm mismatch",
+          "incoterms",
+          leftDoc,
+          rightDoc,
+          leftIncoterm,
+          rightIncoterm,
+          "warning",
+          `${labelForDocument(leftDoc.document_type)} states ${leftIncoterm}, while ${labelForDocument(rightDoc.document_type)} states ${rightIncoterm}. Verify the applicable Incoterms edition, named place and contract before approval.`
+        ));
       }
     }
   }
