@@ -799,6 +799,7 @@ export default function DraftReviewWorkbench(props: Props) {
             ) : null}
             <div className="workbench-pdf-stage" style={{ width: zoom + "%" }}>
               <SourcePdfViewer
+                key={sourceDocument.id + ":" + displayedPage}
                 documentId={sourceDocument.id}
                 fileName={sourceDocument.fileName}
                 pageNumber={displayedPage}

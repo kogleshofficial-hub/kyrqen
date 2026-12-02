@@ -281,6 +281,7 @@ export function ShipmentReviewWorkbench({
               ) : null}
               <div className="review-pdf-frame">
                 <SourcePdfViewer
+                  key={selectedDocument.id + ":" + selectedField + ":" + String(evidence?.page_number ?? 1)}
                   documentId={selectedDocument.id}
                   fileName={selectedDocument.file_name}
                   pageNumber={typeof evidence?.page_number === "number" ? evidence.page_number : 1}

@@ -28,8 +28,6 @@ export default function SourcePdfViewer({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const highlightRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => setCurrentPage(Math.max(1, pageNumber)), [documentId, pageNumber]);
-
   useEffect(() => {
     let active = true;
     let loadedPdf: PdfDocumentProxy | null = null;
@@ -80,12 +78,12 @@ export default function SourcePdfViewer({
     if (!pdf) return;
     const documentProxy = pdf as NonNullable<typeof pdf>;
     let active = true;
-    setRendering(true);
-    setImageSource(null);
-    setImageSize(null);
-    setErrorMessage(null);
 
     async function renderSelectedPage() {
+      setRendering(true);
+      setImageSource(null);
+      setImageSize(null);
+      setErrorMessage(null);
       try {
         const safePageNumber = Math.max(1, Math.min(currentPage, documentProxy.numPages));
         const page = await documentProxy.getPage(safePageNumber);
