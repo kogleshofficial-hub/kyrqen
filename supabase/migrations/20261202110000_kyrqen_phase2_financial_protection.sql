@@ -40,6 +40,73 @@ create table if not exists public.organization_trade_risk_rules (
 create index if not exists idx_trade_risk_rules_lookup
   on public.organization_trade_risk_rules (organization_id, subject_type, rule_kind, active, normalized_value);
 
+create table if not exists public.organization_trade_risk_rule_versions (
+  organization_id uuid primary key references public.organizations(id) on delete cascade,
+  revision bigint not null default 0 check (revision >= 0),
+  updated_at timestamptz not null default now()
+);
+
+insert into public.organization_trade_risk_rule_versions (organization_id, revision)
+select id, 0 from public.organizations
+on conflict (organization_id) do nothing;
+
+alter table public.organization_trade_risk_rule_versions enable row level security;
+alter table public.organization_trade_risk_rule_versions force row level security;
+
+drop policy if exists trade_risk_rule_versions_member_read on public.organization_trade_risk_rule_versions;
+create policy trade_risk_rule_versions_member_read
+  on public.organization_trade_risk_rule_versions for select to authenticated
+  using (private.is_org_member(organization_id));
+
+revoke all on public.organization_trade_risk_rule_versions from anon, authenticated;
+grant select on public.organization_trade_risk_rule_versions to authenticated;
+
+create or replace function private.bump_kyrqen_trade_risk_revision()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_organization_id uuid := coalesce(new.organization_id, old.organization_id);
+begin
+  insert into public.organization_trade_risk_rule_versions (organization_id, revision, updated_at)
+  values (v_organization_id, 1, pg_catalog.now())
+  on conflict (organization_id) do update
+    set revision = public.organization_trade_risk_rule_versions.revision + 1,
+        updated_at = pg_catalog.now();
+  return coalesce(new, old);
+end;
+$function$;
+
+revoke all on function private.bump_kyrqen_trade_risk_revision() from public, anon, authenticated;
+drop trigger if exists organization_trade_risk_rules_revision on public.organization_trade_risk_rules;
+create trigger organization_trade_risk_rules_revision
+  after insert or update or delete on public.organization_trade_risk_rules
+  for each row execute function private.bump_kyrqen_trade_risk_revision();
+
+create or replace function private.ensure_kyrqen_trade_risk_revision()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  insert into public.organization_trade_risk_rule_versions (organization_id, revision)
+  values (new.id, 0)
+  on conflict (organization_id) do nothing;
+  return new;
+end;
+$function$;
+
+revoke all on function private.ensure_kyrqen_trade_risk_revision() from public, anon, authenticated;
+drop trigger if exists organizations_trade_risk_revision on public.organizations;
+create trigger organizations_trade_risk_revision
+  after insert on public.organizations
+  for each row execute function private.ensure_kyrqen_trade_risk_revision();
+
+
+
 alter table public.organization_trade_risk_rules enable row level security;
 alter table public.organization_trade_risk_rules force row level security;
 
