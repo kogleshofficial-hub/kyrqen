@@ -12,6 +12,8 @@ import { runShipmentDiscrepancyAudit } from "@/lib/compliance/discrepancyEngine"
 import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
 import SourcePdfViewer from "@/components/SourcePdfViewer";
 import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
+import { buildTradeValidationInput } from "@/lib/compliance/tradeValidationAdapter";
+import { validateTradeRecord } from "@/lib/compliance/tradeValidator";
 
 export type DraftEvidence = {
   source_line?: string;
@@ -346,6 +348,17 @@ export default function DraftReviewWorkbench(props: Props) {
     declaredValue: activeValues.declared_value,
     declaredCurrency: activeValues.declared_currency
   });
+  const tradeValidation = validateTradeRecord(buildTradeValidationInput(
+    props.documents.map((document) => ({
+      fileName: document.fileName,
+      extractedData: valuesByDocument[document.id] ?? document.extractedData
+    }))
+  ));
+  const tradeBlockingFindings = tradeValidation.findings.filter((finding) =>
+    finding.severity === "CRITICAL"
+    || finding.code === "UNLOCODE_MEMBERSHIP_NOT_VERIFIED"
+  );
+  const tradeWarningFindings = tradeValidation.findings.filter((finding) => finding.severity === "WARNING");
   const currentMissingFields = currentMissingFieldsFor(activeDocument, activeValues);
   const serializedPacketDrafts = JSON.stringify(props.documents
     .filter((document) =>
@@ -413,6 +426,7 @@ export default function DraftReviewWorkbench(props: Props) {
   const hardBlockers = [
     ...currentMissingFields.map((field) => "Missing required field: " + field.replaceAll("_", " ")),
     ...criticalSignals.map((signal) => signal.title + ": " + signal.message),
+    ...tradeBlockingFindings.map((finding) => "Trade validation · " + finding.field + ": " + finding.message),
     ...(props.associationAmbiguous ? ["Shipment association is ambiguous."] : []),
     ...(props.reconciliationUnavailable ? ["Cross-document review data could not be loaded."] : []),
     ...(!props.canReview ? ["Your workspace role is read-only."] : []),
@@ -434,6 +448,8 @@ export default function DraftReviewWorkbench(props: Props) {
     && currentMissingFields.length === 0
     && criticalSignals.length === 0
     && warningSignals.length === 0
+    && tradeValidation.valid
+    && tradeWarningFindings.length === 0
     && unreviewedScanDocuments.length === 0
     && siblingInvalidContainers.length === 0
     && !props.associationAmbiguous
@@ -443,7 +459,7 @@ export default function DraftReviewWorkbench(props: Props) {
     ? "APPROVED"
     : hardBlockers.length > 0
       ? "BLOCKED"
-      : warningSignals.length > 0
+      : warningSignals.length > 0 || tradeWarningFindings.length > 0
         ? "NEEDS REVIEW"
         : "READY TO APPROVE";
   const evidence = activeField ? activeEvidence[activeField] : undefined;
@@ -930,6 +946,37 @@ export default function DraftReviewWorkbench(props: Props) {
               ))}
             </section>
           ) : null}
+
+          <section className="workbench-discrepancy-section" aria-labelledby="trade-validation-title">
+            <div className="workbench-section-heading">
+              <h2 id="trade-validation-title">Deterministic trade-data checks</h2>
+              <span>{tradeValidation.status.replaceAll("_", " ")} · {tradeValidation.findings.length} FINDING(S)</span>
+            </div>
+            <p>Checks only explicit values in the current document packet. A clean result is not customs clearance, legal advice, or proof that a carrier or port accepted the data.</p>
+            {tradeValidation.findings.length ? tradeValidation.findings.map((finding) => (
+              <article
+                className={"workbench-discrepancy" + (finding.severity === "CRITICAL" ? " is-critical" : "")}
+                key={finding.code + ":" + finding.field}
+              >
+                <div className="workbench-discrepancy-heading">
+                  <div>
+                    <span>{finding.severity} · {finding.field.replaceAll(".", " ").replaceAll("_", " ")}</span>
+                    <h3>{finding.code.replaceAll("_", " ")}</h3>
+                  </div>
+                  <span>{finding.severity}</span>
+                </div>
+                <p>{finding.message}</p>
+                <div className="workbench-observed-values">
+                  <div><span>Observed</span><strong>{displayValue(finding.observed)}</strong></div>
+                </div>
+              </article>
+            )) : (
+              <p>No findings were generated from the explicit trade values available in this packet. Missing source data is not treated as verified.</p>
+            )}
+            <small>
+              {tradeValidation.metadata.limitations.join(" ")}
+            </small>
+          </section>
 
           <section className="workbench-discrepancy-section" aria-labelledby="customs-preflight-title">
             <div className="workbench-section-heading">
