@@ -148,6 +148,31 @@ export async function parseFreightPdfDeterministically(
   ]);
   const nativeText = extracted.text.replace(/\u0000/g, "").trim();
 
+  const pageByNumber = new Map(positionedPages.map((page) => [page.page_number, page]));
+  for (const ocrPage of browserOcrPages) {
+    const sourcePage = pageByNumber.get(ocrPage.page_number);
+    if (!sourcePage) {
+      throw new Error("OCR_PAGE_MISMATCH: Local OCR references a page outside the uploaded PDF.");
+    }
+    const nativePageTextLength = sourcePage.items.reduce((total, item) => total + item.str.trim().length, 0);
+    if (nativePageTextLength >= 80) {
+      throw new Error("OCR_PAGE_MISMATCH: OCR evidence was supplied for a page that already contains a readable text layer.");
+    }
+    const scaleX = ocrPage.width / sourcePage.width;
+    const scaleY = ocrPage.height / sourcePage.height;
+    if (
+      !Number.isFinite(scaleX)
+      || !Number.isFinite(scaleY)
+      || scaleX < 1.2
+      || scaleX > 4
+      || scaleY < 1.2
+      || scaleY > 4
+      || Math.abs(scaleX - scaleY) / Math.max(scaleX, scaleY) > 0.02
+    ) {
+      throw new Error("OCR_PAGE_MISMATCH: OCR coordinates do not match the dimensions of the original PDF page.");
+    }
+  }
+
   if (nativeText.length > MAX_TEXT_CHARACTERS) {
     throw new Error("PDF_TEXT_LIMIT: This document contains more than 32,000 characters of extractable text.");
   }
