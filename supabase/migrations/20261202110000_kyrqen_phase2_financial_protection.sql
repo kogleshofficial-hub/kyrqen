@@ -319,6 +319,223 @@ begin
 end;
 $cron$;
 
+-- A potential restriction hit requires a documented, authorized human disposition.
+create unique index if not exists document_customs_preflight_runs_org_id_key
+  on public.document_customs_preflight_runs (organization_id, id);
+
+create table if not exists public.document_trade_risk_decisions (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null,
+  document_id uuid not null,
+  preflight_run_id uuid not null,
+  decision text not null check (decision in ('false_positive_cleared','escalated','confirmed_match')),
+  decision_note text not null check (length(btrim(decision_note)) between 20 and 2000),
+  decided_by uuid not null references auth.users(id) on delete restrict,
+  decided_at timestamptz not null default now(),
+  constraint document_trade_risk_decisions_one_per_run unique (preflight_run_id),
+  constraint document_trade_risk_decisions_org_doc_fk
+    foreign key (organization_id, document_id)
+    references public.documents (organization_id, id) on delete restrict,
+  constraint document_trade_risk_decisions_org_run_fk
+    foreign key (organization_id, preflight_run_id)
+    references public.document_customs_preflight_runs (organization_id, id) on delete restrict
+);
+
+create index if not exists idx_trade_risk_decisions_org_document
+  on public.document_trade_risk_decisions (organization_id, document_id, decided_at desc);
+
+alter table public.document_trade_risk_decisions enable row level security;
+alter table public.document_trade_risk_decisions force row level security;
+
+drop policy if exists trade_risk_decisions_member_read on public.document_trade_risk_decisions;
+create policy trade_risk_decisions_member_read
+  on public.document_trade_risk_decisions for select to authenticated
+  using (private.is_org_member(organization_id));
+
+revoke all on public.document_trade_risk_decisions from anon, authenticated;
+grant select on public.document_trade_risk_decisions to authenticated;
+
+create or replace function private.guard_trade_risk_decision_insert()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+begin
+  if pg_catalog.current_setting('kyrqen.trade_risk_rpc', true) is distinct from 'on' then
+    raise exception using errcode = '42501',
+      message = 'Trade-risk decisions must be recorded through the audited review action.';
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function private.guard_trade_risk_decision_insert() from public, anon, authenticated;
+drop trigger if exists document_trade_risk_decisions_rpc_guard on public.document_trade_risk_decisions;
+create trigger document_trade_risk_decisions_rpc_guard
+  before insert on public.document_trade_risk_decisions
+  for each row execute function private.guard_trade_risk_decision_insert();
+
+create or replace function private.record_kyrqen_trade_risk_decision_impl(
+  p_preflight_run_id uuid,
+  p_decision text,
+  p_decision_note text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := (select auth.uid());
+  v_run public.document_customs_preflight_runs%rowtype;
+  v_note text := pg_catalog.btrim(coalesce(p_decision_note, ''));
+  v_result public.document_trade_risk_decisions%rowtype;
+begin
+  if v_actor is null then
+    raise exception using errcode = '42501', message = 'Authentication required.';
+  end if;
+  if p_preflight_run_id is null then
+    raise exception using errcode = '22023', message = 'A preflight run identifier is required.';
+  end if;
+  if p_decision not in ('false_positive_cleared','escalated','confirmed_match') then
+    raise exception using errcode = '22023', message = 'Unsupported trade-risk decision.';
+  end if;
+  if pg_catalog.length(v_note) not between 20 and 2000 then
+    raise exception using errcode = '22023', message = 'Record the evidence reviewed in a note of 20–2,000 characters.';
+  end if;
+
+  select r.* into v_run
+    from public.document_customs_preflight_runs as r
+   where r.id = p_preflight_run_id
+   for update;
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Preflight run not found.';
+  end if;
+
+  if not private.is_org_member(
+    v_run.organization_id,
+    array['owner','admin','org_admin','senior_operator']::public.organization_role[]
+  ) then
+    raise exception using errcode = '42501', message = 'Your role cannot decide a potential trade-risk match.';
+  end if;
+
+  if not exists (
+    select 1
+      from pg_catalog.jsonb_array_elements(v_run.findings) as finding(value)
+     where finding.value ->> 'code' in (
+       'SANCTIONS_POTENTIAL_MATCH',
+       'RESTRICTED_PORT_POTENTIAL_MATCH',
+       'RESTRICTED_COUNTRY_POTENTIAL_MATCH',
+       'INTERNAL_TRADE_WATCHLIST_MATCH'
+     )
+  ) then
+    raise exception using errcode = '55000', message = 'This preflight run has no recorded potential trade-risk match.';
+  end if;
+
+  perform pg_catalog.set_config('kyrqen.trade_risk_rpc', 'on', true);
+  insert into public.document_trade_risk_decisions (
+    organization_id, document_id, preflight_run_id, decision, decision_note, decided_by
+  ) values (
+    v_run.organization_id, v_run.document_id, v_run.id, p_decision, v_note, v_actor
+  )
+  returning * into v_result;
+
+  insert into public.audit_logs (
+    organization_id, actor_id, action, entity_type, entity_id, metadata
+  ) values (
+    v_run.organization_id, v_actor, 'document.trade_risk_review_decided',
+    'document', v_run.document_id,
+    pg_catalog.jsonb_build_object(
+      'preflight_run_id', v_run.id,
+      'decision', p_decision,
+      'decision_note', v_note
+    )
+  );
+
+  return pg_catalog.jsonb_build_object(
+    'decision_id', v_result.id,
+    'document_id', v_result.document_id,
+    'preflight_run_id', v_result.preflight_run_id,
+    'decision', v_result.decision,
+    'decided_at', v_result.decided_at
+  );
+end;
+$function$;
+
+revoke all on function private.record_kyrqen_trade_risk_decision_impl(uuid,text,text) from public, anon;
+grant execute on function private.record_kyrqen_trade_risk_decision_impl(uuid,text,text) to authenticated;
+
+create or replace function public.record_kyrqen_trade_risk_decision(
+  p_preflight_run_id uuid,
+  p_decision text,
+  p_decision_note text
+)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $function$
+  select private.record_kyrqen_trade_risk_decision_impl(
+    p_preflight_run_id, p_decision, p_decision_note
+  );
+$function$;
+
+revoke all on function public.record_kyrqen_trade_risk_decision(uuid,text,text) from public, anon;
+grant execute on function public.record_kyrqen_trade_risk_decision(uuid,text,text) to authenticated;
+
+-- A recorded potential sanctions/restricted-party/port hit blocks the shipment
+-- approval transaction until an authorized reviewer records a documented false-positive clearance.
+do $trade_risk_guard$
+declare
+  v_definition text;
+  v_marker text := '  if p_decision = ''reject'' then';
+  v_guard text := $guard$
+  if p_decision = 'approve' and exists (
+    select 1
+      from public.document_customs_preflight_runs as preflight
+      cross join lateral pg_catalog.jsonb_array_elements(preflight.findings) as finding(value)
+     where preflight.organization_id = v_document.organization_id
+       and preflight.document_id = v_document.id
+       and finding.value ->> 'code' in (
+         'SANCTIONS_POTENTIAL_MATCH',
+         'RESTRICTED_PORT_POTENTIAL_MATCH',
+         'RESTRICTED_COUNTRY_POTENTIAL_MATCH',
+         'INTERNAL_TRADE_WATCHLIST_MATCH'
+       )
+       and not exists (
+         select 1
+           from public.document_trade_risk_decisions as decision
+          where decision.organization_id = preflight.organization_id
+            and decision.document_id = preflight.document_id
+            and decision.preflight_run_id = preflight.id
+            and decision.decision = 'false_positive_cleared'
+       )
+  ) then
+    raise exception using errcode = '55000',
+      message = 'A potential trade restriction match is unresolved. Record an audited human false-positive clearance before approving this document.';
+  end if;
+
+$guard$;
+begin
+  v_definition := pg_catalog.pg_get_functiondef('private.review_kyrqen_document_impl(uuid,text)'::regprocedure);
+
+  if pg_catalog.strpos(v_definition, 'TRADE_RISK_REVIEW_REQUIRED') = 0 then
+    if pg_catalog.strpos(v_definition, v_marker) = 0 then
+      raise exception 'Could not locate the approval insertion point in private.review_kyrqen_document_impl.';
+    end if;
+    v_definition := pg_catalog.replace(
+      v_definition,
+      v_marker,
+      '  -- TRADE_RISK_REVIEW_REQUIRED: potential restriction matches need audited clearance.' || E'\\n'
+      || v_guard
+      || v_marker
+    );
+    execute v_definition;
+  end if;
+end;
+$trade_risk_guard$;
+
 comment on table public.organization_trade_risk_rules is
   'Tenant-managed, source-attributed trade risk rules. Matches are leads for human review, not legal sanctions determinations.';
 comment on table public.organization_tariff_entries is
