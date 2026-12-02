@@ -1,6 +1,7 @@
 "use client";
 
-import { extractTextItems, getDocumentProxy, renderPageAsImage } from "unpdf";
+import { extractImages, extractTextItems, getDocumentProxy, renderPageAsImage } from "unpdf";
+import { looksLikeFullPageScan } from "@/lib/extraction/scanDetection";
 import {
   meanOcrConfidence,
   parseTesseractTsv,
@@ -14,6 +15,7 @@ const TESSERACT_CORE_CDN = "https://cdn.jsdelivr.net/npm/tesseract.js-core@" + T
 const TRAINED_DATA_CDN = "https://tessdata.projectnaptha.com/4.0.0";
 const MAX_PDF_PAGES = 40;
 const MIN_NATIVE_TEXT_CHARACTERS = 80;
+const MAX_PARTIAL_TEXT_LAYER_CHARACTERS = 400;
 const MAX_RENDERED_DIMENSION = 2600;
 
 type OcrRecognitionData = {
@@ -140,12 +142,42 @@ export async function runBrowserPdfOcr(
 
   onProgress("Checking selectable text on each PDF page…");
   const textItems = await extractTextItems(pdf);
-  const candidates = textItems.items
-    .map((items, index) => ({
-      pageNumber: index + 1,
-      textLength: items.reduce((total, item) => total + item.str.trim().length, 0)
-    }))
-    .filter((page) => page.textLength < MIN_NATIVE_TEXT_CHARACTERS);
+  const pageText = textItems.items.map((items, index) => ({
+    pageNumber: index + 1,
+    textLength: items.reduce((total, item) => total + item.str.trim().length, 0)
+  }));
+  const candidatePageNumbers = new Set(
+    pageText.filter((page) => page.textLength < MIN_NATIVE_TEXT_CHARACTERS)
+      .map((page) => page.pageNumber)
+  );
+
+  // Detect full-page rasters carrying a weak/partial OCR text layer. Pages
+  // with a normal text layer avoid image decoding.
+  for (const page of pageText) {
+    if (
+      candidatePageNumbers.has(page.pageNumber)
+      || page.textLength >= MAX_PARTIAL_TEXT_LAYER_CHARACTERS
+    ) continue;
+
+    try {
+      const pageProxy = await pdf.getPage(page.pageNumber);
+      const viewport = pageProxy.getViewport({ scale: 1 });
+      const images = await extractImages(pdf, page.pageNumber);
+      if (looksLikeFullPageScan({
+        pageNumber: page.pageNumber,
+        textLength: page.textLength,
+        pageWidth: viewport.width,
+        pageHeight: viewport.height,
+        images
+      })) candidatePageNumbers.add(page.pageNumber);
+    } catch {
+      if (page.textLength < 160) candidatePageNumbers.add(page.pageNumber);
+    }
+  }
+
+  const candidates = [...candidatePageNumbers]
+    .sort((a, b) => a - b)
+    .map((pageNumber) => pageText[pageNumber - 1]);
 
   if (!candidates.length) {
     return { pages: [], attemptedPageNumbers: [], languages: languageCodes(languageSelection) };
