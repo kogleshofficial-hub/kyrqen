@@ -101,7 +101,7 @@ export default function FinancialProtectionWorkbench(props: Props) {
       const data = new FormData(event.currentTarget);
       const values = Object.fromEntries(data.entries());
       for (const optionalField of ["sourceUrl", "sourceUpdatedAt", "jurisdiction", "reviewNote"]) {
-        if (values[optionalField] === "") values[optionalField] = null;
+        if (values[optionalField] === "") delete values[optionalField];
       }
       if (typeof values.sourceUpdatedAt === "string" && values.sourceUpdatedAt) {
         values.sourceUpdatedAt = new Date(values.sourceUpdatedAt).toISOString();
