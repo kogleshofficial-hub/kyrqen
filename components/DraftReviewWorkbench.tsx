@@ -876,7 +876,7 @@ export default function DraftReviewWorkbench(props: Props) {
 
         <section className={"workbench-inspector-pane" + (mobilePane === "fields" ? " mobile-visible" : "")}>
           <div className="workbench-inspector-heading">
-            <div><span>02 / STRUCTURED REVIEW</span><h1>Shipment draft</h1></div>
+            <div><span>02 / STRUCTURED REVIEW</span><h1>Shipment draft</h1><small className="workbench-brand-line">Draft first. Verify next. Commit last.</small></div>
             <span className="workbench-role-chip">{props.role.replaceAll("_", " ")}</span>
           </div>
 
