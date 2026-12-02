@@ -103,6 +103,7 @@ export default function FinancialProtectionWorkbench(props: Props) {
       for (const optionalField of ["sourceUrl", "sourceUpdatedAt", "jurisdiction", "reviewNote"]) {
         if (values[optionalField] === "") delete values[optionalField];
       }
+      if (values.rightsConfirmed === "true") values.rightsConfirmed = true;
       if (typeof values.sourceUpdatedAt === "string" && values.sourceUpdatedAt) {
         values.sourceUpdatedAt = new Date(values.sourceUpdatedAt).toISOString();
       }
@@ -332,6 +333,8 @@ export default function FinancialProtectionWorkbench(props: Props) {
                 <label>Source updated at<input name="sourceUpdatedAt" type="datetime-local" /></label>
               </div>
               <label>Review note<textarea name="reviewNote" rows={2} maxLength={1000} placeholder="Scope, jurisdiction or internal review context" /></label>
+              <label>Licence / permission basis<textarea name="licenseAttestation" required minLength={20} maxLength={2000} rows={3} placeholder="Describe the licence, permission or internal policy that authorizes this data to be stored and used in Kyrqen." /></label>
+              <label className="protection-checkbox"><input name="rightsConfirmed" type="checkbox" value="true" required /> I confirm that my organisation is authorized to use this reference data.</label>
               <button className="button button-primary" type="submit" disabled={busy || props.organizations.length === 0}>Save risk rule</button>
             </form>
           </div>
