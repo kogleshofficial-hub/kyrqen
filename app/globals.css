@@ -1535,3 +1535,40 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .workbench-evidence-overlay { animation: none; }
 }
+
+.workbench-pdf-message {
+  display: flex;
+  min-height: 360px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 26px;
+  color: #b7c4d1;
+  font-size: 10px;
+  text-align: center;
+}
+.workbench-pdf-message p { max-width: 390px; margin: 0; color: #8997a8; line-height: 1.7; }
+.workbench-pdf-message a { color: #e6aa86; font-size: 9px; text-decoration: underline; }
+.workbench-pdf-rendered-page { width: 100%; min-width: 220px; }
+.workbench-pdf-source-line {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 10px;
+  padding: 9px 11px;
+  border: 1px solid rgba(161,178,198,.12);
+  border-radius: 4px;
+  color: #c8d3df;
+  background: rgba(209,122,92,.06);
+}
+.workbench-pdf-source-line span { color: #9f806f; font-size: 7px; font-weight: 800; letter-spacing: .7px; }
+.workbench-pdf-source-line strong { overflow-wrap: anywhere; font-size: 8px; font-weight: 500; line-height: 1.6; }
+.workbench-pdf-image-stage { position: relative; width: 100%; margin: 0 auto; }
+.workbench-pdf-image { display: block; width: 100%; height: auto; user-select: none; }
+.workbench-pdf-render-status {
+  margin-top: 9px;
+  color: #728397;
+  font-size: 7px;
+  line-height: 1.65;
+}
