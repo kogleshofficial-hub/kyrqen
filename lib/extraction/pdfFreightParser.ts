@@ -1,4 +1,5 @@
-import { extractText, extractTextItems, getDocumentProxy } from "unpdf";
+import { extractImages, extractText, extractTextItems, getDocumentProxy } from "unpdf";
+import { looksLikeFullPageScan } from "@/lib/extraction/scanDetection";
 import { parseFreightDocumentText } from "@/lib/extraction/freightText";
 import { parseTradeDocumentFields, type TradeDocumentEvidence } from "@/lib/extraction/tradeDocumentParser";
 import {
@@ -155,7 +156,7 @@ export async function parseFreightPdfDeterministically(
       throw new Error("OCR_PAGE_MISMATCH: Local OCR references a page outside the uploaded PDF.");
     }
     const nativePageTextLength = sourcePage.items.reduce((total, item) => total + item.str.trim().length, 0);
-    if (nativePageTextLength >= 80) {
+    if (nativePageTextLength >= 400) {
       throw new Error("OCR_PAGE_MISMATCH: OCR evidence was supplied for a page that already contains a readable text layer.");
     }
     const scaleX = ocrPage.width / sourcePage.width;
@@ -239,10 +240,27 @@ export async function parseFreightPdfDeterministically(
   for (const page of positionedPages) {
     const visibleTextLength = page.items.reduce((total, item) => total + item.str.trim().length, 0);
     if (visibleTextLength < 80) {
-      // Treat sparse-text pages as inspection candidates even when the source
-      // is a vector cover page or a raster the decoder cannot identify. This
-      // is deliberately conservative; approval is never inferred from silence.
+      // Treat sparse-text pages as inspection candidates even if image
+      // classification is unavailable.
       scanDetectedPageNumbers.push(page.page_number);
+      continue;
+    }
+    if (visibleTextLength >= 400) continue;
+    try {
+      const images = await extractImages(pdf, page.page_number);
+      if (looksLikeFullPageScan({
+        pageNumber: page.page_number,
+        textLength: visibleTextLength,
+        pageWidth: page.width,
+        pageHeight: page.height,
+        images
+      })) {
+        scanDetectedPageNumbers.push(page.page_number);
+      }
+    } catch {
+      // If decoding fails on a nearly textless page, keep it behind the
+      // inspection gate rather than treating the missing image data as safe.
+      if (visibleTextLength < 160) scanDetectedPageNumbers.push(page.page_number);
     }
   }
 
