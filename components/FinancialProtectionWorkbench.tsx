@@ -86,7 +86,11 @@ export default function FinancialProtectionWorkbench(props: Props) {
   const documentOptions = props.documents.filter((document) =>
     ["commercial_invoice", "packing_list", "bill_of_lading", "customs_declaration"].includes(String(document.document_type))
   );
-  const decisionsByRun = new Map(props.decisions.map((decision) => [String(decision.preflight_run_id), decision]));
+  const decisionsByRun = new Map<string, Row>();
+  for (const decision of props.decisions) {
+    const runId = String(decision.preflight_run_id);
+    if (!decisionsByRun.has(runId)) decisionsByRun.set(runId, decision);
+  }
 
   async function submitJson(event: FormEvent<HTMLFormElement>, url: string, onSuccess: (payload: Row) => void) {
     event.preventDefault();
@@ -96,6 +100,9 @@ export default function FinancialProtectionWorkbench(props: Props) {
     try {
       const data = new FormData(event.currentTarget);
       const values = Object.fromEntries(data.entries());
+      for (const optionalField of ["sourceUrl", "sourceUpdatedAt", "jurisdiction", "reviewNote"]) {
+        if (values[optionalField] === "") values[optionalField] = null;
+      }
       if (typeof values.sourceUpdatedAt === "string" && values.sourceUpdatedAt) {
         values.sourceUpdatedAt = new Date(values.sourceUpdatedAt).toISOString();
       }
@@ -128,6 +135,9 @@ export default function FinancialProtectionWorkbench(props: Props) {
       if (Number.isNaN(startAt.getTime()) || Number.isNaN(expiresAt.getTime())) throw new Error("Enter valid milestone and expiry times.");
       const dailyRate = formValue(data, "dailyRate");
       const currency = formValue(data, "currency").toUpperCase();
+      if (dailyRate && !/^[A-Z]{3}$/.test(currency)) {
+        throw new Error("Enter a three-letter currency when adding a daily rate tier.");
+      }
       const payload = {
         organizationId: formValue(data, "organizationId"),
         shipmentId: formValue(data, "shipmentId"),
@@ -374,14 +384,13 @@ export default function FinancialProtectionWorkbench(props: Props) {
                     </div>
                   ))}
                   {decision ? (
-                    <p className="protection-decision">Decision: {text(decision.decision).replaceAll("_", " ")} · {text(decision.decision_note)}</p>
-                  ) : (
-                    <form onSubmit={(event) => decideTradeRisk(event, String(run.id))}>
-                      <label>Disposition<select name="decision"><option value="false_positive_cleared">Reviewed; confirmed false positive</option><option value="escalated">Escalated to compliance; keep hold</option><option value="confirmed_match">Potential match confirmed; keep hold</option></select></label>
-                      <label>Review evidence and reasoning<textarea name="decisionNote" required minLength={20} maxLength={2000} rows={3} placeholder="Record which additional identifiers and source entry you checked, and why this disposition is justified." /></label>
-                      <button className="button button-secondary" type="submit" disabled={busy}>Record auditable decision</button>
-                    </form>
-                  )}
+                    <p className="protection-decision">Latest decision: {text(decision.decision).replaceAll("_", " ")} · {text(decision.decision_note)}</p>
+                  ) : null}
+                  <form onSubmit={(event) => decideTradeRisk(event, String(run.id))}>
+                    <label>New disposition<select name="decision"><option value="false_positive_cleared">Reviewed; confirmed false positive</option><option value="escalated">Escalated to compliance; keep hold</option><option value="confirmed_match">Potential match confirmed; keep hold</option></select></label>
+                    <label>Review evidence and reasoning<textarea name="decisionNote" required minLength={20} maxLength={2000} rows={3} placeholder="Record which additional identifiers and source entry you checked, and why this disposition is justified." /></label>
+                    <button className="button button-secondary" type="submit" disabled={busy}>{decision ? "Record updated decision" : "Record auditable decision"}</button>
+                  </form>
                 </article>
               );
             })}
