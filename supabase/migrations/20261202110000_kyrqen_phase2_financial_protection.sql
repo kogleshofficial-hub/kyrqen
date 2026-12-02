@@ -79,7 +79,7 @@ create table if not exists public.organization_tariff_entries (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete cascade,
   jurisdiction text not null check (jurisdiction ~ '^[A-Z]{2}$'),
-  tariff_code text not null check (tariff_code ~ '^[0-9]{6}([0-9]{2}){0,3}$'),
+  tariff_code text not null check (tariff_code ~ '^[0-9]{6}([0-9]{2}){0,2}$'),
   hs6 text generated always as (substring(tariff_code from 1 for 6)) stored,
   description text not null check (length(btrim(description)) between 5 and 1000),
   duty_rate numeric(12,6) check (duty_rate is null or duty_rate between 0 and 1000),
