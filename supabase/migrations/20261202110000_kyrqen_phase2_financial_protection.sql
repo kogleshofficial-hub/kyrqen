@@ -352,6 +352,14 @@ begin
       message = 'Customs preflight can only be recorded for an accessible pending, uncommitted draft document.';
   end if;
 
+  if new.extraction_fingerprint is not null
+     and new.extraction_fingerprint is distinct from pg_catalog.md5(
+       coalesce(v_extracted::text, 'null') || '|' || coalesce(v_evidence::text, 'null')
+     ) then
+    raise exception using errcode = '40001',
+      message = 'The draft changed while customs preflight was being recorded. Reload the saved document and rerun preflight.';
+  end if;
+
   new.extraction_fingerprint := pg_catalog.md5(
     coalesce(v_extracted::text, 'null') || '|' || coalesce(v_evidence::text, 'null')
   );
@@ -506,8 +514,7 @@ begin
 end;
 $function$;
 
-revoke all on function private.record_kyrqen_trade_risk_decision_impl(uuid,text,text) from public, anon;
-grant execute on function private.record_kyrqen_trade_risk_decision_impl(uuid,text,text) to authenticated;
+revoke all on function private.record_kyrqen_trade_risk_decision_impl(uuid,text,text) from public, anon, authenticated;
 
 create or replace function public.record_kyrqen_trade_risk_decision(
   p_preflight_run_id uuid,
@@ -516,7 +523,7 @@ create or replace function public.record_kyrqen_trade_risk_decision(
 )
 returns jsonb
 language sql
-security invoker
+security definer
 set search_path = ''
 as $function$
   select private.record_kyrqen_trade_risk_decision_impl(
@@ -679,15 +686,14 @@ begin
 end;
 $function$;
 
-revoke all on function private.get_kyrqen_customs_preflight_state_impl(uuid) from public, anon;
-grant execute on function private.get_kyrqen_customs_preflight_state_impl(uuid) to authenticated;
+revoke all on function private.get_kyrqen_customs_preflight_state_impl(uuid) from public, anon, authenticated;
 
 create or replace function public.get_kyrqen_customs_preflight_state(
   p_document_id uuid
 )
 returns jsonb
 language sql
-security invoker
+security definer
 set search_path = ''
 as $function$
   select private.get_kyrqen_customs_preflight_state_impl(p_document_id);
@@ -695,6 +701,115 @@ $function$;
 
 revoke all on function public.get_kyrqen_customs_preflight_state(uuid) from public, anon;
 grant execute on function public.get_kyrqen_customs_preflight_state(uuid) to authenticated;
+
+create or replace function private.record_kyrqen_customs_preflight_impl(
+  p_document_id uuid,
+  p_engine text,
+  p_engine_version text,
+  p_score smallint,
+  p_status text,
+  p_findings jsonb,
+  p_extracted_snapshot jsonb,
+  p_evidence_snapshot jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := (select auth.uid());
+  v_document public.documents%rowtype;
+  v_run public.document_customs_preflight_runs%rowtype;
+  v_fingerprint text;
+begin
+  if v_actor is null then
+    raise exception using errcode = '42501', message = 'Authentication required.';
+  end if;
+  if p_document_id is null
+     or p_engine <> 'kyrqen-customs-preflight'
+     or p_engine_version is null
+     or p_score not between 0 and 100
+     or p_status not in ('HOLD','REVIEW','READY_FOR_HUMAN_REVIEW')
+     or pg_catalog.jsonb_typeof(p_findings) <> 'array' then
+    raise exception using errcode = '22023', message = 'Invalid customs preflight payload.';
+  end if;
+
+  select d.* into v_document
+    from public.documents as d
+   where d.id = p_document_id
+   for update;
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Document not found.';
+  end if;
+
+  if not private.is_org_member(
+    v_document.organization_id,
+    array['owner','admin','org_admin','ops','senior_operator','junior_clerk']::public.organization_role[]
+  ) then
+    raise exception using errcode = '42501', message = 'Your workspace role cannot run customs preflight.';
+  end if;
+
+  if v_document.extraction_review_status <> 'pending' or v_document.shipment_id is not null then
+    raise exception using errcode = '55000', message = 'Preflight is available only for pending, uncommitted draft documents.';
+  end if;
+
+  if v_document.extracted_data is distinct from p_extracted_snapshot
+     or v_document.field_evidence is distinct from p_evidence_snapshot then
+    raise exception using errcode = '40001',
+      message = 'The draft changed while the preflight was being calculated. Reload and rerun the preflight.';
+  end if;
+
+  v_fingerprint := pg_catalog.md5(
+    coalesce(v_document.extracted_data::text, 'null') || '|'
+    || coalesce(v_document.field_evidence::text, 'null')
+  );
+
+  insert into public.document_customs_preflight_runs (
+    organization_id, document_id, executed_by, engine, engine_version,
+    score, status, findings, extraction_fingerprint
+  ) values (
+    v_document.organization_id, v_document.id, v_actor, p_engine, p_engine_version,
+    p_score, p_status, p_findings, v_fingerprint
+  )
+  returning * into v_run;
+
+  return pg_catalog.jsonb_build_object(
+    'id', v_run.id,
+    'document_id', v_run.document_id,
+    'status', v_run.status,
+    'score', v_run.score,
+    'created_at', v_run.created_at,
+    'extraction_fingerprint', v_run.extraction_fingerprint
+  );
+end;
+$function$;
+
+revoke all on function private.record_kyrqen_customs_preflight_impl(uuid,text,text,smallint,text,jsonb,jsonb,jsonb) from public, anon, authenticated;
+
+create or replace function public.record_kyrqen_customs_preflight(
+  p_document_id uuid,
+  p_engine text,
+  p_engine_version text,
+  p_score smallint,
+  p_status text,
+  p_findings jsonb,
+  p_extracted_snapshot jsonb,
+  p_evidence_snapshot jsonb
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $function$
+  select private.record_kyrqen_customs_preflight_impl(
+    p_document_id, p_engine, p_engine_version, p_score, p_status, p_findings,
+    p_extracted_snapshot, p_evidence_snapshot
+  );
+$function$;
+
+revoke all on function public.record_kyrqen_customs_preflight(uuid,text,text,smallint,text,jsonb,jsonb,jsonb) from public, anon;
+grant execute on function public.record_kyrqen_customs_preflight(uuid,text,text,smallint,text,jsonb,jsonb,jsonb) to authenticated;
 
 comment on table public.organization_trade_risk_rules is
   'Tenant-managed, source-attributed trade risk rules. Matches are leads for human review, not legal sanctions determinations.';
