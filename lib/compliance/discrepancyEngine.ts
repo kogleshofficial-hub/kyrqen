@@ -340,6 +340,175 @@ export function runShipmentDiscrepancyAudit(
     }
   }
 
+
+  // Monetary and commercial-term checks are deliberately separate from
+  // physical cargo checks. A currency mismatch must never be treated as a
+  // numeric variance because the values are not directly comparable.
+  const isCreditNote = (data: Record<string, unknown>) => {
+    const specific = data.document_specific_fields;
+    return !!specific && typeof specific === "object" && !Array.isArray(specific)
+      && (specific as Record<string, unknown>).document_subtype === "credit_note";
+  };
+  const readCurrency = (data: Record<string, unknown>): string | null => {
+    const value = data.declared_currency;
+    return typeof value === "string" && /^[A-Z]{3}$/i.test(value.trim())
+      ? value.trim().toUpperCase()
+      : null;
+  };
+  const readIncoterm = (data: Record<string, unknown>): string | null => {
+    const candidate = typeof data.incoterms === "string"
+      ? data.incoterms
+      : typeof data.trade_terms === "string" ? data.trade_terms : "";
+    return candidate.toUpperCase().match(/\\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\\b/)?.[1] ?? null;
+  };
+  const strongReferenceKeys = [
+    "bill_of_lading_number",
+    "house_bill_of_lading_number",
+    "booking_reference",
+    "shipment_reference",
+    "tracking_number",
+    "air_waybill_number",
+    "master_air_waybill_number",
+    "house_air_waybill_number"
+  ] as const;
+  const referenceValue = (value: unknown): string | null => typeof value === "string"
+    ? value.normalize("NFKC").replace(/[^a-z0-9]/gi, "").toUpperCase() || null
+    : null;
+  const compatiblePacketDocuments = (left: DiscrepancyDocument, right: DiscrepancyDocument): boolean => {
+    const leftData = left.extracted_data ?? {};
+    const rightData = right.extracted_data ?? {};
+    const leftReferences = strongReferenceKeys
+      .map((key) => referenceValue(leftData[key]))
+      .filter((value): value is string => value !== null);
+    const rightReferences = strongReferenceKeys
+      .map((key) => referenceValue(rightData[key]))
+      .filter((value): value is string => value !== null);
+    if (leftReferences.length && rightReferences.length
+      && !leftReferences.some((value) => rightReferences.includes(value))) return false;
+
+    const leftContainers = Array.isArray(leftData.container_numbers)
+      ? leftData.container_numbers.map(referenceValue).filter((value): value is string => value !== null)
+      : [];
+    const rightContainers = Array.isArray(rightData.container_numbers)
+      ? rightData.container_numbers.map(referenceValue).filter((value): value is string => value !== null)
+      : [];
+    if (leftContainers.length && rightContainers.length
+      && !leftContainers.some((value) => rightContainers.includes(value))) return false;
+    return true;
+  };
+
+  const operationalDocuments = validDocuments.filter((doc) => doc.document_type !== "other" && doc.document_type !== "unknown");
+  for (let leftIndex = 0; leftIndex < operationalDocuments.length; leftIndex += 1) {
+    for (let rightIndex = leftIndex + 1; rightIndex < operationalDocuments.length; rightIndex += 1) {
+      const leftDoc = operationalDocuments[leftIndex];
+      const rightDoc = operationalDocuments[rightIndex];
+      if (leftDoc.document_type === rightDoc.document_type) continue;
+      if (!compatiblePacketDocuments(leftDoc, rightDoc)) continue;
+
+      const leftData = leftDoc.extracted_data ?? {};
+      const rightData = rightDoc.extracted_data ?? {};
+
+      const leftCurrency = readCurrency(leftData);
+      const rightCurrency = readCurrency(rightData);
+      const leftValue = numericValue(leftData.declared_value);
+      const rightValue = numericValue(rightData.declared_value);
+      const leftIsMonetaryDocument = leftDoc.document_type === "commercial_invoice"
+        || leftDoc.document_type === "bill_of_lading";
+      const rightIsMonetaryDocument = rightDoc.document_type === "commercial_invoice"
+        || rightDoc.document_type === "bill_of_lading";
+
+      if (leftIsMonetaryDocument && rightIsMonetaryDocument
+        && !isCreditNote(leftData) && !isCreditNote(rightData)) {
+        if (leftCurrency && rightCurrency && leftCurrency !== rightCurrency) {
+          findings.push(makePairFinding(
+            "CROSS_DOCUMENT_CURRENCY_MISMATCH",
+            "declared_currency",
+            "Declared currency differs",
+            "declared_currency",
+            leftDoc,
+            rightDoc,
+            leftCurrency,
+            rightCurrency,
+            "critical_review",
+            `The ${labelForDocument(leftDoc.document_type)} states ${leftCurrency}, while the ${labelForDocument(rightDoc.document_type)} states ${rightCurrency}. Monetary values cannot be reconciled until the source currency is verified.`
+          ));
+        } else if (leftValue !== null && rightValue !== null
+          && (!leftCurrency || !rightCurrency || leftCurrency === rightCurrency)) {
+          const difference = leftValue - rightValue;
+          const variance = relativeVariancePercent(leftValue, rightValue);
+          if (Math.abs(difference) > 0.01 && variance > tolerancePercent) {
+            findings.push(makePairFinding(
+              "CROSS_DOCUMENT_DECLARED_VALUE_VARIANCE",
+              "declared_value",
+              "Declared-value variance",
+              "declared_value",
+              leftDoc,
+              rightDoc,
+              { value: leftValue, currency: leftCurrency },
+              { value: rightValue, currency: rightCurrency },
+              "warning",
+              `Declared value differs by ${Math.abs(difference).toFixed(2)} ${leftCurrency ?? "currency units"} (${variance.toFixed(2)}%). Check amendments, invoice scope, currency and the original source documents before approval.`
+            ));
+          }
+        }
+      }
+
+      const leftIncoterm = readIncoterm(leftData);
+      const rightIncoterm = readIncoterm(rightData);
+      if (leftIncoterm && rightIncoterm && leftIncoterm !== rightIncoterm
+        && (leftDoc.document_type === "commercial_invoice" || rightDoc.document_type === "commercial_invoice")) {
+        findings.push(makePairFinding(
+          "CROSS_DOCUMENT_INCOTERM_MISMATCH",
+          "incoterms",
+          "Incoterms differ",
+          "incoterms",
+          leftDoc,
+          rightDoc,
+          leftIncoterm,
+          rightIncoterm,
+          "warning",
+          `The ${labelForDocument(leftDoc.document_type)} states ${leftIncoterm}, while the ${labelForDocument(rightDoc.document_type)} states ${rightIncoterm}. Confirm the agreed Incoterms rule and named place against the executed commercial documents.`
+        ));
+      }
+    }
+  }
+
+  // Extend party-name comparisons to every operational document type. A
+  // fuzzy match is a review aid only; it does not establish legal identity.
+  const additionalPartyTypes = new Set(["air_waybill", "delivery_order"]);
+  for (const partyType of additionalPartyTypes) {
+    for (const baseType of ["bill_of_lading", "commercial_invoice", "packing_list", "consignment_note"]) {
+      const leftDocs = validDocuments.filter((doc) => doc.document_type === baseType);
+      const rightDocs = validDocuments.filter((doc) => doc.document_type === partyType);
+      for (const leftDoc of leftDocs) {
+        for (const rightDoc of rightDocs) {
+          if (!compatiblePacketDocuments(leftDoc, rightDoc)) continue;
+          for (const fieldKey of ["shipper", "consignee"] as const) {
+            const leftValue = leftDoc.extracted_data?.[fieldKey];
+            const rightValue = rightDoc.extracted_data?.[fieldKey];
+            if (typeof leftValue !== "string" || typeof rightValue !== "string") continue;
+            const similarity = entitySimilarity(leftValue, rightValue);
+            if (similarity >= 0.85) continue;
+            const finding = makePairFinding(
+              "CROSS_DOCUMENT_PARTY_MISMATCH",
+              fieldKey,
+              `${fieldKey === "shipper" ? "Shipper" : "Consignee"} mismatch`,
+              fieldKey,
+              leftDoc,
+              rightDoc,
+              leftValue,
+              rightValue,
+              "warning",
+              `${fieldKey === "shipper" ? "Shipper" : "Consignee"} name differs between the ${labelForDocument(leftDoc.document_type)} and ${labelForDocument(rightDoc.document_type)}. Review the legal entity names and source documents; this comparison does not resolve corporate aliases.`
+            );
+            finding.observed_values.similarity_score = Number(similarity.toFixed(4));
+            findings.push(finding);
+          }
+        }
+      }
+    }
+  }
+
   const seen = new Set<string>();
   return findings.filter((finding) => {
     const key = `${finding.rule_code}:${finding.field_key}:${[...finding.source_document_ids].sort().join(":")}`;
