@@ -19,6 +19,7 @@ const RuleSchema = z.object({
   sourceVersion: z.string().trim().min(1).max(100),
   sourceUpdatedAt: z.string().datetime({ offset: true }).nullable().optional(),
   licenseAttestation: z.string().trim().min(20).max(2000),
+  rightsConfirmed: z.literal(true),
   effectiveFrom: z.string().date().nullable().optional(),
   effectiveUntil: z.string().date().nullable().optional(),
   reviewNote: z.string().trim().max(1000).nullable().optional()
