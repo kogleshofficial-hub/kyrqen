@@ -194,7 +194,7 @@ export function runCustomsPreflight(input: CustomsPacketInput): CustomsPreflight
 
   for (const subject of screeningSubjects) {
     const actualValues = subject.values.filter(Boolean).map((value) => value.normalize("NFKD")
-      .replace(/[\\u0300-\\u036f]/g, "")
+      .replace(/[\u0300-\u036f]/g, "")
       .toUpperCase()
       .replace(/&/g, " AND ")
       .replace(/[^A-Z0-9]+/g, " ")
@@ -204,7 +204,7 @@ export function runCustomsPreflight(input: CustomsPacketInput): CustomsPreflight
 
     for (const rule of riskRules.filter((item) => item.active !== false && item.subject_type === subject.subjectType)) {
       const expected = String(rule.normalized_value || rule.match_value).normalize("NFKD")
-        .replace(/[\\u0300-\\u036f]/g, "")
+        .replace(/[\u0300-\u036f]/g, "")
         .toUpperCase()
         .replace(/&/g, " AND ")
         .replace(/[^A-Z0-9]+/g, " ")
