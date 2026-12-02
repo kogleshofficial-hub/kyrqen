@@ -187,6 +187,62 @@ export function runShipmentDiscrepancyAudit(
     }
   }
 
+  // Monetary and commercial-term checks are deliberately separate from
+  // physical cargo checks. A currency mismatch must never be treated as a
+  // numeric variance because the values are not directly comparable.
+  const isCreditNote = (data: Record<string, unknown>) => {
+    const specific = data.document_specific_fields;
+    return !!specific && typeof specific === "object" && !Array.isArray(specific)
+      && (specific as Record<string, unknown>).document_subtype === "credit_note";
+  };
+  const readCurrency = (data: Record<string, unknown>): string | null => {
+    const value = data.declared_currency;
+    return typeof value === "string" && /^[A-Z]{3}$/i.test(value.trim())
+      ? value.trim().toUpperCase()
+      : null;
+  };
+  const readIncoterm = (data: Record<string, unknown>): string | null => {
+    const candidate = typeof data.incoterms === "string"
+      ? data.incoterms
+      : typeof data.trade_terms === "string" ? data.trade_terms : "";
+    return candidate.toUpperCase().match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/)?.[1] ?? null;
+  };
+  const strongReferenceKeys = [
+    "bill_of_lading_number",
+    "house_bill_of_lading_number",
+    "booking_reference",
+    "shipment_reference",
+    "tracking_number",
+    "air_waybill_number",
+    "master_air_waybill_number",
+    "house_air_waybill_number"
+  ] as const;
+  const referenceValue = (value: unknown): string | null => typeof value === "string"
+    ? value.normalize("NFKC").replace(/[^a-z0-9]/gi, "").toUpperCase() || null
+    : null;
+  const compatiblePacketDocuments = (left: DiscrepancyDocument, right: DiscrepancyDocument): boolean => {
+    const leftData = left.extracted_data ?? {};
+    const rightData = right.extracted_data ?? {};
+    const leftReferences = strongReferenceKeys
+      .map((key) => referenceValue(leftData[key]))
+      .filter((value): value is string => value !== null);
+    const rightReferences = strongReferenceKeys
+      .map((key) => referenceValue(rightData[key]))
+      .filter((value): value is string => value !== null);
+    if (leftReferences.length && rightReferences.length
+      && !leftReferences.some((value) => rightReferences.includes(value))) return false;
+
+    const leftContainers = Array.isArray(leftData.container_numbers)
+      ? leftData.container_numbers.map(referenceValue).filter((value): value is string => value !== null)
+      : [];
+    const rightContainers = Array.isArray(rightData.container_numbers)
+      ? rightData.container_numbers.map(referenceValue).filter((value): value is string => value !== null)
+      : [];
+    if (leftContainers.length && rightContainers.length
+      && !leftContainers.some((value) => rightContainers.includes(value))) return false;
+    return true;
+  };
+
   const documentTypes = new Set(validDocuments.map((doc) => doc.document_type));
   const comparePairs: Array<[string, string, Array<{
     key: string;
@@ -204,6 +260,33 @@ export function runShipmentDiscrepancyAudit(
     ]],
     ["bill_of_lading", "commercial_invoice", [
       { key: "package_count", title: "Bill-of-lading-to-invoice package-count variance", unit: "packages" }
+    ]],
+    ["bill_of_lading", "consignment_note", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["air_waybill", "packing_list", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["air_waybill", "commercial_invoice", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" }
+    ]],
+    ["consignment_note", "packing_list", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["delivery_order", "packing_list", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" }
     ]]
   ];
 
@@ -214,6 +297,7 @@ export function runShipmentDiscrepancyAudit(
 
     for (const leftDoc of leftDocs) {
       for (const rightDoc of rightDocs) {
+        if (!compatiblePacketDocuments(leftDoc, rightDoc)) continue;
         const leftData = leftDoc.extracted_data ?? {};
         const rightData = rightDoc.extracted_data ?? {};
 
@@ -285,6 +369,7 @@ export function runShipmentDiscrepancyAudit(
 
     for (const leftDoc of leftDocs) {
       for (const rightDoc of rightDocs) {
+        if (!compatiblePacketDocuments(leftDoc, rightDoc)) continue;
         const leftValue = leftDoc.extracted_data?.[fieldKey];
         const rightValue = rightDoc.extracted_data?.[fieldKey];
         if (typeof leftValue !== "string" || typeof rightValue !== "string") continue;
@@ -340,62 +425,6 @@ export function runShipmentDiscrepancyAudit(
     }
   }
 
-
-  // Monetary and commercial-term checks are deliberately separate from
-  // physical cargo checks. A currency mismatch must never be treated as a
-  // numeric variance because the values are not directly comparable.
-  const isCreditNote = (data: Record<string, unknown>) => {
-    const specific = data.document_specific_fields;
-    return !!specific && typeof specific === "object" && !Array.isArray(specific)
-      && (specific as Record<string, unknown>).document_subtype === "credit_note";
-  };
-  const readCurrency = (data: Record<string, unknown>): string | null => {
-    const value = data.declared_currency;
-    return typeof value === "string" && /^[A-Z]{3}$/i.test(value.trim())
-      ? value.trim().toUpperCase()
-      : null;
-  };
-  const readIncoterm = (data: Record<string, unknown>): string | null => {
-    const candidate = typeof data.incoterms === "string"
-      ? data.incoterms
-      : typeof data.trade_terms === "string" ? data.trade_terms : "";
-    return candidate.toUpperCase().match(/\\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\\b/)?.[1] ?? null;
-  };
-  const strongReferenceKeys = [
-    "bill_of_lading_number",
-    "house_bill_of_lading_number",
-    "booking_reference",
-    "shipment_reference",
-    "tracking_number",
-    "air_waybill_number",
-    "master_air_waybill_number",
-    "house_air_waybill_number"
-  ] as const;
-  const referenceValue = (value: unknown): string | null => typeof value === "string"
-    ? value.normalize("NFKC").replace(/[^a-z0-9]/gi, "").toUpperCase() || null
-    : null;
-  const compatiblePacketDocuments = (left: DiscrepancyDocument, right: DiscrepancyDocument): boolean => {
-    const leftData = left.extracted_data ?? {};
-    const rightData = right.extracted_data ?? {};
-    const leftReferences = strongReferenceKeys
-      .map((key) => referenceValue(leftData[key]))
-      .filter((value): value is string => value !== null);
-    const rightReferences = strongReferenceKeys
-      .map((key) => referenceValue(rightData[key]))
-      .filter((value): value is string => value !== null);
-    if (leftReferences.length && rightReferences.length
-      && !leftReferences.some((value) => rightReferences.includes(value))) return false;
-
-    const leftContainers = Array.isArray(leftData.container_numbers)
-      ? leftData.container_numbers.map(referenceValue).filter((value): value is string => value !== null)
-      : [];
-    const rightContainers = Array.isArray(rightData.container_numbers)
-      ? rightData.container_numbers.map(referenceValue).filter((value): value is string => value !== null)
-      : [];
-    if (leftContainers.length && rightContainers.length
-      && !leftContainers.some((value) => rightContainers.includes(value))) return false;
-    return true;
-  };
 
   const operationalDocuments = validDocuments.filter((doc) => doc.document_type !== "other" && doc.document_type !== "unknown");
   for (let leftIndex = 0; leftIndex < operationalDocuments.length; leftIndex += 1) {
