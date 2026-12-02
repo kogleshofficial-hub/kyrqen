@@ -59,11 +59,7 @@ export default function SourcePdfViewer({
           throw new Error("The source endpoint did not return a valid PDF.");
         }
         loadedPdf = await getDocumentProxy(new Uint8Array(buffer));
-        if (!active) {
-          await loadedPdf.destroy();
-          loadedPdf = null;
-          return;
-        }
+        if (!active) return;
         setPdf(loadedPdf);
       } catch (error) {
         if (!active || (error instanceof Error && error.name === "AbortError")) return;
@@ -77,13 +73,12 @@ export default function SourcePdfViewer({
     return () => {
       active = false;
       controller.abort();
-      if (loadedPdf) void loadedPdf.destroy();
     };
   }, [documentId]);
 
   useEffect(() => {
-    const documentProxy = pdf;
-    if (!documentProxy) return;
+    if (!pdf) return;
+    const documentProxy = pdf as NonNullable<typeof pdf>;
     let active = true;
     setRendering(true);
     setImageSource(null);
