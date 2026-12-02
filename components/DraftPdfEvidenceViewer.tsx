@@ -69,7 +69,7 @@ export default function DraftPdfEvidenceViewer({
 
       try {
         const response = await fetch(
-          "/api/documents/" + encodeURIComponent(documentId) + "/download?inline=1",
+          "/api/documents/" + encodeURIComponent(documentId) + "/download?raw=1",
           { method: "GET", cache: "no-store", credentials: "same-origin" }
         );
         if (!response.ok) {
@@ -193,10 +193,6 @@ export default function DraftPdfEvidenceViewer({
     );
   }
 
-  if (renderStatus === "loading" || !pageImage) {
-    return <div className="workbench-pdf-message" role="status">Rendering page {requestedPage} of {pageCount}…</div>;
-  }
-
   if (renderStatus === "error") {
     return (
       <div className="workbench-pdf-message" role="alert">
@@ -205,6 +201,10 @@ export default function DraftPdfEvidenceViewer({
         <a href={"/api/documents/" + encodeURIComponent(documentId) + "/download?inline=1"} target="_blank" rel="noreferrer">Open the original source in a new tab</a>
       </div>
     );
+  }
+
+  if (renderStatus === "loading" || !pageImage) {
+    return <div className="workbench-pdf-message" role="status">Rendering page {requestedPage} of {pageCount}…</div>;
   }
 
   return (
