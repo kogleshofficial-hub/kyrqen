@@ -111,28 +111,25 @@ export async function POST(request: Request) {
     riskRules
   });
 
-  const auditTable = (supabase as unknown as {
-    from: (table: string) => {
-      insert: (values: Record<string, unknown>) => Promise<{ error: { message: string } | null }>;
-    };
-  }).from("document_customs_preflight_runs");
+  const { data: preflightRun, error: auditError } = await dynamicTable(supabase, "document_customs_preflight_runs")
+    .insert({
+      organization_id: document.organization_id,
+      document_id: document.id,
+      executed_by: user.id,
+      engine: result.engine,
+      engine_version: result.engineVersion,
+      score: result.score,
+      status: result.status,
+      findings: result.findings
+    })
+    .select("id")
+    .single();
 
-  const { error: auditError } = await auditTable.insert({
-    organization_id: document.organization_id,
-    document_id: document.id,
-    executed_by: user.id,
-    engine: result.engine,
-    engine_version: result.engineVersion,
-    score: result.score,
-    status: result.status,
-    findings: result.findings
-  });
-
-  if (auditError) {
-    return NextResponse.json({ error: "The preflight result could not be recorded.", detail: auditError.message }, { status: 500 });
+  if (auditError || !preflightRun) {
+    return NextResponse.json({ error: "The preflight result could not be recorded.", detail: auditError?.message }, { status: 500 });
   }
 
-  return NextResponse.json(result, {
+  return NextResponse.json({ ...result, preflightRunId: (preflightRun as Record<string, unknown>).id }, {
     headers: { "Cache-Control": "no-store, max-age=0" }
   });
 }
