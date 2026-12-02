@@ -60,6 +60,18 @@ export async function POST(request: Request) {
 
   const extracted = record(document.extracted_data);
   const specific = record(extracted.document_specific_fields);
+  const revisionBeforeResult = await dynamicTable(supabase, "organization_trade_risk_rule_versions")
+    .select("revision")
+    .eq("organization_id", document.organization_id)
+    .maybeSingle();
+  if (revisionBeforeResult.error || !revisionBeforeResult.data) {
+    return NextResponse.json({ error: "The workspace trade-risk reference revision could not be read." }, { status: 500 });
+  }
+  const revisionBefore = Number(record(revisionBeforeResult.data).revision);
+  if (!Number.isSafeInteger(revisionBefore) || revisionBefore < 0) {
+    return NextResponse.json({ error: "The workspace trade-risk reference revision is invalid." }, { status: 500 });
+  }
+
   const [shipmentResult, riskResult] = await Promise.all([
     document.shipment_id
       ? supabase.from("shipments")
@@ -69,14 +81,29 @@ export async function POST(request: Request) {
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     dynamicTable(supabase, "organization_trade_risk_rules")
-      .select("id, subject_type, rule_kind, match_value, normalized_value, jurisdiction, source_name, source_url, source_version, source_updated_at, effective_from, effective_until, active")
+      .select("id, subject_type, rule_kind, match_value, normalized_value, jurisdiction, source_name, source_url, source_version, source_updated_at, effective_from, effective_until, active", { count: "exact" })
       .eq("organization_id", document.organization_id)
       .eq("active", true)
-      .limit(1000)
+      .limit(2500)
   ]);
 
   if (shipmentResult.error || riskResult.error) {
     return NextResponse.json({ error: "Trade preflight data could not be loaded completely." }, { status: 500 });
+  }
+  if ((riskResult.count ?? 0) > 2500) {
+    return NextResponse.json({ error: "This workspace has more than 2,500 active risk rules. Narrow or archive the reference set before running preflight; Kyrqen will not silently screen a partial list." }, { status: 409 });
+  }
+
+  const revisionAfterResult = await dynamicTable(supabase, "organization_trade_risk_rule_versions")
+    .select("revision")
+    .eq("organization_id", document.organization_id)
+    .maybeSingle();
+  if (revisionAfterResult.error || !revisionAfterResult.data) {
+    return NextResponse.json({ error: "The workspace trade-risk reference revision could not be rechecked." }, { status: 500 });
+  }
+  const riskReferenceRevision = Number(record(revisionAfterResult.data).revision);
+  if (riskReferenceRevision !== revisionBefore) {
+    return NextResponse.json({ error: "Trade-risk references changed while preflight was loading. Run the check again." }, { status: 409 });
   }
 
   const shipment = record(shipmentResult.data);
@@ -142,6 +169,7 @@ export async function POST(request: Request) {
     p_score: result.score,
     p_status: result.status,
     p_findings: result.findings,
+    p_risk_reference_revision: riskReferenceRevision,
     p_extracted_snapshot: document.extracted_data,
     p_evidence_snapshot: document.field_evidence
   });
@@ -154,7 +182,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: auditError?.message ?? "The preflight result could not be recorded." }, { status });
   }
 
-  return NextResponse.json({ ...result, preflightRunId: (preflightRun as Record<string, unknown>).id }, {
+  return NextResponse.json({ ...result, preflightRunId: (preflightRun as Record<string, unknown>).id, riskReferenceRevision }, {
     headers: { "Cache-Control": "no-store, max-age=0" }
   });
 }
