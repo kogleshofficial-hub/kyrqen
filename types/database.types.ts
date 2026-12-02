@@ -1224,6 +1224,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      record_kyrqen_scan_review: {
+        Args: {
+          p_document_id: string
+          p_note: string
+        }
+        Returns: Json
+      }
+
       decide_shipment_field_correction: {
         Args: {
           p_correction_id: string
