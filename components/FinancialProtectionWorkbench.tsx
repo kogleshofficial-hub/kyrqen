@@ -69,14 +69,12 @@ export default function FinancialProtectionWorkbench(props: Props) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [clock, setClock] = useState(0);
+  const [clock, setClock] = useState(() => Date.now());
   const [timeZone, setTimeZone] = useState("UTC");
   const [hsSuggestions, setHsSuggestions] = useState<Row | null>(null);
   const [emailDraft, setEmailDraft] = useState<{ subject: string; body: string; differences: Row[] } | null>(null);
 
   useEffect(() => {
-    setClock(Date.now());
-    setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
     const interval = window.setInterval(() => setClock(Date.now()), 30_000);
     return () => window.clearInterval(interval);
   }, []);
@@ -417,6 +415,7 @@ export default function FinancialProtectionWorkbench(props: Props) {
                 <label>Free days<input name="freeDays" type="number" min="0" max="90" /></label>
                 <label>Time zone<input name="timezone" value={timeZone} onChange={(event) => setTimeZone(event.target.value)} required /></label>
               </div>
+              <button type="button" className="button button-quiet" onClick={() => setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}>Use this device&apos;s time zone</button>
               <div className="protection-form-row">
                 <label>Currency<input name="currency" maxLength={3} placeholder="USD" /></label>
                 <label>Daily rate (optional)<input name="dailyRate" type="number" min="0" step="0.01" placeholder="Only from tariff evidence" /></label>
