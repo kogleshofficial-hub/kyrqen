@@ -42,7 +42,12 @@ export type DeterministicPdfParseResult = Omit<BaseParse, "extraction" | "fieldE
   textCharacters: number;
 };
 
-type PdfTextEvidence = BaseParse["fieldEvidence"][string] | TradeDocumentEvidence;
+type PdfTextEvidence = {
+  source_line: string;
+  matched_label: string;
+  line_number: number;
+  method: "explicit_label" | "document_heading" | "file_name" | "ocr_text";
+};
 
 function hasExtractedValue(value: unknown): boolean {
   return value !== null && value !== undefined && value !== ""
@@ -209,8 +214,8 @@ export async function parseFreightPdfDeterministically(
 
   // A document heading recognised by OCR outranks a filename-only guess.
   if (
-    ocrFreight?.classification_source === "document_heading"
-    && nativeFreight.classification_source !== "document_heading"
+    ocrFreight?.extraction.classification_source === "document_heading"
+    && nativeFreight.extraction.classification_source !== "document_heading"
   ) {
     freightExtraction.document_type = ocrFreight.extraction.document_type;
     freightExtraction.classification_source = "document_heading";
