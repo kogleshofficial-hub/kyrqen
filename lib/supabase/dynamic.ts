@@ -32,3 +32,14 @@ export function dynamicTable(client: unknown, tableName: string): DynamicQuery {
   const typedClient = client as { from: (name: string) => DynamicQuery };
   return typedClient.from(tableName);
 }
+
+export async function dynamicRpc(
+  client: unknown,
+  functionName: string,
+  args: Record<string, unknown>
+): Promise<DynamicResult> {
+  const typedClient = client as {
+    rpc: (name: string, parameters: Record<string, unknown>) => PromiseLike<DynamicResult>;
+  };
+  return await typedClient.rpc(functionName, args);
+}
