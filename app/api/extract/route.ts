@@ -927,7 +927,7 @@ export async function POST(request: Request) {
 
       const message = error instanceof Error ? error.message : "unknown error";
       console.error("[Kyrqen] PDF extraction failed:", message);
-      if (/PDF_PAGE_LIMIT|PDF_TEXT_LIMIT/.test(message)) {
+      if (/PDF_PAGE_LIMIT|PDF_TEXT_LIMIT|OCR_PAGE_MISMATCH/.test(message)) {
         return json({ error: message, documentId }, 422);
       }
       return json({
