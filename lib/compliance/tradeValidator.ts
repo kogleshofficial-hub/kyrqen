@@ -630,11 +630,16 @@ export function validateTradeRecord(
   validateHSCodes(input, findings);
 
   const hasCritical = findings.some((finding) => finding.severity === "CRITICAL");
-  const status = hasCritical ? "REVIEW_REQUIRED" : "PASS";
+  const hasUnverifiedLocode = findings.some(
+    (finding) => finding.code === "UNLOCODE_MEMBERSHIP_NOT_VERIFIED"
+  );
+  const status = hasCritical || hasUnverifiedLocode ? "REVIEW_REQUIRED" : "PASS";
 
   return {
     status,
-    valid: !hasCritical,
+    // A syntactically valid but unverified UN/LOCODE is not a clean pass.
+    // It requires authoritative reference-data confirmation before release.
+    valid: !hasCritical && !hasUnverifiedLocode,
     normalized: {
       ...input,
       containerNumbers: input.containerNumbers.map(normalizeContainerNumber),
