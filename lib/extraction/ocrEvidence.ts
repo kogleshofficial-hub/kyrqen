@@ -1,4 +1,4 @@
-export type OcrEvidenceWord = {
+export type OcrEvidenceLine = {
   str: string;
   x: number;
   y: number;
@@ -15,7 +15,7 @@ export type OcrEvidencePage = {
   page_number: number;
   width: number;
   height: number;
-  items: OcrEvidenceWord[];
+  items: OcrEvidenceLine[];
 };
 
 type Rotation = 0 | 90 | 180 | 270;
@@ -127,39 +127,39 @@ export function parseTesseractTsv(
     lineWords.set(lineId, group);
   }
 
-  const normalized: OcrEvidenceWord[] = [];
+  const normalized: OcrEvidenceLine[] = [];
   for (const [lineId, line] of lineWords) {
     line.sort((a, b) => a.wordIndex - b.wordIndex);
     const lineText = line.map((word) => word.text).join(" ");
-    for (const word of line) {
-      const rectangle = mapRotatedRectangleBack(
-        { x: word.x, y: word.y, width: word.width, height: word.height },
-        rotation,
-        originalWidth,
-        originalHeight
-      );
-      const x = Math.max(0, Math.min(originalWidth, rectangle.x));
-      const y = Math.max(0, Math.min(originalHeight, rectangle.y));
-      const right = Math.max(x, Math.min(originalWidth, rectangle.x + rectangle.width));
-      const bottom = Math.max(y, Math.min(originalHeight, rectangle.y + rectangle.height));
-      if (right <= x || bottom <= y) continue;
+    const rectangles = line.map((word) => mapRotatedRectangleBack(
+      { x: word.x, y: word.y, width: word.width, height: word.height },
+      rotation,
+      originalWidth,
+      originalHeight
+    ));
+    const left = Math.max(0, Math.min(originalWidth, Math.min(...rectangles.map((box) => box.x))));
+    const top = Math.max(0, Math.min(originalHeight, Math.min(...rectangles.map((box) => box.y))));
+    const right = Math.max(0, Math.min(originalWidth, Math.max(...rectangles.map((box) => box.x + box.width))));
+    const bottom = Math.max(0, Math.min(originalHeight, Math.max(...rectangles.map((box) => box.y + box.height))));
+    if (!lineText || right <= left || bottom <= top) continue;
 
-      normalized.push({
-        str: word.text,
-        x,
-        y,
-        width: right - x,
-        height: bottom - y,
-        confidence: word.confidence,
-        lineId,
-        lineIndex: word.lineIndex,
-        wordIndex: word.wordIndex,
-        lineText
-      });
-    }
+    // One source-line rectangle per OCR line is sufficient for review evidence
+    // and keeps mobile uploads within the serverless request-size budget.
+    normalized.push({
+      str: lineText,
+      x: left,
+      y: top,
+      width: right - left,
+      height: bottom - top,
+      confidence: line.reduce((total, word) => total + word.confidence, 0) / line.length,
+      lineId,
+      lineIndex: line[0].lineIndex,
+      wordIndex: 0,
+      lineText
+    });
   }
 
-  normalized.sort((a, b) => a.lineIndex - b.lineIndex || a.wordIndex - b.wordIndex);
+  normalized.sort((a, b) => a.lineIndex - b.lineIndex);
   return {
     page_number: pageNumber,
     width: originalWidth,
