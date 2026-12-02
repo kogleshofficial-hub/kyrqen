@@ -548,11 +548,22 @@ begin
 
   select r.* into v_run
     from public.document_customs_preflight_runs as r
-   where r.id = p_preflight_run_id
-   for update;
+   where r.id = p_preflight_run_id;
   if not found then
     raise exception using errcode = 'P0002', message = 'Preflight run not found.';
   end if;
+
+  if not private.is_org_member(
+    v_run.organization_id,
+    array['owner','admin','org_admin','senior_operator']::public.organization_role[]
+  ) then
+    raise exception using errcode = '42501', message = 'Your role cannot decide a potential trade-risk match.';
+  end if;
+
+  select r.* into v_run
+    from public.document_customs_preflight_runs as r
+   where r.id = p_preflight_run_id
+   for update;
 
   select d.* into v_document
     from public.documents as d
@@ -575,13 +586,6 @@ begin
      ) then
     raise exception using errcode = '40001',
       message = 'This preflight is stale because the document or trade-risk references changed. Rerun preflight before recording a disposition.';
-  end if;
-
-  if not private.is_org_member(
-    v_run.organization_id,
-    array['owner','admin','org_admin','senior_operator']::public.organization_role[]
-  ) then
-    raise exception using errcode = '42501', message = 'Your role cannot decide a potential trade-risk match.';
   end if;
 
   if not exists (
@@ -754,7 +758,7 @@ declare
   v_document public.documents%rowtype;
   v_run public.document_customs_preflight_runs%rowtype;
   v_fingerprint text;
-  v_current_risk_revision bigint;
+  v_risk_revision bigint;
 begin
   if v_actor is null then
     raise exception using errcode = '42501', message = 'Authentication required.';
