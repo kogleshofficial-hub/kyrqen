@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 const ManageRoles = new Set(["owner", "admin", "org_admin", "ops", "senior_operator"]);
 const RuleSchema = z.object({
+  organizationId: z.string().uuid(),
   subjectType: z.enum(["entity", "vessel", "port", "country"]),
   ruleKind: z.enum(["sanctions", "restricted_port", "restricted_country", "internal_watchlist"]),
   matchValue: z.string().trim().min(2).max(250),
@@ -61,18 +62,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "The effective end date cannot precede the start date." }, { status: 400 });
   }
 
-  const { data: organizations, error: orgError } = await supabase.from("organizations").select("id");
-  if (orgError) return NextResponse.json({ error: "Workspace access could not be loaded." }, { status: 500 });
-  const memberships = await supabase.from("organization_members").select("organization_id, role").eq("user_id", user.id);
-  if (memberships.error) return NextResponse.json({ error: "Workspace permissions could not be loaded." }, { status: 500 });
-  const allowedIds = new Set((memberships.data ?? [])
-    .filter((row) => ManageRoles.has(String(row.role)))
-    .map((row) => row.organization_id));
-  const organizationId = (organizations ?? []).find((org) => allowedIds.has(org.id))?.id;
-  if (!organizationId) return NextResponse.json({ error: "No workspace role permits editing trade-risk rules." }, { status: 403 });
+  const { data: membership, error: membershipError } = await supabase
+    .from("organization_members")
+    .select("role")
+    .eq("organization_id", value.organizationId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (membershipError || !membership || !ManageRoles.has(String(membership.role))) {
+    return NextResponse.json({ error: "Your workspace role cannot edit trade-risk rules for this workspace." }, { status: 403 });
+  }
 
   const insertResult = await dynamicTable(supabase, "organization_trade_risk_rules").insert({
-    organization_id: organizationId,
+    organization_id: value.organizationId,
     subject_type: value.subjectType,
     rule_kind: value.ruleKind,
     match_value: value.matchValue,
