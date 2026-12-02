@@ -267,8 +267,8 @@ $guard$;
 begin
   v_definition := pg_catalog.pg_get_functiondef('private.review_kyrqen_document_impl(uuid,text)'::regprocedure);
 
-  if pg_catalog.position('SCAN_REVIEW_REQUIRED' in v_definition) = 0 then
-    if pg_catalog.position(v_marker in v_definition) = 0 then
+  if pg_catalog.strpos('SCAN_REVIEW_REQUIRED' in v_definition) = 0 then
+    if pg_catalog.strpos(v_marker in v_definition) = 0 then
       raise exception 'Could not locate the guarded approval insertion point in private.review_kyrqen_document_impl.';
     end if;
 
