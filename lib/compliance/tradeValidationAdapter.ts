@@ -10,7 +10,6 @@ type IncotermParts = NonNullable<TradeValidationInput["incoterms"]>;
 const INCOTERM_PATTERN = /\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/i;
 const VALID_MODES = new Set(["sea", "inland_waterway", "air", "road", "rail", "multimodal"]);
 const VALID_CONTAINER_TYPES = new Set(["20GP", "40GP", "40HC"]);
-const VALID_UNLOCODE_PATTERN = /^[A-Z]{2}[A-Z2-9]{3}$/;
 
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -24,13 +23,13 @@ function text(value: unknown): string | null {
   return normalized.length ? normalized : null;
 }
 
-function positiveNumber(value: unknown): number | undefined {
+function finiteNumber(value: unknown): number | undefined {
   const parsed = typeof value === "number"
     ? value
     : typeof value === "string" && value.trim()
       ? Number(value.replace(/,/g, ""))
       : Number.NaN;
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function nonNegativeNumber(value: unknown): number | undefined {
@@ -126,10 +125,10 @@ function containerPlan(
       for (const entryValue of rawPlan) {
         const entry = record(entryValue);
         const type = text(entry?.type ?? entry?.container_type)?.toUpperCase();
-        const quantity = positiveNumber(entry?.quantity);
+        const quantity = finiteNumber(entry?.quantity);
         if (
           type && VALID_CONTAINER_TYPES.has(type)
-          && quantity !== undefined && Number.isInteger(quantity)
+          && quantity !== undefined && Number.isInteger(quantity) && quantity > 0
         ) {
           lines.push({ type: type as "20GP" | "40GP" | "40HC", quantity });
         }
@@ -186,13 +185,13 @@ export function buildTradeValidationInput(
   }).slice(0, 2_000);
 
   const transportModeRaw = firstString(validDocuments, ["transport_mode", "mode_of_transport"])?.toLowerCase();
-  const transportMode = transportModeRaw && VALID_MODES.has(transportModeRaw)
+  const transportMode = transportModeRaw
     ? transportModeRaw as TradeValidationInput["transportMode"]
     : undefined;
 
-  const grossWeightValue = positiveNumber(firstValue(validDocuments, ["gross_weight"]));
+  const grossWeightValue = finiteNumber(firstValue(validDocuments, ["gross_weight"]));
   const grossUnit = weightUnit(firstValue(validDocuments, ["weight_unit", "gross_weight_unit"]));
-  const netWeightValue = positiveNumber(firstValue(validDocuments, ["net_weight"]));
+  const netWeightValue = finiteNumber(firstValue(validDocuments, ["net_weight"]));
   const netUnit = weightUnit(firstValue(validDocuments, ["net_weight_unit", "weight_unit"]));
   const volumeCbm = nonNegativeNumber(firstValue(validDocuments, ["measurement_cbm", "volume_cbm"]));
 
@@ -200,6 +199,7 @@ export function buildTradeValidationInput(
   const destinationRaw = firstString(validDocuments, ["destination_unlocode"]);
   const originUnlocode = originRaw?.replace(/\s+/g, "").toUpperCase();
   const destinationUnlocode = destinationRaw?.replace(/\s+/g, "").toUpperCase();
+  const incoterms = parseIncoterms(validDocuments);
 
   return {
     ...(transportMode ? { transportMode } : {}),
@@ -212,9 +212,9 @@ export function buildTradeValidationInput(
       ? { netWeight: { value: netWeightValue, unit: netUnit } }
       : {}),
     ...(volumeCbm !== undefined ? { volumeCbm } : {}),
-    ...(originUnlocode && VALID_UNLOCODE_PATTERN.test(originUnlocode) ? { originUnlocode } : {}),
-    ...(destinationUnlocode && VALID_UNLOCODE_PATTERN.test(destinationUnlocode) ? { destinationUnlocode } : {}),
-    ...(parseIncoterms(validDocuments) ? { incoterms: parseIncoterms(validDocuments) } : {}),
+    ...(originUnlocode ? { originUnlocode } : {}),
+    ...(destinationUnlocode ? { destinationUnlocode } : {}),
+    ...(incoterms ? { incoterms } : {}),
     hsCodes,
     hsCodeComparisons
   };
