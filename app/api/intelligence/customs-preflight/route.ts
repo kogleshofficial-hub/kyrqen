@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
-import { dynamicTable } from "@/lib/supabase/dynamic";
+import { dynamicTable, dynamicRpc } from "@/lib/supabase/dynamic";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,12 +35,16 @@ export async function POST(request: Request) {
 
   const { data: document, error: documentError } = await supabase
     .from("documents")
-    .select("id, organization_id, shipment_id, extracted_data")
+    .select("id, organization_id, shipment_id, extraction_review_status, extracted_data")
     .eq("id", parsed.data.documentId)
     .maybeSingle();
 
   if (documentError || !document) {
     return NextResponse.json({ error: "Document not found in an accessible workspace." }, { status: 404 });
+  }
+
+  if (document.extraction_review_status !== "pending" || document.shipment_id !== null) {
+    return NextResponse.json({ error: "Customs preflight can only be recorded against a pending, uncommitted draft." }, { status: 409 });
   }
 
   const { data: membership, error: membershipError } = await supabase
@@ -61,10 +65,11 @@ export async function POST(request: Request) {
       ? supabase.from("shipments")
           .select("shipper, consignee, notify_party, carrier, vessel_or_flight_number, origin_port, destination_port, cargo_description, gross_weight, package_count, declared_value, declared_currency, incoterms, freight_payment_terms, hs_codes")
           .eq("id", document.shipment_id)
+          .eq("organization_id", document.organization_id)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     dynamicTable(supabase, "organization_trade_risk_rules")
-      .select("id, subject_type, rule_kind, match_value, normalized_value, jurisdiction, source_name, source_url, source_version, source_updated_at, active")
+      .select("id, subject_type, rule_kind, match_value, normalized_value, jurisdiction, source_name, source_url, source_version, source_updated_at, effective_from, effective_until, active")
       .eq("organization_id", document.organization_id)
       .eq("active", true)
       .limit(1000)
@@ -75,8 +80,13 @@ export async function POST(request: Request) {
   }
 
   const shipment = record(shipmentResult.data);
+  const today = new Date().toISOString().slice(0, 10);
   const riskRules = Array.isArray(riskResult.data)
-    ? riskResult.data as Array<{
+    ? riskResult.data.filter((row) => {
+      const rule = row as Record<string, unknown>;
+      return (!rule.effective_from || String(rule.effective_from) <= today)
+        && (!rule.effective_until || String(rule.effective_until) >= today);
+    }) as Array<{
       id: string;
       subject_type: "entity" | "vessel" | "port" | "country";
       rule_kind: "sanctions" | "restricted_port" | "restricted_country" | "internal_watchlist";
@@ -87,6 +97,8 @@ export async function POST(request: Request) {
       source_url: string | null;
       source_version: string;
       source_updated_at: string | null;
+      effective_from: string | null;
+      effective_until: string | null;
       active: boolean;
     }>
     : [];
@@ -108,7 +120,19 @@ export async function POST(request: Request) {
     vessel: extracted.vessel_or_flight_number ?? shipment.vessel_or_flight_number,
     grossWeight: extracted.gross_weight ?? shipment.gross_weight,
     packageCount: extracted.package_count ?? shipment.package_count,
-    riskRules
+    riskRules: riskRules.map((rule) => ({
+      id: rule.id,
+      subject_type: rule.subject_type,
+      rule_kind: rule.rule_kind,
+      match_value: rule.match_value,
+      normalized_value: rule.normalized_value,
+      jurisdiction: rule.jurisdiction,
+      source_name: rule.source_name,
+      source_url: rule.source_url,
+      source_version: rule.source_version,
+      source_updated_at: rule.source_updated_at,
+      active: rule.active
+    }))
   });
 
   const { data: preflightRun, error: auditError } = await dynamicTable(supabase, "document_customs_preflight_runs")
@@ -131,5 +155,27 @@ export async function POST(request: Request) {
 
   return NextResponse.json({ ...result, preflightRunId: (preflightRun as Record<string, unknown>).id }, {
     headers: { "Cache-Control": "no-store, max-age=0" }
+  });
+}
+
+
+export async function GET(request: Request) {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+
+  const documentId = new URL(request.url).searchParams.get("documentId") ?? "";
+  const parsed = z.string().uuid().safeParse(documentId);
+  if (!parsed.success) return NextResponse.json({ error: "A valid documentId is required." }, { status: 400 });
+
+  const state = await dynamicRpc(supabase, "get_kyrqen_customs_preflight_state", {
+    p_document_id: parsed.data
+  });
+  if (state.error) {
+    const status = state.error.code === "42501" ? 403 : state.error.code === "P0002" ? 404 : 500;
+    return NextResponse.json({ error: state.error.message }, { status });
+  }
+  return NextResponse.json({ state: state.data }, {
+    headers: { "Cache-Control": "private, no-store" }
   });
 }
