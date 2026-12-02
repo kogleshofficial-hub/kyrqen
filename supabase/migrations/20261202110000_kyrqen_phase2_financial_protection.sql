@@ -75,7 +75,10 @@ begin
   on conflict (organization_id) do update
     set revision = public.organization_trade_risk_rule_versions.revision + 1,
         updated_at = pg_catalog.now();
-  return coalesce(new, old);
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
 end;
 $function$;
 
@@ -398,7 +401,8 @@ create unique index if not exists document_customs_preflight_runs_org_id_key
 -- Bind each immutable preflight run to the exact extracted values and source evidence
 -- that existed when the reviewer requested it. A subsequent edit makes the old run stale.
 alter table public.document_customs_preflight_runs
-  add column if not exists extraction_fingerprint text;
+  add column if not exists extraction_fingerprint text,
+  add column if not exists risk_reference_revision bigint;
 
 create or replace function private.capture_kyrqen_preflight_fingerprint()
 returns trigger
@@ -411,6 +415,7 @@ declare
   v_evidence jsonb;
   v_shipment_id uuid;
   v_review_status text;
+  v_risk_revision bigint;
 begin
   select d.extracted_data, d.field_evidence, d.shipment_id, d.extraction_review_status
     into v_extracted, v_evidence, v_shipment_id, v_review_status
@@ -422,6 +427,16 @@ begin
   if not found or v_review_status <> 'pending' or v_shipment_id is not null then
     raise exception using errcode = '55000',
       message = 'Customs preflight can only be recorded for an accessible pending, uncommitted draft document.';
+  end if;
+
+  select revision into v_risk_revision
+    from public.organization_trade_risk_rule_versions
+   where organization_id = new.organization_id
+   for share;
+
+  if not found or new.risk_reference_revision is distinct from v_risk_revision then
+    raise exception using errcode = '40001',
+      message = 'Trade-risk reference data changed while preflight was being recorded. Run the preflight again.';
   end if;
 
   if new.extraction_fingerprint is not null
@@ -440,6 +455,7 @@ end;
 $function$;
 
 revoke all on function private.capture_kyrqen_preflight_fingerprint() from public, anon, authenticated;
+revoke insert on public.document_customs_preflight_runs from authenticated;
 drop trigger if exists document_customs_preflight_runs_capture_fingerprint on public.document_customs_preflight_runs;
 create trigger document_customs_preflight_runs_capture_fingerprint
   before insert on public.document_customs_preflight_runs
