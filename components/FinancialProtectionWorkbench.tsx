@@ -172,6 +172,26 @@ export default function FinancialProtectionWorkbench(props: Props) {
     }
   }
 
+  async function importRiskFile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const data = new FormData(event.currentTarget);
+      const response = await fetch("/api/intelligence/trade-risk-rules/import", { method: "POST", body: data });
+      const result = record(await response.json().catch(() => ({})));
+      if (!response.ok) throw new Error(text(result.error, "Trade-risk references could not be imported."));
+      setMessage(String(result.imported) + " trade-risk rule(s) imported from " + text(result.sourceName) + ".");
+      event.currentTarget.reset();
+      router.refresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Trade-risk references could not be imported.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function importTariffFile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -352,6 +372,28 @@ export default function FinancialProtectionWorkbench(props: Props) {
             ) : <p className="protection-empty">No tenant-managed reference rules are configured. Preflight will explicitly report that sanctions screening is not configured.</p>}
             <small>Official lists are not embedded automatically. OFAC notes that many potential matches are false positives and should be assessed against other identifiers.</small>
           </div>
+        </div>
+        <div className="panel protection-card">
+          <h3>Bulk import an authorized risk reference</h3>
+          <p>Import a provider or official list only when your organisation's licence permits storage and matching. Kyrqen uses exact normalized text matches and flags them for human investigation.</p>
+          <form onSubmit={importRiskFile}>
+            <label>Workspace<select name="organizationId" required defaultValue={String(props.organizations[0]?.id ?? "")}>{props.organizations.map((org) => <option key={String(org.id)} value={String(org.id)}>{text(org.name)}</option>)}</select></label>
+            <div className="protection-form-row">
+              <label>Dataset name<input name="sourceName" required maxLength={160} placeholder="Official publisher or licensed screening provider" /></label>
+              <label>Source version<input name="sourceVersion" required maxLength={100} placeholder="Dataset version / publication date" /></label>
+            </div>
+            <div className="protection-form-row">
+              <label>Source URL<input name="sourceUrl" type="url" placeholder="https://..." /></label>
+              <label>Default jurisdiction<input name="jurisdiction" maxLength={80} placeholder="UN / OFAC / UK / EU / internal" /></label>
+            </div>
+            <label>Source last updated<input name="sourceUpdatedAt" type="datetime-local" /></label>
+            <label>Licence / permission basis<textarea name="licenseAttestation" required minLength={20} maxLength={2000} rows={3} placeholder="Describe the licence, permission or internal policy that allows this list to be imported and used in Kyrqen." /></label>
+            <label className="protection-checkbox"><input name="rightsConfirmed" type="checkbox" value="true" required /> I confirm that my organisation is authorized to use this dataset.</label>
+            <label>CSV file<input name="file" type="file" accept=".csv,text/csv" required /></label>
+            <small>CSV columns: subject_type, rule_kind, match_value, jurisdiction, effective_from, effective_until. Maximum 2,500 rows; duplicate rows from the same source/version are updated.</small>
+            <button className="button button-secondary" type="submit" disabled={busy}>Import risk reference CSV</button>
+          </form>
+        </div>
         </div>
       </section>
 
