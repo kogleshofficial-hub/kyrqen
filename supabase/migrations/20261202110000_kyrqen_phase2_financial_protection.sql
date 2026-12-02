@@ -323,6 +323,48 @@ $cron$;
 create unique index if not exists document_customs_preflight_runs_org_id_key
   on public.document_customs_preflight_runs (organization_id, id);
 
+-- Bind each immutable preflight run to the exact extracted values and source evidence
+-- that existed when the reviewer requested it. A subsequent edit makes the old run stale.
+alter table public.document_customs_preflight_runs
+  add column if not exists extraction_fingerprint text;
+
+create or replace function private.capture_kyrqen_preflight_fingerprint()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_extracted jsonb;
+  v_evidence jsonb;
+  v_shipment_id uuid;
+  v_review_status text;
+begin
+  select d.extracted_data, d.field_evidence, d.shipment_id, d.extraction_review_status
+    into v_extracted, v_evidence, v_shipment_id, v_review_status
+    from public.documents as d
+   where d.id = new.document_id
+     and d.organization_id = new.organization_id
+   for share;
+
+  if not found or v_review_status <> 'pending' or v_shipment_id is not null then
+    raise exception using errcode = '55000',
+      message = 'Customs preflight can only be recorded for an accessible pending, uncommitted draft document.';
+  end if;
+
+  new.extraction_fingerprint := pg_catalog.md5(
+    coalesce(v_extracted::text, 'null') || '|' || coalesce(v_evidence::text, 'null')
+  );
+  return new;
+end;
+$function$;
+
+revoke all on function private.capture_kyrqen_preflight_fingerprint() from public, anon, authenticated;
+drop trigger if exists document_customs_preflight_runs_capture_fingerprint on public.document_customs_preflight_runs;
+create trigger document_customs_preflight_runs_capture_fingerprint
+  before insert on public.document_customs_preflight_runs
+  for each row execute function private.capture_kyrqen_preflight_fingerprint();
+
 create table if not exists public.document_trade_risk_decisions (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null,
@@ -332,7 +374,6 @@ create table if not exists public.document_trade_risk_decisions (
   decision_note text not null check (length(btrim(decision_note)) between 20 and 2000),
   decided_by uuid not null references auth.users(id) on delete restrict,
   decided_at timestamptz not null default now(),
-  constraint document_trade_risk_decisions_one_per_run unique (preflight_run_id),
   constraint document_trade_risk_decisions_org_doc_fk
     foreign key (organization_id, document_id)
     references public.documents (organization_id, id) on delete restrict,
@@ -343,6 +384,8 @@ create table if not exists public.document_trade_risk_decisions (
 
 create index if not exists idx_trade_risk_decisions_org_document
   on public.document_trade_risk_decisions (organization_id, document_id, decided_at desc);
+create index if not exists idx_trade_risk_decisions_latest_per_run
+  on public.document_trade_risk_decisions (preflight_run_id, decided_at desc);
 
 alter table public.document_trade_risk_decisions enable row level security;
 alter table public.document_trade_risk_decisions force row level security;
@@ -491,29 +534,61 @@ declare
   v_definition text;
   v_marker text := '  if p_decision = ''reject'' then';
   v_guard text := $guard$
-  if p_decision = 'approve' and exists (
-    select 1
-      from public.document_customs_preflight_runs as preflight
-      cross join lateral pg_catalog.jsonb_array_elements(preflight.findings) as finding(value)
-     where preflight.organization_id = v_document.organization_id
-       and preflight.document_id = v_document.id
-       and finding.value ->> 'code' in (
-         'SANCTIONS_POTENTIAL_MATCH',
-         'RESTRICTED_PORT_POTENTIAL_MATCH',
-         'RESTRICTED_COUNTRY_POTENTIAL_MATCH',
-         'INTERNAL_TRADE_WATCHLIST_MATCH'
-       )
-       and not exists (
-         select 1
-           from public.document_trade_risk_decisions as decision
-          where decision.organization_id = preflight.organization_id
-            and decision.document_id = preflight.document_id
-            and decision.preflight_run_id = preflight.id
-            and decision.decision = 'false_positive_cleared'
-       )
-  ) then
-    raise exception using errcode = '55000',
-      message = 'A potential trade restriction match is unresolved. Record an audited human false-positive clearance before approving this document.';
+  if p_decision = 'approve' then
+    if not exists (
+      select 1
+        from public.document_customs_preflight_runs as preflight
+       where preflight.organization_id = v_document.organization_id
+         and preflight.document_id = v_document.id
+         and preflight.extraction_fingerprint = pg_catalog.md5(
+           coalesce(v_document.extracted_data::text, 'null') || '|'
+           || coalesce(v_document.field_evidence::text, 'null')
+         )
+    ) then
+      raise exception using errcode = '55000',
+        message = 'Run customs preflight against the current saved draft before shipment approval.';
+    end if;
+
+    if exists (
+      select 1
+        from public.document_customs_preflight_runs as preflight
+        cross join lateral pg_catalog.jsonb_array_elements(preflight.findings) as finding(value)
+       where preflight.organization_id = v_document.organization_id
+         and preflight.document_id = v_document.id
+         and preflight.extraction_fingerprint = pg_catalog.md5(
+           coalesce(v_document.extracted_data::text, 'null') || '|'
+           || coalesce(v_document.field_evidence::text, 'null')
+         )
+         and (
+           finding.value ->> 'severity' = 'critical'
+           or finding.value ->> 'code' in (
+             'SANCTIONS_POTENTIAL_MATCH',
+             'RESTRICTED_PORT_POTENTIAL_MATCH',
+             'RESTRICTED_COUNTRY_POTENTIAL_MATCH',
+             'INTERNAL_TRADE_WATCHLIST_MATCH'
+           )
+         )
+         and not (
+           finding.value ->> 'code' in (
+             'SANCTIONS_POTENTIAL_MATCH',
+             'RESTRICTED_PORT_POTENTIAL_MATCH',
+             'RESTRICTED_COUNTRY_POTENTIAL_MATCH',
+             'INTERNAL_TRADE_WATCHLIST_MATCH'
+           )
+           and coalesce((
+             select decision.decision
+               from public.document_trade_risk_decisions as decision
+              where decision.organization_id = preflight.organization_id
+                and decision.document_id = preflight.document_id
+                and decision.preflight_run_id = preflight.id
+              order by decision.decided_at desc, decision.id desc
+              limit 1
+           ), '') = 'false_positive_cleared'
+         )
+    ) then
+      raise exception using errcode = '55000',
+        message = 'Critical customs preflight findings or potential trade-risk matches remain unresolved. Review the source and record authorized decisions before approval.';
+    end if;
   end if;
 
 $guard$;
