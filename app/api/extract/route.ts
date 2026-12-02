@@ -15,10 +15,10 @@ export const maxDuration = 60;
 
 const BUCKET = "shipment-documents";
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
-const MAX_OCR_PAYLOAD_BYTES = 1_500_000;
+const MAX_OCR_PAYLOAD_BYTES = 240_000;
 const MAX_UPLOADS_PER_MINUTE = 8;
 const OcrWordSchema = z.object({
-  str: z.string().min(1).max(300),
+  str: z.string().min(1).max(2_000),
   x: z.number().finite().nonnegative().max(12_000),
   y: z.number().finite().nonnegative().max(12_000),
   width: z.number().finite().positive().max(12_000),
@@ -677,8 +677,8 @@ export async function POST(request: Request) {
     }
 
     const contentLength = Number(request.headers.get("content-length") ?? "0");
-    if (contentLength > MAX_FILE_BYTES + MAX_OCR_PAYLOAD_BYTES + 96 * 1024) {
-      return json({ error: "The request is too large. Maximum PDF size is 4 MB with up to 1.5 MB of local OCR evidence." }, 413);
+    if (contentLength > MAX_FILE_BYTES + MAX_OCR_PAYLOAD_BYTES + 48 * 1024) {
+      return json({ error: "The request is too large. Maximum PDF size is 4 MB with up to 240 KB of local OCR evidence." }, 413);
     }
 
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data")) {
@@ -727,7 +727,7 @@ export async function POST(request: Request) {
     let browserOcrLanguages: string[] = [];
     if (rawOcrPages !== null) {
       if (typeof rawOcrPages !== "string" || Buffer.byteLength(rawOcrPages, "utf8") > MAX_OCR_PAYLOAD_BYTES) {
-        return json({ error: "The local OCR evidence payload exceeds the 1.5 MB limit." }, 413);
+        return json({ error: "The local OCR evidence payload exceeds the 240 KB limit." }, 413);
       }
       let parsedOcr: unknown;
       try {
