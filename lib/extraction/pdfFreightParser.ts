@@ -1,5 +1,4 @@
-import { extractImages, extractText, extractTextItems, getDocumentProxy } from "unpdf";
-import { looksLikeFullPageScan } from "@/lib/extraction/scanDetection";
+import { extractText, extractTextItems, getDocumentProxy } from "unpdf";
 import { parseFreightDocumentText } from "@/lib/extraction/freightText";
 import { parseTradeDocumentFields, type TradeDocumentEvidence } from "@/lib/extraction/tradeDocumentParser";
 import {
@@ -214,23 +213,11 @@ export async function parseFreightPdfDeterministically(
   // scan signal, not OCR; OCR candidates are supplied separately by the browser.
   for (const page of positionedPages) {
     const visibleTextLength = page.items.reduce((total, item) => total + item.str.trim().length, 0);
-    if (visibleTextLength >= 80) continue;
-
-    // Low-text pages are held for inspection even when the PDF image decoder
-    // cannot confidently classify their contents. This avoids treating an
-    // undecodable raster as proof that the page is safe to auto-approve.
-    scanDetectedPageNumbers.push(page.page_number);
-    try {
-      const images = await extractImages(pdf, page.page_number);
-      looksLikeFullPageScan({
-        pageNumber: page.page_number,
-        textLength: visibleTextLength,
-        pageWidth: page.width,
-        pageHeight: page.height,
-        images
-      });
-    } catch {
-      // The page is already held for inspection because it has a sparse text layer.
+    if (visibleTextLength < 80) {
+      // Treat sparse-text pages as inspection candidates even when the source
+      // is a vector cover page or a raster the decoder cannot identify. This
+      // is deliberately conservative; approval is never inferred from silence.
+      scanDetectedPageNumbers.push(page.page_number);
     }
   }
 
