@@ -210,6 +210,7 @@ export default async function OperationalQueuePage({
         <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
         <nav className="ops-header-nav" aria-label="Workspace navigation">
           <Link className="is-current" href="/workspace/queue">Triage queue</Link>
+          <Link href="/workspace/protection">Financial protection</Link>
           <Link href="/dashboard">Operations overview</Link>
         </nav>
         <div className="dashboard-user">
