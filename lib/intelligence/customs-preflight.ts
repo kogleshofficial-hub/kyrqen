@@ -158,6 +158,25 @@ export function runCustomsPreflight(input: CustomsPacketInput): CustomsPreflight
     { subjectType: "port", field: "port", values: [text(input.originPort), text(input.destinationPort)] },
     { subjectType: "country", field: "country", values: [origin, text(input.destinationCountry)] }
   ];
+  for (const rule of riskRules.filter((item) => item.rule_kind === "sanctions" && !item.source_updated_at)) {
+    add(findings, {
+      code: "TRADE_RISK_SOURCE_DATE_UNKNOWN",
+      severity: "warning",
+      field: "sanctions_screening",
+      message: "A configured sanctions reference does not record when its source data was last updated.",
+      observed: { sourceName: rule.source_name, sourceVersion: rule.source_version },
+      recommendation: "Refresh the reference from its authorized publisher and record the download/update date. Without an update date, Kyrqen cannot assess whether the reference is current.",
+      source: {
+        sourceName: rule.source_name,
+        sourceUrl: rule.source_url,
+        sourceVersion: rule.source_version,
+        sourceUpdatedAt: null,
+        jurisdiction: rule.jurisdiction,
+        ruleId: rule.id
+      }
+    });
+  }
+
   const configuredSanctions = riskRules.some((rule) => rule.rule_kind === "sanctions");
   if (!configuredSanctions) {
     add(findings, {
@@ -199,7 +218,7 @@ export function runCustomsPreflight(input: CustomsPacketInput): CustomsPreflight
       .replace(/&/g, " AND ")
       .replace(/[^A-Z0-9]+/g, " ")
       .trim()
-      .replace(/\\s+/g, " "));
+      .replace(/\s+/g, " "));
     if (!actualValues.length) continue;
 
     for (const rule of riskRules.filter((item) => item.active !== false && item.subject_type === subject.subjectType)) {
@@ -209,7 +228,7 @@ export function runCustomsPreflight(input: CustomsPacketInput): CustomsPreflight
         .replace(/&/g, " AND ")
         .replace(/[^A-Z0-9]+/g, " ")
         .trim()
-        .replace(/\\s+/g, " ");
+        .replace(/\s+/g, " ");
       if (!expected || !actualValues.some((value) => value === expected)) continue;
 
       const isSanctions = rule.rule_kind === "sanctions";
