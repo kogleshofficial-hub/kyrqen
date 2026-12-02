@@ -234,8 +234,8 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
     notify_party: cleanText(data.notify_party),
     origin_port: cleanText(data.origin_port),
     destination_port: cleanText(data.destination_port),
-    origin_unlocode: originLocode && /^[A-Z]{2}[A-Z0-9]{3}$/.test(originLocode) ? originLocode : null,
-    destination_unlocode: destinationLocode && /^[A-Z]{2}[A-Z0-9]{3}$/.test(destinationLocode) ? destinationLocode : null,
+    origin_unlocode: originLocode && /^[A-Z]{2}[A-Z2-9]{3}$/.test(originLocode) ? originLocode : null,
+    destination_unlocode: destinationLocode && /^[A-Z]{2}[A-Z2-9]{3}$/.test(destinationLocode) ? destinationLocode : null,
     container_numbers: [...new Set(data.container_numbers.map((item) => item.trim().toUpperCase()).filter(Boolean))],
     gross_weight: data.gross_weight !== null && Number.isFinite(data.gross_weight) && data.gross_weight > 0
       ? data.gross_weight : null,
