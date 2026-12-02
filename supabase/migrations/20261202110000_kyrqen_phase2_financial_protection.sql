@@ -719,6 +719,7 @@ declare
   v_document public.documents%rowtype;
   v_run public.document_customs_preflight_runs%rowtype;
   v_fingerprint text;
+  v_current_risk_revision bigint;
 begin
   if v_actor is null then
     raise exception using errcode = '42501', message = 'Authentication required.';
@@ -797,6 +798,7 @@ create or replace function private.record_kyrqen_customs_preflight_impl(
   p_score smallint,
   p_status text,
   p_findings jsonb,
+  p_risk_reference_revision bigint,
   p_extracted_snapshot jsonb,
   p_evidence_snapshot jsonb
 )
@@ -819,6 +821,8 @@ begin
      or p_engine_version is null
      or p_score not between 0 and 100
      or p_status not in ('HOLD','REVIEW','READY_FOR_HUMAN_REVIEW')
+     or p_risk_reference_revision is null
+     or p_risk_reference_revision < 0
      or pg_catalog.jsonb_typeof(p_findings) <> 'array' then
     raise exception using errcode = '22023', message = 'Invalid customs preflight payload.';
   end if;
@@ -848,6 +852,16 @@ begin
       message = 'The draft changed while the preflight was being calculated. Reload and rerun the preflight.';
   end if;
 
+  select revision into v_current_risk_revision
+    from public.organization_trade_risk_rule_versions
+   where organization_id = v_document.organization_id
+   for share;
+
+  if not found or v_current_risk_revision is distinct from p_risk_reference_revision then
+    raise exception using errcode = '40001',
+      message = 'Trade-risk reference data changed while preflight was being calculated. Reload and rerun preflight.';
+  end if;
+
   v_fingerprint := pg_catalog.md5(
     coalesce(v_document.extracted_data::text, 'null') || '|'
     || coalesce(v_document.field_evidence::text, 'null')
@@ -855,10 +869,10 @@ begin
 
   insert into public.document_customs_preflight_runs (
     organization_id, document_id, executed_by, engine, engine_version,
-    score, status, findings, extraction_fingerprint
+    score, status, findings, extraction_fingerprint, risk_reference_revision
   ) values (
     v_document.organization_id, v_document.id, v_actor, p_engine, p_engine_version,
-    p_score, p_status, p_findings, v_fingerprint
+    p_score, p_status, p_findings, v_fingerprint, v_current_risk_revision
   )
   returning * into v_run;
 
@@ -873,7 +887,7 @@ begin
 end;
 $function$;
 
-revoke all on function private.record_kyrqen_customs_preflight_impl(uuid,text,text,smallint,text,jsonb,jsonb,jsonb) from public, anon, authenticated;
+revoke all on function private.record_kyrqen_customs_preflight_impl(uuid,text,text,smallint,text,jsonb,bigint,jsonb,jsonb) from public, anon, authenticated;
 
 create or replace function public.record_kyrqen_customs_preflight(
   p_document_id uuid,
@@ -882,6 +896,7 @@ create or replace function public.record_kyrqen_customs_preflight(
   p_score smallint,
   p_status text,
   p_findings jsonb,
+  p_risk_reference_revision bigint,
   p_extracted_snapshot jsonb,
   p_evidence_snapshot jsonb
 )
@@ -892,12 +907,12 @@ set search_path = ''
 as $function$
   select private.record_kyrqen_customs_preflight_impl(
     p_document_id, p_engine, p_engine_version, p_score, p_status, p_findings,
-    p_extracted_snapshot, p_evidence_snapshot
+    p_risk_reference_revision, p_extracted_snapshot, p_evidence_snapshot
   );
 $function$;
 
-revoke all on function public.record_kyrqen_customs_preflight(uuid,text,text,smallint,text,jsonb,jsonb,jsonb) from public, anon;
-grant execute on function public.record_kyrqen_customs_preflight(uuid,text,text,smallint,text,jsonb,jsonb,jsonb) to authenticated;
+revoke all on function public.record_kyrqen_customs_preflight(uuid,text,text,smallint,text,jsonb,bigint,jsonb,jsonb) from public, anon;
+grant execute on function public.record_kyrqen_customs_preflight(uuid,text,text,smallint,text,jsonb,bigint,jsonb,jsonb) to authenticated;
 
 comment on table public.organization_trade_risk_rules is
   'Tenant-managed, source-attributed trade risk rules. Matches are leads for human review, not legal sanctions determinations.';
