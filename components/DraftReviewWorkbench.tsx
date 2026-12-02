@@ -321,6 +321,7 @@ export default function DraftReviewWorkbench(props: Props) {
   const [activeField, setActiveField] = useState<string | null>(null);
   const [manualPage, setManualPage] = useState<number | null>(null);
   const [scanReviewNotes, setScanReviewNotes] = useState<Record<string, string>>({});
+  const [scanPagesOpened, setScanPagesOpened] = useState<Record<string, number[]>>({});
   const [zoom, setZoom] = useState(100);
   const [highlightEvidence, setHighlightEvidence] = useState(true);
   const [mobilePane, setMobilePane] = useState<"source" | "fields">("fields");
@@ -480,6 +481,10 @@ export default function DraftReviewWorkbench(props: Props) {
     setActiveDocumentId(documentId);
     setActiveField(null);
     setManualPage(pageNumber);
+    setScanPagesOpened((current) => ({
+      ...current,
+      [documentId]: [...new Set([...(current[documentId] ?? []), pageNumber])]
+    }));
     setMobilePane("source");
   }
 
@@ -537,6 +542,7 @@ export default function DraftReviewWorkbench(props: Props) {
           event.preventDefault();
           setActiveDocumentId(props.documents[index].id);
           setActiveField(null);
+          setManualPage(null);
         }
       }
     }
@@ -878,11 +884,14 @@ export default function DraftReviewWorkbench(props: Props) {
                     </span>
                   </div>
                   <div className="scan-review-pages">
-                    {pages.map((page) => (
-                      <button type="button" key={page} onClick={() => openScanPage(document.id, page)}>
-                        Open original page {page}
-                      </button>
-                    ))}
+                    {pages.map((page) => {
+                      const opened = (scanPagesOpened[document.id] ?? []).includes(page);
+                      return (
+                        <button type="button" key={page} onClick={() => openScanPage(document.id, page)}>
+                          {opened ? "Opened ✓ · " : ""}Original page {page}
+                        </button>
+                      );
+                    })}
                   </div>
                   {document.scanReviewedAt ? (
                     <div className="scan-review-recorded">
@@ -893,6 +902,7 @@ export default function DraftReviewWorkbench(props: Props) {
                     <form action={recordScannedPageReviewAction} className="scan-review-form">
                       <input type="hidden" name="documentId" value={document.id} />
                       <input type="hidden" name="returnTo" value={returnTo} />
+                      <small className="scan-review-progress">{(scanPagesOpened[document.id] ?? []).filter((page) => pages.includes(page)).length} of {pages.length} flagged page(s) opened in this review session.</small>
                       <label htmlFor={"scan-review-note-" + document.id}>Inspection note</label>
                       <textarea
                         id={"scan-review-note-" + document.id}
@@ -908,7 +918,9 @@ export default function DraftReviewWorkbench(props: Props) {
                       <button
                         className="workbench-save-button"
                         type="submit"
-                        disabled={!props.canReview || (scanReviewNotes[document.id] ?? "").trim().length < 10}
+                        disabled={!props.canReview
+                          || pages.some((page) => !(scanPagesOpened[document.id] ?? []).includes(page))
+                          || (scanReviewNotes[document.id] ?? "").trim().length < 10}
                       >
                         Record source inspection
                       </button>
