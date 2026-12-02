@@ -7,6 +7,7 @@ import { z } from "zod";
 import { parseFreightPdfDeterministically } from "@/lib/extraction/pdfFreightParser";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
+import type { OcrEvidencePage } from "@/lib/extraction/ocrEvidence";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,7 +15,46 @@ export const maxDuration = 60;
 
 const BUCKET = "shipment-documents";
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
+const MAX_OCR_PAYLOAD_BYTES = 1_500_000;
 const MAX_UPLOADS_PER_MINUTE = 8;
+const OcrWordSchema = z.object({
+  str: z.string().min(1).max(300),
+  x: z.number().finite().nonnegative().max(12_000),
+  y: z.number().finite().nonnegative().max(12_000),
+  width: z.number().finite().positive().max(12_000),
+  height: z.number().finite().positive().max(12_000),
+  confidence: z.number().finite().min(0).max(100),
+  lineId: z.string().min(1).max(120),
+  lineIndex: z.number().int().nonnegative().max(20_000),
+  wordIndex: z.number().int().nonnegative().max(20_000),
+  lineText: z.string().min(1).max(2_000)
+}).strict();
+const OcrPageSchema = z.object({
+  page_number: z.number().int().min(1).max(40),
+  width: z.number().finite().positive().max(12_000),
+  height: z.number().finite().positive().max(12_000),
+  items: z.array(OcrWordSchema).max(3_000)
+}).strict().superRefine((page, context) => {
+  for (const [index, item] of page.items.entries()) {
+    if (item.x + item.width > page.width + 2 || item.y + item.height > page.height + 2) {
+      context.addIssue({
+        code: "custom",
+        path: ["items", index],
+        message: "OCR coordinates exceed their source page."
+      });
+    }
+  }
+});
+const OcrPagesSchema = z.array(OcrPageSchema).max(40).superRefine((pages, context) => {
+  const seen = new Set<number>();
+  pages.forEach((page, index) => {
+    if (seen.has(page.page_number)) {
+      context.addIssue({ code: "custom", path: [index, "page_number"], message: "Duplicate OCR page number." });
+    }
+    seen.add(page.page_number);
+  });
+});
+const OcrLanguagesSchema = z.array(z.enum(["eng", "msa", "chi_sim", "tam", "ara", "fra", "deu", "spa"])).max(8);
 const ALLOWED_ROLES = ["owner", "admin", "ops"] as const;
 
 const DOCUMENT_SPECIFIC_FIELD_KEYS = ["document_subtype","invoice_number","invoice_date","due_date","payment_terms","subtotal_amount","tax_amount","tax_rate","invoice_total","amount_paid","credit_note_number","credit_note_date","original_invoice_number","credit_reason","credited_total","purchase_order_number","order_date","expected_delivery_date","supplier_name","buyer_name","consignment_note_number","delivery_order_number","delivery_date","pickup_address","delivery_address","vehicle_registration","driver_name","air_waybill_number","master_air_waybill_number","house_air_waybill_number","flight_number","certificate_number","origin_country","manufacturer_name","issuing_authority","arrival_notice_number","estimated_arrival_date","booking_confirmation_number","shipping_instruction_reference","proof_of_delivery_reference","received_by"] as const;
@@ -90,7 +130,9 @@ const ShipmentExtractionSchema = z.object({
   ]),
   classification_source: z.enum(["document_heading", "file_name", "unclassified", "ai_model"]),
   scanned_page_numbers: z.array(z.number().int().min(1).max(40)).max(40).default([]),
-  ocr_status: z.enum(["not_assessed", "required_not_configured"]).default("not_assessed"),
+  ocr_status: z.enum(["not_assessed", "required_not_configured", "completed", "partial"]).default("not_assessed"),
+  ocr_engine: z.enum(["tesseract.js@7.0.0"]).nullable().default(null),
+  ocr_languages: z.array(z.string().max(20)).max(8).default([]),
   shipment_reference: z.string().nullable(),
   bill_of_lading_number: z.string().nullable(),
   house_bill_of_lading_number: z.string().nullable(),
@@ -635,8 +677,8 @@ export async function POST(request: Request) {
     }
 
     const contentLength = Number(request.headers.get("content-length") ?? "0");
-    if (contentLength > MAX_FILE_BYTES + 64 * 1024) {
-      return json({ error: "The request is too large. Maximum PDF size is 4 MB." }, 413);
+    if (contentLength > MAX_FILE_BYTES + MAX_OCR_PAYLOAD_BYTES + 96 * 1024) {
+      return json({ error: "The request is too large. Maximum PDF size is 4 MB with up to 1.5 MB of local OCR evidence." }, 413);
     }
 
     if (!request.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data")) {
@@ -675,8 +717,44 @@ export async function POST(request: Request) {
 
     const organizationResult = z.string().uuid().safeParse(formData.get("organizationId"));
     const fileValue = formData.get("file");
+    const rawOcrPages = formData.get("ocrPages");
+    const rawOcrLanguages = formData.get("ocrLanguages");
     if (!organizationResult.success) {
       return json({ error: "A valid organizationId is required." }, 400);
+    }
+
+    let browserOcrPages: OcrEvidencePage[] = [];
+    let browserOcrLanguages: string[] = [];
+    if (rawOcrPages !== null) {
+      if (typeof rawOcrPages !== "string" || Buffer.byteLength(rawOcrPages, "utf8") > MAX_OCR_PAYLOAD_BYTES) {
+        return json({ error: "The local OCR evidence payload exceeds the 1.5 MB limit." }, 413);
+      }
+      let parsedOcr: unknown;
+      try {
+        parsedOcr = JSON.parse(rawOcrPages);
+      } catch {
+        return json({ error: "The browser OCR evidence is not valid JSON." }, 400);
+      }
+      const pagesResult = OcrPagesSchema.safeParse(parsedOcr);
+      if (!pagesResult.success) {
+        return json({ error: "The browser OCR evidence is malformed or exceeds the supported page limits." }, 400);
+      }
+      browserOcrPages = pagesResult.data as OcrEvidencePage[];
+    }
+
+    if (rawOcrLanguages !== null) {
+      let parsedLanguages: unknown;
+      try {
+        if (typeof rawOcrLanguages !== "string") throw new Error("invalid");
+        parsedLanguages = JSON.parse(rawOcrLanguages);
+      } catch {
+        return json({ error: "The browser OCR language list is malformed." }, 400);
+      }
+      const languagesResult = OcrLanguagesSchema.safeParse(parsedLanguages);
+      if (!languagesResult.success) {
+        return json({ error: "The selected OCR languages are not supported." }, 400);
+      }
+      browserOcrLanguages = [...new Set(languagesResult.data)];
     }
     if (!(fileValue instanceof File)) {
       return json({ error: "A PDF file is required." }, 400);
@@ -786,7 +864,12 @@ export async function POST(request: Request) {
     try {
       // Always extract the PDF text locally first. It provides auditable source-line
       // evidence and gives the no-key fallback a deterministic parsing path.
-      const local = await parseFreightPdfDeterministically(new Uint8Array(buffer), safeFileName);
+      const local = await parseFreightPdfDeterministically(
+        new Uint8Array(buffer),
+        safeFileName,
+        browserOcrPages,
+        browserOcrLanguages
+      );
       fieldEvidence = Object.fromEntries(
         Object.entries(local.fieldEvidence).map(([fieldKey, evidence]) => [
           fieldKey,
