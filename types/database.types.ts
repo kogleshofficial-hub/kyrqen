@@ -1230,8 +1230,7 @@ export type Database = {
           p_note: string
         }
         Returns: Json
-      }
-
+      },
       decide_shipment_field_correction: {
         Args: {
           p_correction_id: string
