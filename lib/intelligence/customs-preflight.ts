@@ -29,6 +29,7 @@ export type TradeRiskRule = {
   source_url: string | null;
   source_version: string;
   source_updated_at: string | null;
+  active?: boolean;
 };
 
 export type CustomsFinding = {
