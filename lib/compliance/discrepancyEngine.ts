@@ -162,35 +162,7 @@ export function runShipmentDiscrepancyAudit(
   const findings: ShipmentDiscrepancy[] = [];
   const validDocuments = documents.filter((doc) => doc.extracted_data && typeof doc.extracted_data === "object");
 
-  for (const doc of validDocuments) {
-    const data = doc.extracted_data ?? {};
-    const gross = weightInKg(data.gross_weight, data.weight_unit);
-    const net = weightInKg(data.net_weight, data.net_weight_unit ?? data.weight_unit);
-
-    if (gross !== null && net !== null && net > gross) {
-      findings.push({
-        rule_code: "NET_WEIGHT_EXCEEDS_GROSS",
-        field_key: "net_weight",
-        severity: "critical_review",
-        title: "Net weight exceeds gross weight",
-        description: "The extracted net weight is greater than the extracted gross weight. Verify the source units, decimal separators and values before approving this shipment.",
-        observed_values: {
-          gross_weight_kg: Number(gross.toFixed(3)),
-          net_weight_kg: Number(net.toFixed(3)),
-          original_gross_weight: data.gross_weight,
-          original_net_weight: data.net_weight,
-          gross_weight_unit: data.weight_unit ?? null,
-          net_weight_unit: data.net_weight_unit ?? data.weight_unit ?? null
-        },
-        source_document_ids: [doc.id]
-      });
-    }
-  }
-
-  // Monetary and commercial-term checks are deliberately separate from
-  // physical cargo checks. A currency mismatch must never be treated as a
-  // numeric variance because the values are not directly comparable.
-  const isCreditNote = (data: Record<string, unknown>) => {
+  const isCreditNote = (data: Record<string, unknown>): boolean => {
     const specific = data.document_specific_fields;
     return !!specific && typeof specific === "object" && !Array.isArray(specific)
       && (specific as Record<string, unknown>).document_subtype === "credit_note";
@@ -247,10 +219,187 @@ export function runShipmentDiscrepancyAudit(
     return true;
   };
 
+
+  for (const doc of validDocuments) {
+    const data = doc.extracted_data ?? {};
+    const gross = weightInKg(data.gross_weight, data.weight_unit);
+    const net = weightInKg(data.net_weight, data.net_weight_unit ?? data.weight_unit);
+
+    if (gross !== null && net !== null && net > gross) {
+      findings.push({
+        rule_code: "NET_WEIGHT_EXCEEDS_GROSS",
+        field_key: "net_weight",
+        severity: "critical_review",
+        title: "Net weight exceeds gross weight",
+        description: "The extracted net weight is greater than the extracted gross weight. Verify the source units, decimal separators and values before approving this shipment.",
+        observed_values: {
+          gross_weight_kg: Number(gross.toFixed(3)),
+          net_weight_kg: Number(net.toFixed(3)),
+          original_gross_weight: data.gross_weight,
+          original_net_weight: data.net_weight,
+          gross_weight_unit: data.weight_unit ?? null,
+          net_weight_unit: data.net_weight_unit ?? data.weight_unit ?? null
+        },
+        source_document_ids: [doc.id]
+      });
+    }
+  }
+
+  const documentTypes = new Set(validDocuments.map((doc) => doc.document_type));
+  const comparePairs: Array<[string, string, Array<{
+    key: string;
+    title: string;
+    unit: string;
+  }>]> = [
+    ["bill_of_lading", "packing_list", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["commercial_invoice", "packing_list", [
+      { key: "package_count", title: "Invoice-to-packing-list package-count variance", unit: "packages" }
+    ]],
+    ["bill_of_lading", "commercial_invoice", [
+      { key: "package_count", title: "Bill-of-lading-to-invoice package-count variance", unit: "packages" }
+    ]],
+    ["bill_of_lading", "consignment_note", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["air_waybill", "packing_list", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["air_waybill", "commercial_invoice", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" }
+    ]],
+    ["consignment_note", "packing_list", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["delivery_order", "packing_list", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" }
+    ]]
+  ];
+
+  for (const [leftType, rightType, fields] of comparePairs) {
+    if (!documentTypes.has(leftType) || !documentTypes.has(rightType)) continue;
+    const leftDocs = validDocuments.filter((doc) => doc.document_type === leftType);
+    const rightDocs = validDocuments.filter((doc) => doc.document_type === rightType);
+
+    for (const leftDoc of leftDocs) {
+      for (const rightDoc of rightDocs) {
+        if (!compatiblePacketDocuments(leftDoc, rightDoc)) continue;
+        const leftData = leftDoc.extracted_data ?? {};
+        const rightData = rightDoc.extracted_data ?? {};
+
+        for (const field of fields) {
+          const isWeight = field.key.endsWith("weight");
+          const leftUnitValue = field.key === "net_weight"
+            ? leftData.net_weight_unit ?? leftData.weight_unit
+            : leftData.weight_unit;
+          const rightUnitValue = field.key === "net_weight"
+            ? rightData.net_weight_unit ?? rightData.weight_unit
+            : rightData.weight_unit;
+          const leftValue = isWeight
+            ? weightInKg(leftData[field.key], leftUnitValue)
+            : numericValue(leftData[field.key]);
+          const rightValue = isWeight
+            ? weightInKg(rightData[field.key], rightUnitValue)
+            : numericValue(rightData[field.key]);
+          if (leftValue === null || rightValue === null) continue;
+
+          const variance = relativeVariancePercent(leftValue, rightValue);
+          const absoluteDifference = Math.abs(leftValue - rightValue);
+          const exceedsTolerance = isWeight
+            ? absoluteDifference > 5 || variance > tolerancePercent
+            : field.key === "package_count"
+              ? leftValue !== rightValue
+              : variance > tolerancePercent;
+          if (!exceedsTolerance) continue;
+
+          const leftUnit = isWeight ? "kg (normalized)"
+            : field.key === "measurement_cbm" ? "CBM"
+              : field.unit;
+          const rightUnit = isWeight ? "kg (normalized)"
+            : field.key === "measurement_cbm" ? "CBM"
+              : field.unit;
+
+          findings.push(makePairFinding(
+            isWeight ? "CROSS_DOCUMENT_WEIGHT_VARIANCE" : "CROSS_DOCUMENT_NUMERIC_VARIANCE",
+            field.key,
+            field.title,
+            field.key,
+            leftDoc,
+            rightDoc,
+            { value: Number(leftValue.toFixed(3)), unit: leftUnit, source_value: leftData[field.key], source_unit: leftUnitValue ?? null },
+            { value: Number(rightValue.toFixed(3)), unit: rightUnit, source_value: rightData[field.key], source_unit: rightUnitValue ?? null },
+            "warning",
+            isWeight
+              ? `${field.title} differs by ${absoluteDifference.toFixed(2)} kg (${variance.toFixed(2)}%). Flagged because the difference exceeds 5 kg or ${tolerancePercent.toFixed(2)}%. Confirm both source documents and units.`
+              : `${field.title} is ${variance.toFixed(2)}%, above the configured ${tolerancePercent.toFixed(2)}% review tolerance. Confirm both source documents and their units.`
+          ));
+        }
+      }
+    }
+  }
+
+  const identityPairs: Array<[string, string, string, string]> = [
+    ["bill_of_lading", "commercial_invoice", "shipper", "Shipper name differs between the Bill of Lading and Commercial Invoice."],
+    ["bill_of_lading", "commercial_invoice", "consignee", "Consignee name differs between the Bill of Lading and Commercial Invoice."],
+    ["bill_of_lading", "packing_list", "shipper", "Shipper name differs between the Bill of Lading and Packing List."],
+    ["bill_of_lading", "packing_list", "consignee", "Consignee name differs between the Bill of Lading and Packing List."],
+    ["bill_of_lading", "consignment_note", "shipper", "Shipper name differs between the Bill of Lading and Consignment Note."],
+    ["bill_of_lading", "consignment_note", "consignee", "Consignee name differs between the Bill of Lading and Consignment Note."],
+    ["commercial_invoice", "consignment_note", "shipper", "Seller / shipper name differs between the Commercial Invoice and Consignment Note."],
+    ["commercial_invoice", "consignment_note", "consignee", "Buyer / consignee name differs between the Commercial Invoice and Consignment Note."]
+  ];
+
+  for (const [leftType, rightType, fieldKey, description] of identityPairs) {
+    const leftDocs = validDocuments.filter((doc) => doc.document_type === leftType);
+    const rightDocs = validDocuments.filter((doc) => doc.document_type === rightType);
+
+    for (const leftDoc of leftDocs) {
+      for (const rightDoc of rightDocs) {
+        if (!compatiblePacketDocuments(leftDoc, rightDoc)) continue;
+        const leftValue = leftDoc.extracted_data?.[fieldKey];
+        const rightValue = rightDoc.extracted_data?.[fieldKey];
+        if (typeof leftValue !== "string" || typeof rightValue !== "string") continue;
+        const similarity = entitySimilarity(leftValue, rightValue);
+        if (similarity >= 0.85) continue;
+
+        const finding = makePairFinding(
+          "CROSS_DOCUMENT_PARTY_MISMATCH",
+          fieldKey,
+          `${fieldKey === "shipper" ? "Shipper" : "Consignee"} mismatch`,
+          fieldKey,
+          leftDoc,
+          rightDoc,
+          leftValue,
+          rightValue,
+          "warning",
+          description + ` Name similarity is ${(similarity * 100).toFixed(1)}%, below the 85% review threshold. Review legal entity names, suffixes, addresses and registration identifiers; this check does not resolve corporate aliases.`
+        );
+        finding.observed_values.similarity_score = Number(similarity.toFixed(4));
+        findings.push(finding);
+      }
+    }
+  }
+
+
+  // Partial and amended container manifests must not be reconciled by comparing
+  // aggregate totals from different cargo scopes.
   const operationalDocuments = validDocuments.filter((doc) => doc.document_type !== "other" && doc.document_type !== "unknown");
-  // A subset or superset of container identifiers can represent split
-  // cargo, an amended manifest or a partial packet. Do not compare aggregate
-  // weights/packages across those scopes; surface the scope difference instead.
   for (let leftIndex = 0; leftIndex < operationalDocuments.length; leftIndex += 1) {
     for (let rightIndex = leftIndex + 1; rightIndex < operationalDocuments.length; rightIndex += 1) {
       const leftDoc = operationalDocuments[leftIndex];
@@ -279,65 +428,64 @@ export function runShipmentDiscrepancyAudit(
     }
   }
 
-  for (let leftIndex = 0; leftIndex < operationalDocuments.length; leftIndex += 1) {
-    for (let rightIndex = leftIndex + 1; rightIndex < operationalDocuments.length; rightIndex += 1) {
-      const leftDoc = operationalDocuments[leftIndex];
-      const rightDoc = operationalDocuments[rightIndex];
+  // Compare invoice declared values only when both documents give the same
+  // currency. Credit notes are handled as supporting documents, not invoices.
+  const commercialDocuments = validDocuments.filter((doc) =>
+    doc.document_type === "commercial_invoice" || doc.document_type === "bill_of_lading"
+  );
+  for (let leftIndex = 0; leftIndex < commercialDocuments.length; leftIndex += 1) {
+    for (let rightIndex = leftIndex + 1; rightIndex < commercialDocuments.length; rightIndex += 1) {
+      const leftDoc = commercialDocuments[leftIndex];
+      const rightDoc = commercialDocuments[rightIndex];
       if (leftDoc.document_type === rightDoc.document_type) continue;
       if (!compatiblePacketDocuments(leftDoc, rightDoc)) continue;
-
       const leftData = leftDoc.extracted_data ?? {};
       const rightData = rightDoc.extracted_data ?? {};
+      if (isCreditNote(leftData) || isCreditNote(rightData)) continue;
 
       const leftCurrency = readCurrency(leftData);
       const rightCurrency = readCurrency(rightData);
       const leftValue = numericValue(leftData.declared_value);
       const rightValue = numericValue(rightData.declared_value);
-      const leftIsMonetaryDocument = leftDoc.document_type === "commercial_invoice"
-        || leftDoc.document_type === "bill_of_lading";
-      const rightIsMonetaryDocument = rightDoc.document_type === "commercial_invoice"
-        || rightDoc.document_type === "bill_of_lading";
-
-      if (leftIsMonetaryDocument && rightIsMonetaryDocument
-        && !isCreditNote(leftData) && !isCreditNote(rightData)) {
-        if (leftCurrency && rightCurrency && leftCurrency !== rightCurrency) {
+      if (leftCurrency && rightCurrency && leftCurrency !== rightCurrency) {
+        findings.push(makePairFinding(
+          "CROSS_DOCUMENT_CURRENCY_MISMATCH",
+          "declared_currency",
+          "Declared currency differs",
+          "declared_currency",
+          leftDoc,
+          rightDoc,
+          leftCurrency,
+          rightCurrency,
+          "critical_review",
+          "The " + labelForDocument(leftDoc.document_type) + " states " + leftCurrency
+            + ", while the " + labelForDocument(rightDoc.document_type) + " states " + rightCurrency
+            + ". Monetary values cannot be reconciled until the source currency is verified."
+        ));
+      } else if (leftCurrency && rightCurrency && leftCurrency === rightCurrency
+        && leftValue !== null && rightValue !== null) {
+        const difference = leftValue - rightValue;
+        const variance = relativeVariancePercent(leftValue, rightValue);
+        if (Math.abs(difference) > 0.01 && variance > tolerancePercent) {
           findings.push(makePairFinding(
-            "CROSS_DOCUMENT_CURRENCY_MISMATCH",
-            "declared_currency",
-            "Declared currency differs",
-            "declared_currency",
+            "CROSS_DOCUMENT_DECLARED_VALUE_VARIANCE",
+            "declared_value",
+            "Declared-value variance",
+            "declared_value",
             leftDoc,
             rightDoc,
-            leftCurrency,
-            rightCurrency,
-            "critical_review",
-            `The ${labelForDocument(leftDoc.document_type)} states ${leftCurrency}, while the ${labelForDocument(rightDoc.document_type)} states ${rightCurrency}. Monetary values cannot be reconciled until the source currency is verified.`
+            { value: leftValue, currency: leftCurrency },
+            { value: rightValue, currency: rightCurrency },
+            "warning",
+            "Declared value differs by " + Math.abs(difference).toFixed(2) + " " + leftCurrency
+              + " (" + variance.toFixed(2) + "%). Check amendments, invoice scope, currency and the original source documents before approval."
           ));
-        } else if (leftValue !== null && rightValue !== null
-          && (!leftCurrency || !rightCurrency || leftCurrency === rightCurrency)) {
-          const difference = leftValue - rightValue;
-          const variance = relativeVariancePercent(leftValue, rightValue);
-          if (Math.abs(difference) > 0.01 && variance > tolerancePercent) {
-            findings.push(makePairFinding(
-              "CROSS_DOCUMENT_DECLARED_VALUE_VARIANCE",
-              "declared_value",
-              "Declared-value variance",
-              "declared_value",
-              leftDoc,
-              rightDoc,
-              { value: leftValue, currency: leftCurrency },
-              { value: rightValue, currency: rightCurrency },
-              "warning",
-              `Declared value differs by ${Math.abs(difference).toFixed(2)} ${leftCurrency ?? "currency units"} (${variance.toFixed(2)}%). Check amendments, invoice scope, currency and the original source documents before approval.`
-            ));
-          }
         }
       }
 
       const leftIncoterm = readIncoterm(leftData);
       const rightIncoterm = readIncoterm(rightData);
-      if (leftIncoterm && rightIncoterm && leftIncoterm !== rightIncoterm
-        && (leftDoc.document_type === "commercial_invoice" || rightDoc.document_type === "commercial_invoice")) {
+      if (leftIncoterm && rightIncoterm && leftIncoterm !== rightIncoterm) {
         findings.push(makePairFinding(
           "CROSS_DOCUMENT_INCOTERM_MISMATCH",
           "incoterms",
@@ -348,21 +496,22 @@ export function runShipmentDiscrepancyAudit(
           leftIncoterm,
           rightIncoterm,
           "warning",
-          `The ${labelForDocument(leftDoc.document_type)} states ${leftIncoterm}, while the ${labelForDocument(rightDoc.document_type)} states ${rightIncoterm}. Confirm the agreed Incoterms rule and named place against the executed commercial documents.`
+          "The " + labelForDocument(leftDoc.document_type) + " states " + leftIncoterm
+            + ", while the " + labelForDocument(rightDoc.document_type) + " states " + rightIncoterm
+            + ". Confirm the agreed Incoterms rule and named place against the executed commercial documents."
         ));
       }
     }
   }
 
-  // Extend party-name comparisons to every operational document type. A
-  // fuzzy match is a review aid only; it does not establish legal identity.
-  const additionalPartyTypes = new Set(["air_waybill", "delivery_order"]);
-  for (const partyType of additionalPartyTypes) {
+  // Compare party names on air waybills and delivery orders against the
+  // existing base-document matrix. This remains a review signal, not identity proof.
+  for (const additionalType of ["air_waybill", "delivery_order"]) {
     for (const baseType of ["bill_of_lading", "commercial_invoice", "packing_list", "consignment_note"]) {
-      const leftDocs = validDocuments.filter((doc) => doc.document_type === baseType);
-      const rightDocs = validDocuments.filter((doc) => doc.document_type === partyType);
-      for (const leftDoc of leftDocs) {
-        for (const rightDoc of rightDocs) {
+      const baseDocs = validDocuments.filter((doc) => doc.document_type === baseType);
+      const otherDocs = validDocuments.filter((doc) => doc.document_type === additionalType);
+      for (const leftDoc of baseDocs) {
+        for (const rightDoc of otherDocs) {
           if (!compatiblePacketDocuments(leftDoc, rightDoc)) continue;
           for (const fieldKey of ["shipper", "consignee"] as const) {
             const leftValue = leftDoc.extracted_data?.[fieldKey];
@@ -373,20 +522,53 @@ export function runShipmentDiscrepancyAudit(
             const finding = makePairFinding(
               "CROSS_DOCUMENT_PARTY_MISMATCH",
               fieldKey,
-              `${fieldKey === "shipper" ? "Shipper" : "Consignee"} mismatch`,
+              fieldKey === "shipper" ? "Shipper mismatch" : "Consignee mismatch",
               fieldKey,
               leftDoc,
               rightDoc,
               leftValue,
               rightValue,
               "warning",
-              `${fieldKey === "shipper" ? "Shipper" : "Consignee"} name differs between the ${labelForDocument(leftDoc.document_type)} and ${labelForDocument(rightDoc.document_type)}. Review the legal entity names and source documents; this comparison does not resolve corporate aliases.`
+              (fieldKey === "shipper" ? "Shipper" : "Consignee")
+                + " name differs between the " + labelForDocument(leftDoc.document_type) + " and "
+                + labelForDocument(rightDoc.document_type) + ". Review the legal entity names and original source documents."
             );
             finding.observed_values.similarity_score = Number(similarity.toFixed(4));
             findings.push(finding);
           }
         }
       }
+    }
+  }
+
+  const billOfLadingDocs = validDocuments.filter((doc) => doc.document_type === "bill_of_lading");
+  const invoiceDocs = validDocuments.filter((doc) => doc.document_type === "commercial_invoice");
+
+  for (const billDoc of billOfLadingDocs) {
+    const billTerms = String(billDoc.extracted_data?.freight_payment_terms ?? "").toLowerCase();
+    if (!["collect", "freight collect"].includes(billTerms)) continue;
+
+    for (const invoiceDoc of invoiceDocs) {
+      const incoterm = String(
+        invoiceDoc.extracted_data?.incoterms
+        ?? invoiceDoc.extracted_data?.trade_terms
+        ?? ""
+      ).toUpperCase().match(/\b(CIF|CFR)\b/)?.[1];
+      if (!incoterm) continue;
+
+      const finding = makePairFinding(
+        "INCOTERM_FREIGHT_TERM_CONFLICT",
+        "freight_payment_terms",
+        "Incoterm / freight-payment conflict",
+        "commercial_terms",
+        invoiceDoc,
+        billDoc,
+        { incoterm },
+        { freight_payment_terms: billDoc.extracted_data?.freight_payment_terms },
+        "warning",
+        `The Commercial Invoice states ${incoterm} while the Bill of Lading states freight collect. Verify the carrier contract, freight payment status and commercial terms before approval.`
+      );
+      findings.push(finding);
     }
   }
 
