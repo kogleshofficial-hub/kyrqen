@@ -8,7 +8,7 @@ export type ScannedPageCandidate = {
 export function looksLikeFullPageScan(candidate: ScannedPageCandidate): boolean {
   const { pageNumber, textLength, pageWidth, pageHeight, images } = candidate;
   if (!Number.isInteger(pageNumber) || pageNumber < 1) return false;
-  if (!Number.isFinite(textLength) || textLength >= 40) return false;
+  if (!Number.isFinite(textLength) || textLength >= 80) return false;
   if (![pageWidth, pageHeight].every((value) => Number.isFinite(value) && value > 0)) return false;
   const expectedRatio = pageWidth / pageHeight;
   return images.some((image) => {
