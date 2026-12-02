@@ -9,6 +9,7 @@ import {
 import { validateIso6346Container } from "@/src/lib/freight-validation";
 import { runShipmentDiscrepancyAudit } from "@/lib/compliance/discrepancyEngine";
 import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
+import SourcePdfViewer from "@/components/SourcePdfViewer";
 import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
 
 export type DraftEvidence = {
@@ -779,8 +780,7 @@ export default function DraftReviewWorkbench(props: Props) {
               <span className="font-mono tabular-nums">{zoom}%</span>
               <button type="button" aria-label="Zoom in" onClick={() => setZoom((current) => Math.min(150, current + 10))}>+</button>
               <span className="workbench-toolbar-divider" />
-              <span className="workbench-page-label">Page {displayedPage}{sourceDocument.totalPages ? " of " + sourceDocument.totalPages : ""}</span>
-              <label className="workbench-highlight-toggle">
+                  <label className="workbench-highlight-toggle">
                 <input type="checkbox" checked={highlightEvidence} onChange={(event) => setHighlightEvidence(event.target.checked)} />
                 <span>Highlight evidence</span>
               </label>
@@ -791,31 +791,27 @@ export default function DraftReviewWorkbench(props: Props) {
             <code>{sourceDocument.sha256}</code>
           </div>
           <div className="workbench-pdf-viewport">
+            {Array.isArray(activeValues.scanned_page_numbers) && activeValues.scanned_page_numbers.length > 0 ? (
+              <div className="source-pdf-scan-warning" role="status">
+                <strong>Likely scanned page{activeValues.scanned_page_numbers.length === 1 ? "" : "s"}: {activeValues.scanned_page_numbers.join(", ")}</strong>
+                <span>OCR is not configured for this workspace. These pages require direct operator inspection; no text values have been inferred from their pixels.</span>
+              </div>
+            ) : null}
             <div className="workbench-pdf-stage" style={{ width: zoom + "%" }}>
-              <iframe
-                key={sourceDocument.id + ":" + displayedPage}
-                src={"/api/documents/" + sourceDocument.id + "/download?inline=1#page=" + displayedPage}
-                title={"Source PDF " + sourceDocument.fileName + " page " + displayedPage}
-                loading="lazy"
-                referrerPolicy="no-referrer"
+              <SourcePdfViewer
+                documentId={sourceDocument.id}
+                fileName={sourceDocument.fileName}
+                pageNumber={displayedPage}
+                totalPages={sourceDocument.totalPages}
+                zoom={zoom}
+                boundingBox={evidence?.source_document_id === sourceDocument.id ? boundingBox : null}
+                highlight={highlightEvidence && evidence?.source_document_id === sourceDocument.id}
               />
-              {highlightEvidence && boundingBox && evidence?.source_document_id === sourceDocument.id ? (
-                <div
-                  className="workbench-evidence-overlay"
-                  style={{
-                    left: (boundingBox.x * 100) + "%",
-                    top: (boundingBox.y * 100) + "%",
-                    width: (boundingBox.width * 100) + "%",
-                    height: (boundingBox.height * 100) + "%"
-                  }}
-                  aria-label="Selected source-line bounding box"
-                />
-              ) : null}
             </div>
           </div>
           <div className="workbench-source-footnote">
             <span>PRIVATE DOCUMENT</span>
-            <span>Evidence boxes are normalized to page dimensions. PDF viewer rendering can add internal margins; verify the highlighted line against the source.</span>
+            <span>Pages are rendered from the original PDF geometry. Highlight boxes use the same normalized page coordinates as the extracted source lines.</span>
           </div>
         </section>
 

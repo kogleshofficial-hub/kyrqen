@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import SourcePdfViewer from "@/components/SourcePdfViewer";
 import {
   decideFieldCorrectionAction,
   proposeFieldCorrectionAction,
@@ -111,6 +112,7 @@ function documentTypeLabel(value: string): string {
   const labels: Record<string, string> = {
     bill_of_lading: "Bill of Lading",
     commercial_invoice: "Commercial Invoice",
+    certificate_of_origin: "Certificate of Origin",
     packing_list: "Packing List",
     customs_declaration: "Customs Declaration",
     consignment_note: "Consignment Note",
@@ -271,13 +273,21 @@ export function ShipmentReviewWorkbench({
                 </div>
                 <span className="review-status-chip">{readable(selectedDocument.extraction_review_status)}</span>
               </div>
+              {Array.isArray(extraction.scanned_page_numbers) && extraction.scanned_page_numbers.length > 0 ? (
+                <div className="source-pdf-scan-warning" role="status">
+                  <strong>Likely scanned pages: {(extraction.scanned_page_numbers as number[]).join(", ")}</strong>
+                  <span>OCR is not enabled. Inspect these pages directly before approving values that lack text evidence.</span>
+                </div>
+              ) : null}
               <div className="review-pdf-frame">
-                <iframe
-                  key={selectedDocument.id + ":" + selectedField + ":" + String(evidence?.page_number ?? 0)}
-                  src={"/api/documents/" + selectedDocument.id + "/download?inline=1" + (typeof evidence?.page_number === "number" ? "#page=" + evidence.page_number : "")}
-                  title={"Source PDF: " + selectedDocument.file_name + (typeof evidence?.page_number === "number" ? ", page " + evidence.page_number : "")}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
+                <SourcePdfViewer
+                  documentId={selectedDocument.id}
+                  fileName={selectedDocument.file_name}
+                  pageNumber={typeof evidence?.page_number === "number" ? evidence.page_number : 1}
+                  totalPages={null}
+                  zoom={100}
+                  boundingBox={evidence?.bounding_box ?? null}
+                  highlight={Boolean(evidence?.bounding_box)}
                 />
               </div>
               <div className="review-source-hash">

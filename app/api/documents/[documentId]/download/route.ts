@@ -29,7 +29,7 @@ export async function GET(
   // The documents SELECT policy limits this lookup to organizations the user belongs to.
   const { data: document, error: documentError } = await supabase
     .from("documents")
-    .select("storage_path, file_name")
+    .select("storage_path, file_name, file_size, content_type")
     .eq("id", documentId)
     .maybeSingle();
 
@@ -41,9 +41,32 @@ export async function GET(
     );
   }
 
+  if (inline) {
+    const { data: sourceFile, error: downloadError } = await supabase.storage
+      .from(BUCKET)
+      .download(document.storage_path);
+    if (downloadError || !sourceFile) {
+      console.error("[Kyrqen] Private inline source retrieval failed:", downloadError?.name ?? "unknown");
+      return NextResponse.json(
+        { error: "This source document could not be opened right now." },
+        { status: 502, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    return new NextResponse(sourceFile.stream(), {
+      status: 200,
+      headers: {
+        "Content-Type": document.content_type || "application/pdf",
+        "Content-Length": String(sourceFile.size),
+        "Content-Disposition": "inline; filename*=UTF-8''" + encodeURIComponent(document.file_name),
+        "Cache-Control": "private, no-store, max-age=0",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      }
+    });
+  }
   const { data: signed, error: signingError } = await supabase.storage
     .from(BUCKET)
-    .createSignedUrl(document.storage_path, 120, { download: inline ? false : document.file_name });
+    .createSignedUrl(document.storage_path, 120, { download: document.file_name });
 
   if (signingError || !signed?.signedUrl) {
     console.error("[Kyrqen] Private document signing failed:", signingError?.name ?? "unknown");

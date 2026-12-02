@@ -89,6 +89,8 @@ const ShipmentExtractionSchema = z.object({
     "unknown"
   ]),
   classification_source: z.enum(["document_heading", "file_name", "unclassified", "ai_model"]),
+  scanned_page_numbers: z.array(z.number().int().min(1).max(40)).max(40).default([]),
+  ocr_status: z.enum(["not_assessed", "required_not_configured"]).default("not_assessed"),
   shipment_reference: z.string().nullable(),
   bill_of_lading_number: z.string().nullable(),
   house_bill_of_lading_number: z.string().nullable(),
@@ -222,6 +224,8 @@ function normalizeExtraction(data: ShipmentExtraction): ShipmentExtraction {
   return {
     document_type: data.document_type,
     classification_source: data.classification_source,
+    scanned_page_numbers: data.scanned_page_numbers,
+    ocr_status: data.ocr_status,
     shipment_reference: cleanText(data.shipment_reference) ?? preferredReference,
     bill_of_lading_number: cleanText(data.bill_of_lading_number)?.toUpperCase() ?? null,
     house_bill_of_lading_number: cleanText(data.house_bill_of_lading_number)?.toUpperCase() ?? null,
