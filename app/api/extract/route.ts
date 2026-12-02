@@ -81,6 +81,7 @@ const ShipmentExtractionSchema = z.object({
     "commercial_invoice",
     "packing_list",
     "customs_declaration",
+    "certificate_of_origin",
     "consignment_note",
     "delivery_order",
     "air_waybill",
@@ -274,6 +275,7 @@ const ProviderShipmentFieldsSchema = z.object({
     "commercial_invoice",
     "packing_list",
     "customs_declaration",
+    "certificate_of_origin",
     "consignment_note",
     "delivery_order",
     "air_waybill",
@@ -330,7 +332,7 @@ const providerJsonSchema = {
   properties: {
     document_type: {
       type: "string",
-      enum: ["bill_of_lading", "commercial_invoice", "packing_list", "customs_declaration", "consignment_note", "delivery_order", "air_waybill", "other", "unknown"]
+      enum: ["bill_of_lading", "commercial_invoice", "packing_list", "customs_declaration", "certificate_of_origin", "consignment_note", "delivery_order", "air_waybill", "other", "unknown"]
     },
     tracking_number: { anyOf: [{ type: "string" }, { type: "null" }] },
     carrier: { anyOf: [{ type: "string" }, { type: "null" }] },

@@ -6,12 +6,8 @@ import {
   reviewDocumentAction,
   saveDraftDocumentAction
 } from "@/app/actions";
-import {
-  compareShipmentPacket,
-  validateIso6346Container,
-  type DiscrepancySignal,
-  type ExtractedDoc
-} from "@/src/lib/freight-validation";
+import { validateIso6346Container } from "@/src/lib/freight-validation";
+import { runShipmentDiscrepancyAudit } from "@/lib/compliance/discrepancyEngine";
 import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
 import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
 
@@ -60,6 +56,16 @@ type FieldDefinition = {
   key: string;
   label: string;
   kind?: "text" | "number" | "list" | "long";
+};
+
+type WorkbenchDiscrepancySignal = {
+  code: string;
+  severity: "critical" | "warning";
+  field: string;
+  title: string;
+  message: string;
+  observed: Record<string, unknown>;
+  sourceDocumentIds: string[];
 };
 
 const FIELD_GROUPS: Array<{ title: string; keys: FieldDefinition[] }> = [
@@ -128,6 +134,7 @@ const FIELD_GROUPS: Array<{ title: string; keys: FieldDefinition[] }> = [
 const DOCUMENT_SHORT: Record<string, string> = {
   bill_of_lading: "BL",
   commercial_invoice: "CI",
+  certificate_of_origin: "CO",
   packing_list: "PL",
   consignment_note: "CN",
   air_waybill: "AWB",
@@ -141,16 +148,6 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
     : {};
-}
-
-function numberOrString(value: unknown): number | string | null {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string") return value;
-  return null;
-}
-
-function stringOrNull(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
 }
 
 function displayValue(value: unknown): string {
@@ -323,8 +320,6 @@ export default function DraftReviewWorkbench(props: Props) {
   const [overrideReason, setOverrideReason] = useState("");
   const [rejectionOpen, setRejectionOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
-  const [customValues, setCustomValues] = useState<Record<string, string>>({});
-  const [resolutionNotes, setResolutionNotes] = useState<Record<string, string>>({});
   const [preflightStatus, setPreflightStatus] = useState("");
   const approvalForm = useRef<HTMLFormElement>(null);
 
@@ -359,29 +354,21 @@ export default function DraftReviewWorkbench(props: Props) {
     }));
   const blPacketDocument = props.documents.find((document) => document.documentType === "bill_of_lading");
   const invoicePacketDocument = props.documents.find((document) => document.documentType === "commercial_invoice");
-  const packingListPacketDocument = props.documents.find((document) => document.documentType === "packing_list");
-  const packetDocs: ExtractedDoc[] = props.documents.map((document) => {
-    const values = valuesByDocument[document.id] ?? document.extractedData;
-    return {
+  const discrepancySignals: WorkbenchDiscrepancySignal[] = runShipmentDiscrepancyAudit(
+    props.documents.map((document) => ({
       id: document.id,
-      documentType: document.documentType,
-      grossWeight: numberOrString(values.gross_weight ?? values.grossWeight),
-      grossWeightUnit: stringOrNull(values.gross_weight_unit ?? values.weight_unit),
-      netWeight: numberOrString(values.net_weight),
-      netWeightUnit: stringOrNull(values.net_weight_unit),
-      packageCount: numberOrString(values.package_count),
-      totalPackages: numberOrString(values.total_packages),
-      containerNumbers: Array.isArray(values.container_numbers)
-        ? values.container_numbers.filter((item): item is string => typeof item === "string")
-        : [],
-      incoterm: String(values.incoterms ?? values.trade_terms ?? ""),
-      freightTerms: String(values.freight_payment_terms ?? "")
-    };
-  });
-  const billOfLading = packetDocs.find((document) => document.documentType === "bill_of_lading");
-  const invoice = packetDocs.find((document) => document.documentType === "commercial_invoice");
-  const packingList = packetDocs.find((document) => document.documentType === "packing_list");
-  const discrepancySignals = compareShipmentPacket(billOfLading ?? {}, invoice, packingList);
+      document_type: document.documentType,
+      extracted_data: valuesByDocument[document.id] ?? document.extractedData
+    }))
+  ).map((finding) => ({
+    code: finding.rule_code,
+    severity: finding.severity === "critical_review" ? "critical" : "warning",
+    field: finding.field_key,
+    title: finding.title,
+    message: finding.description,
+    observed: finding.observed_values,
+    sourceDocumentIds: finding.source_document_ids
+  }));
   const containerNumbers = Array.isArray(activeValues.container_numbers)
     ? activeValues.container_numbers.filter((value): value is string => typeof value === "string")
     : [];
@@ -402,7 +389,6 @@ export default function DraftReviewWorkbench(props: Props) {
   });
   const criticalSignals = discrepancySignals.filter((signal) => signal.severity === "critical");
   const warningSignals = discrepancySignals.filter((signal) => signal.severity === "warning");
-  const unresolvedWarnings = warningSignals.filter((signal) => !resolutionNotes[signal.code + ":" + signal.field]);
   const overrideReady = invalidContainers.length > 0
     && props.canOverride
     && overrideReason.trim().length >= 10;
@@ -426,7 +412,7 @@ export default function DraftReviewWorkbench(props: Props) {
     && activeDocument.reviewStatus === "pending"
     && currentMissingFields.length === 0
     && criticalSignals.length === 0
-    && unresolvedWarnings.length === 0
+    && warningSignals.length === 0
     && siblingInvalidContainers.length === 0
     && !props.associationAmbiguous
     && !props.reconciliationUnavailable
@@ -479,50 +465,6 @@ export default function DraftReviewWorkbench(props: Props) {
         ? asRecord(original?.document_specific_fields)[nestedKey]
         : original?.[fieldKey];
     updateField(activeDocument.id, fieldKey, aiValue);
-  }
-
-  function applyResolution(signal: DiscrepancySignal, sourceType: string) {
-    const source = props.documents.find((document) => document.documentType === sourceType);
-    if (!source) return;
-    const target = props.documents.find((document) => document.documentType !== sourceType
-      && (document.documentType === "bill_of_lading" || document.documentType === "packing_list"));
-    if (!target) return;
-    const sourceValues = valuesByDocument[source.id] ?? source.extractedData;
-    const key = signal.field;
-    const value = sourceValues[key];
-    updateField(target.id, key, value);
-    if (key === "gross_weight" && sourceValues.weight_unit !== undefined) {
-      updateField(target.id, "weight_unit", sourceValues.weight_unit);
-    }
-    if (key === "net_weight" && sourceValues.net_weight_unit !== undefined) {
-      updateField(target.id, "net_weight_unit", sourceValues.net_weight_unit);
-    }
-    setResolutionNotes((current) => ({
-      ...current,
-      [signal.code + ":" + signal.field]: "Accepted " + (sourceType === "bill_of_lading" ? "BL" : "PL") + " value for " + signal.field + "."
-    }));
-    setActiveDocumentId(target.id);
-    setActiveField(key);
-  }
-
-  function applyCustomResolution(signal: DiscrepancySignal) {
-    const key = signal.code + ":" + signal.field;
-    const raw = customValues[key];
-    if (!raw?.trim()) return;
-    const targets = props.documents.filter((document) =>
-      document.documentType === "bill_of_lading" || document.documentType === "packing_list"
-    );
-    const target = targets.find((document) => document.documentType === "bill_of_lading") ?? activeDocument;
-    const numericValue = Number(raw.replace(/,/g, ""));
-    const value = Number.isFinite(numericValue) ? numericValue : raw.trim();
-    for (const item of targets.length ? targets : [target]) {
-      updateField(item.id, signal.field, value);
-      if (signal.field === "gross_weight") updateField(item.id, "weight_unit", "kg");
-      if (signal.field === "net_weight") updateField(item.id, "net_weight_unit", "kg");
-    }
-    setResolutionNotes((current) => ({ ...current, [key]: "Applied operator-entered value: " + raw.trim() + "." }));
-    setActiveDocumentId(target.id);
-    setActiveField(signal.field);
   }
 
   useEffect(() => {
@@ -742,39 +684,33 @@ export default function DraftReviewWorkbench(props: Props) {
     );
   }
 
-  function renderDiscrepancyCard(signal: DiscrepancySignal) {
+  function renderDiscrepancyCard(signal: WorkbenchDiscrepancySignal) {
     const noteKey = signal.code + ":" + signal.field;
-    const resolved = Boolean(resolutionNotes[noteKey]);
-    const blDoc = props.documents.find((document) => document.documentType === "bill_of_lading");
-    const plDoc = props.documents.find((document) => document.documentType === "packing_list");
+    const sourceDocumentId = signal.sourceDocumentIds.find((id) => {
+      const document = props.documents.find((item) => item.id === id);
+      return Boolean(document?.fieldEvidence[signal.field]);
+    }) ?? signal.sourceDocumentIds[0];
     return (
-      <article className={"workbench-discrepancy" + (signal.severity === "critical" ? " is-critical" : "") + (resolved ? " is-resolved" : "")} key={noteKey}>
+      <article className={"workbench-discrepancy" + (signal.severity === "critical" ? " is-critical" : "")} key={noteKey}>
         <div className="workbench-discrepancy-heading">
           <div><span>{signal.severity === "critical" ? "CRITICAL BLOCKER" : "REVIEW EXCEPTION"}</span><h3>{signal.title}</h3></div>
-          <span>{resolved ? "RESOLVED" : signal.severity.toUpperCase()}</span>
+          <span>{signal.severity.toUpperCase()}</span>
         </div>
         <p>{signal.message}</p>
         <div className="workbench-observed-values">
           {Object.entries(signal.observed).map(([key, value]) => (
-            <div key={key}><span>{key.replaceAll("_", " ")}</span><strong>{Array.isArray(value) ? value.join(", ") : String(value)}</strong></div>
+            <div key={key}><span>{key.replaceAll("_", " ")}</span><strong>{displayValue(value)}</strong></div>
           ))}
         </div>
-        {!resolved && signal.code === "GROSS_WEIGHT_VARIANCE" ? (
-          <div className="workbench-resolution-controls">
-            {blDoc ? <button type="button" onClick={() => applyResolution(signal, "bill_of_lading")}>Accept BL ({displayValue((valuesByDocument[blDoc.id] ?? blDoc.extractedData).gross_weight)} KG)</button> : null}
-            {plDoc ? <button type="button" onClick={() => applyResolution(signal, "packing_list")}>Accept PL ({displayValue((valuesByDocument[plDoc.id] ?? plDoc.extractedData).gross_weight)} KG)</button> : null}
-            <div className="workbench-custom-value">
-              <input
-                aria-label="Custom gross weight in kilograms"
-                value={customValues[noteKey] ?? ""}
-                onChange={(event) => setCustomValues((current) => ({ ...current, [noteKey]: event.target.value }))}
-                placeholder="Enter custom KG"
-              />
-              <button type="button" onClick={() => applyCustomResolution(signal)}>Use custom value</button>
-            </div>
-          </div>
+        {sourceDocumentId ? (
+          <button
+            type="button"
+            className="workbench-save-button"
+            onClick={() => { focusField(signal.field, sourceDocumentId); setMobilePane("source"); }}
+          >
+            Inspect source evidence
+          </button>
         ) : null}
-        {resolved ? <small className="workbench-resolution-note">{resolutionNotes[noteKey]} Save the changed draft to preserve the correction.</small> : null}
       </article>
     );
   }

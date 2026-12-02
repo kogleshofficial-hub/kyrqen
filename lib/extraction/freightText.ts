@@ -5,6 +5,7 @@ export type FreightDocumentType =
   | "commercial_invoice"
   | "packing_list"
   | "customs_declaration"
+  | "certificate_of_origin"
   | "consignment_note"
   | "delivery_order"
   | "air_waybill"
@@ -278,7 +279,7 @@ function classifyDocument(lines: string[], fileName: string): {
     { type: "other", pattern: /^CREDIT (?:NOTE|MEMO)$/ },
     { type: "other", pattern: /^PURCHASE ORDER$/ },
     { type: "other", pattern: /^PROFORMA INVOICE$/ },
-    { type: "other", pattern: /^CERTIFICATE OF ORIGIN$/ },
+    { type: "certificate_of_origin", pattern: /^CERTIFICATE OF ORIGIN$/ },
     { type: "other", pattern: /^ARRIVAL NOTICE$/ },
     { type: "other", pattern: /^BOOKING CONFIRMATION$/ },
     { type: "other", pattern: /^SHIPPING INSTRUCTIONS?$/ },
@@ -300,10 +301,12 @@ function classifyDocument(lines: string[], fileName: string): {
   if (/\b(?:air waybill|airway bill|awb)\b/.test(name)) {
     return { type: "air_waybill", source: "file_name" };
   }
+  if (/\bcertificate of origin\b/.test(name)) {
+    return { type: "certificate_of_origin", source: "file_name" };
+  }
   if (/\b(?:credit note|credit memo)\b/.test(name)
     || /\bpurchase order\b/.test(name)
     || /\bproforma invoice\b/.test(name)
-    || /\bcertificate of origin\b/.test(name)
     || /\barrival notice\b/.test(name)
     || /\bbooking confirmation\b/.test(name)
     || /\bshipping instructions?\b/.test(name)
