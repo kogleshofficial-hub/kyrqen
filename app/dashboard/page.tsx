@@ -158,7 +158,7 @@ export default async function DashboardPage({
           <div>
             <div className="eyebrow">TRADE OPERATIONS / WORKSPACE</div>
             <h1>Operations overview</h1>
-            <p className="dashboard-subtitle">Your organization&apos;s shipment records and source documents.</p>
+            <p className="dashboard-subtitle">Draft first. Verify next. Commit last. Your organization&apos;s shipment records and source documents.</p>
           </div>
           {organizations.length > 0 ? (
             <div className="workspace-select">{organizations.length} workspace{organizations.length === 1 ? "" : "s"} available</div>
