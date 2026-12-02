@@ -135,6 +135,9 @@ export type Database = {
         Row: {
           approved_at: string | null
           approved_by: string | null
+          scan_reviewed_at: string | null
+          scan_reviewed_by: string | null
+          scan_review_note: string | null
           content_type: string
           created_at: string
           document_type: Database["public"]["Enums"]["document_type"]
@@ -158,6 +161,9 @@ export type Database = {
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
+          scan_reviewed_at?: string | null
+          scan_reviewed_by?: string | null
+          scan_review_note?: string | null
           content_type?: string
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
@@ -181,6 +187,9 @@ export type Database = {
         Update: {
           approved_at?: string | null
           approved_by?: string | null
+          scan_reviewed_at?: string | null
+          scan_reviewed_by?: string | null
+          scan_review_note?: string | null
           content_type?: string
           created_at?: string
           document_type?: Database["public"]["Enums"]["document_type"]
