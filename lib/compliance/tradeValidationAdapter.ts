@@ -8,7 +8,6 @@ export type TradeDocumentCandidate = {
 type IncotermParts = NonNullable<TradeValidationInput["incoterms"]>;
 
 const INCOTERM_PATTERN = /\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/i;
-const VALID_MODES = new Set(["sea", "inland_waterway", "air", "road", "rail", "multimodal"]);
 const VALID_CONTAINER_TYPES = new Set(["20GP", "40GP", "40HC"]);
 
 function record(value: unknown): Record<string, unknown> | null {
