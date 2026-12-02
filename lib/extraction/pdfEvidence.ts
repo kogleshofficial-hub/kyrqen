@@ -6,6 +6,11 @@ export type PositionedPdfTextItem = {
   height: number;
   fontSize?: number;
   hasEOL?: boolean;
+  confidence?: number;
+  lineId?: string;
+  lineIndex?: number;
+  wordIndex?: number;
+  lineText?: string;
 };
 
 export type NormalizedBoundingBox = {
@@ -90,16 +95,39 @@ function buildLineText(items: PositionedPdfTextItem[]): string {
 export function groupPdfTextItemsIntoLines(
   items: PositionedPdfTextItem[]
 ): Array<{ text: string; items: PositionedPdfTextItem[] }> {
-  const sorted = items
-    .filter((item) =>
-      typeof item.str === "string"
-      && item.str.trim().length > 0
-      && [item.x, item.y, item.width, item.height].every(Number.isFinite)
-    )
-    .sort((left, right) => {
-      const baselineDelta = right.y - left.y;
-      return Math.abs(baselineDelta) > 0.75 ? baselineDelta : left.x - right.x;
-    });
+  const validItems = items.filter((item) =>
+    typeof item.str === "string"
+    && item.str.trim().length > 0
+    && [item.x, item.y, item.width, item.height].every(Number.isFinite)
+  );
+
+  // OCR words retain their engine-assigned line IDs. This is important when
+  // text is rotated within a page: geometrically sorting by x/y would reorder
+  // the recognised words even though the OCR reading order is already known.
+  if (validItems.length > 0 && validItems.every((item) => typeof item.lineId === "string")) {
+    const grouped = new Map<string, PositionedPdfTextItem[]>();
+    for (const item of validItems) {
+      const key = item.lineId as string;
+      const line = grouped.get(key) ?? [];
+      line.push(item);
+      grouped.set(key, line);
+    }
+    return [...grouped.values()]
+      .map((line) => {
+        const ordered = [...line].sort((a, b) => (a.wordIndex ?? 0) - (b.wordIndex ?? 0));
+        return {
+          text: ordered[0]?.lineText ?? ordered.map((item) => item.str).join(" "),
+          items: ordered
+        };
+      })
+      .filter((line) => line.text.length > 0)
+      .sort((a, b) => (a.items[0]?.lineIndex ?? 0) - (b.items[0]?.lineIndex ?? 0));
+  }
+
+  const sorted = validItems.sort((left, right) => {
+    const baselineDelta = right.y - left.y;
+    return Math.abs(baselineDelta) > 0.75 ? baselineDelta : left.x - right.x;
+  });
 
   const lines: PositionedLine[] = [];
 
@@ -177,8 +205,8 @@ function lineBoundingBox(
 /**
  * Resolves parser evidence against positioned PDF text items.
  * A page and box are emitted only when the parser's source line can be found
- * in the positioned text for that page. Confidence remains null because no
- * calibrated confidence model is currently available.
+ * in the positioned text for that page. OCR confidence is preserved as a
+ * normalized 0–1 score; embedded PDF text remains unscored.
  */
 export function resolvePdfFieldEvidence(
   evidence: Record<string, EvidenceSource>,
@@ -230,6 +258,13 @@ export function resolvePdfFieldEvidence(
         match.page.height
       );
       base.raw_snippet = match.line.text;
+      const confidenceItems = match.line.items
+        .map((item) => item.confidence)
+        .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+      if (confidenceItems.length) {
+        base.confidence_score = confidenceItems.reduce((sum, value) => sum + value, 0)
+          / confidenceItems.length / 100;
+      }
       base.bounding_box_scope = base.bounding_box ? "source_line" : null;
     }
 

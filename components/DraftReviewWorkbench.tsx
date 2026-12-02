@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  recordScannedPageReviewAction,
   reviewDocumentAction,
   saveDraftDocumentAction
 } from "@/app/actions";
@@ -11,6 +12,8 @@ import { runShipmentDiscrepancyAudit } from "@/lib/compliance/discrepancyEngine"
 import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
 import SourcePdfViewer from "@/components/SourcePdfViewer";
 import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
+import { buildTradeValidationInput } from "@/lib/compliance/tradeValidationAdapter";
+import { validateTradeRecord } from "@/lib/compliance/tradeValidator";
 
 export type DraftEvidence = {
   source_line?: string;
@@ -33,6 +36,9 @@ export type DraftPacketDocument = {
   documentType: string;
   processingStatus: string;
   reviewStatus: string;
+  scanReviewedAt: string | null;
+  scanReviewedBy: string | null;
+  scanReviewNote: string | null;
   createdAt: string;
   extractedData: Record<string, unknown>;
   fieldEvidence: Record<string, DraftEvidence>;
@@ -315,6 +321,9 @@ export default function DraftReviewWorkbench(props: Props) {
     Object.fromEntries(props.documents.map((document) => [document.id, document.extractedData]))
   );
   const [activeField, setActiveField] = useState<string | null>(null);
+  const [manualPage, setManualPage] = useState<number | null>(null);
+  const [scanReviewNotes, setScanReviewNotes] = useState<Record<string, string>>({});
+  const [scanPagesOpened, setScanPagesOpened] = useState<Record<string, number[]>>({});
   const [zoom, setZoom] = useState(100);
   const [highlightEvidence, setHighlightEvidence] = useState(true);
   const [mobilePane, setMobilePane] = useState<"source" | "fields">("fields");
@@ -339,6 +348,17 @@ export default function DraftReviewWorkbench(props: Props) {
     declaredValue: activeValues.declared_value,
     declaredCurrency: activeValues.declared_currency
   });
+  const tradeValidation = validateTradeRecord(buildTradeValidationInput(
+    props.documents.map((document) => ({
+      fileName: document.fileName,
+      extractedData: valuesByDocument[document.id] ?? document.extractedData
+    }))
+  ));
+  const tradeBlockingFindings = tradeValidation.findings.filter((finding) =>
+    finding.severity === "CRITICAL"
+    || finding.code === "UNLOCODE_MEMBERSHIP_NOT_VERIFIED"
+  );
+  const tradeWarningFindings = tradeValidation.findings.filter((finding) => finding.severity === "WARNING");
   const currentMissingFields = currentMissingFieldsFor(activeDocument, activeValues);
   const serializedPacketDrafts = JSON.stringify(props.documents
     .filter((document) =>
@@ -378,6 +398,16 @@ export default function DraftReviewWorkbench(props: Props) {
     validation: validateIso6346Container(value)
   }));
   const invalidContainers = containerChecks.filter((item) => !item.validation.valid);
+  const scanReviewDocuments = props.documents.map((document) => {
+    const rawPages = document.extractedData.scanned_page_numbers;
+    const pages = Array.isArray(rawPages)
+      ? rawPages.filter((value): value is number =>
+        typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 40
+      )
+      : [];
+    return { document, pages };
+  }).filter((entry) => entry.pages.length > 0);
+  const unreviewedScanDocuments = scanReviewDocuments.filter((entry) => !entry.document.scanReviewedAt);
   const siblingInvalidContainers = props.documents.flatMap((document) => {
     if (document.id === activeDocument.id) return [];
     const siblingValues = valuesByDocument[document.id] ?? document.extractedData;
@@ -396,9 +426,13 @@ export default function DraftReviewWorkbench(props: Props) {
   const hardBlockers = [
     ...currentMissingFields.map((field) => "Missing required field: " + field.replaceAll("_", " ")),
     ...criticalSignals.map((signal) => signal.title + ": " + signal.message),
+    ...tradeBlockingFindings.map((finding) => "Trade validation · " + finding.field + ": " + finding.message),
     ...(props.associationAmbiguous ? ["Shipment association is ambiguous."] : []),
     ...(props.reconciliationUnavailable ? ["Cross-document review data could not be loaded."] : []),
     ...(!props.canReview ? ["Your workspace role is read-only."] : []),
+    ...unreviewedScanDocuments.map((entry) =>
+      entry.document.fileName + ": scan or low-text pages " + entry.pages.join(", ") + " must be opened, inspected and attested."
+    ),
     ...(activeDocument.processingStatus !== "processed" ? ["Document extraction is not in processed state."] : []),
     ...(activeDocument.reviewStatus !== "pending" ? ["Document is not pending review."] : []),
     ...siblingInvalidContainers.map((item) =>
@@ -414,6 +448,9 @@ export default function DraftReviewWorkbench(props: Props) {
     && currentMissingFields.length === 0
     && criticalSignals.length === 0
     && warningSignals.length === 0
+    && tradeValidation.valid
+    && tradeWarningFindings.length === 0
+    && unreviewedScanDocuments.length === 0
     && siblingInvalidContainers.length === 0
     && !props.associationAmbiguous
     && !props.reconciliationUnavailable
@@ -422,16 +459,17 @@ export default function DraftReviewWorkbench(props: Props) {
     ? "APPROVED"
     : hardBlockers.length > 0
       ? "BLOCKED"
-      : warningSignals.length > 0
+      : warningSignals.length > 0 || tradeWarningFindings.length > 0
         ? "NEEDS REVIEW"
         : "READY TO APPROVE";
   const evidence = activeField ? activeEvidence[activeField] : undefined;
   const pageNumber = typeof evidence?.page_number === "number" ? evidence.page_number : 1;
   const boundingBox = evidence?.bounding_box ?? null;
-  const sourceDocument = props.documents.find((document) => document.id === evidence?.source_document_id) ?? activeDocument;
-  const displayedPage = sourceDocument.totalPages
+  const evidenceDocument = props.documents.find((document) => document.id === evidence?.source_document_id) ?? activeDocument;
+  const sourceDocument = manualPage === null ? evidenceDocument : activeDocument;
+  const displayedPage = manualPage ?? (sourceDocument.totalPages
     ? Math.min(pageNumber, sourceDocument.totalPages)
-    : pageNumber;
+    : pageNumber);
 
   function updateField(documentId: string, fieldKey: string, value: unknown) {
     setValuesByDocument((current) => {
@@ -450,8 +488,20 @@ export default function DraftReviewWorkbench(props: Props) {
   }
 
   function focusField(fieldKey: string, documentId = activeDocument.id) {
+    setManualPage(null);
     setActiveField(fieldKey);
     setActiveDocumentId(documentId);
+  }
+
+  function openScanPage(documentId: string, pageNumber: number) {
+    setActiveDocumentId(documentId);
+    setActiveField(null);
+    setManualPage(pageNumber);
+    setScanPagesOpened((current) => ({
+      ...current,
+      [documentId]: [...new Set([...(current[documentId] ?? []), pageNumber])]
+    }));
+    setMobilePane("source");
   }
 
   function resetField(fieldKey: string) {
@@ -493,6 +543,7 @@ export default function DraftReviewWorkbench(props: Props) {
         const current = activeField ? flaggedFields.indexOf(activeField) : -1;
         const next = flaggedFields[(current + 1) % flaggedFields.length];
         setActiveField(next);
+        setManualPage(null);
         const evidenceSource = activeDocument.fieldEvidence[next]?.source_document_id;
         if (evidenceSource) setActiveDocumentId(evidenceSource);
         setMobilePane("fields");
@@ -507,6 +558,7 @@ export default function DraftReviewWorkbench(props: Props) {
           event.preventDefault();
           setActiveDocumentId(props.documents[index].id);
           setActiveField(null);
+          setManualPage(null);
         }
       }
     }
@@ -737,7 +789,7 @@ export default function DraftReviewWorkbench(props: Props) {
               className={document.id === activeDocument.id ? "is-active" : ""}
               key={document.id}
               type="button"
-              onClick={() => { setActiveDocumentId(document.id); setActiveField(null); }}
+              onClick={() => { setActiveDocumentId(document.id); setActiveField(null); setManualPage(null); }}
             >
               <span>{index + 1}</span> {DOCUMENT_SHORT[document.documentType] ?? "DOC"}
             </button>
@@ -793,8 +845,8 @@ export default function DraftReviewWorkbench(props: Props) {
           <div className="workbench-pdf-viewport">
             {Array.isArray(activeValues.scanned_page_numbers) && activeValues.scanned_page_numbers.length > 0 ? (
               <div className="source-pdf-scan-warning" role="status">
-                <strong>Likely scanned page{activeValues.scanned_page_numbers.length === 1 ? "" : "s"}: {activeValues.scanned_page_numbers.join(", ")}</strong>
-                <span>OCR is not configured for this workspace. These pages require direct operator inspection; no text values have been inferred from their pixels.</span>
+                <strong>Scan / low-text review required · {activeValues.scanned_page_numbers.join(", ")}</strong>
+                <span>OCR status: {String(activeValues.ocr_status ?? "not recorded").replaceAll("_", " ")}. OCR output is an unverified draft candidate. Inspect the original pages and verify the extracted values before attesting.</span>
               </div>
             ) : null}
             <div className="workbench-pdf-stage" style={{ width: zoom + "%" }}>
@@ -828,6 +880,103 @@ export default function DraftReviewWorkbench(props: Props) {
               {hardBlockers.map((blocker) => <span key={blocker}>{blocker}</span>)}
             </div>
           ) : null}
+
+          {scanReviewDocuments.length > 0 ? (
+            <section className="workbench-discrepancy-section scan-review-section" aria-labelledby="scan-review-title">
+              <div className="workbench-section-heading">
+                <h2 id="scan-review-title">Scanned page verification</h2>
+                <span>{unreviewedScanDocuments.length} DOCUMENT(S) AWAITING ATTESTATION</span>
+              </div>
+              <p>Open every flagged page in the original source viewer. Confirm its printed content is legible and that OCR candidates, where present, match the document. A note is required for the audit record. This attestation does not approve the shipment.</p>
+              {scanReviewDocuments.map(({ document, pages }) => (
+                <article className="scan-review-document" key={document.id}>
+                  <div className="scan-review-document-heading">
+                    <div>
+                      <strong>{document.fileName}</strong>
+                      <small>{DOCUMENT_SHORT[document.documentType] ?? "DOC"} · OCR {String(document.extractedData.ocr_status ?? "not recorded").replaceAll("_", " ")}</small>
+                    </div>
+                    <span className={document.scanReviewedAt ? "scan-review-status is-reviewed" : "scan-review-status is-pending"}>
+                      {document.scanReviewedAt ? "INSPECTED" : "INSPECTION REQUIRED"}
+                    </span>
+                  </div>
+                  <div className="scan-review-pages">
+                    {pages.map((page) => {
+                      const opened = (scanPagesOpened[document.id] ?? []).includes(page);
+                      return (
+                        <button type="button" key={page} onClick={() => openScanPage(document.id, page)}>
+                          {opened ? "Opened ✓ · " : ""}Original page {page}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {document.scanReviewedAt ? (
+                    <div className="scan-review-recorded">
+                      <strong>Inspection recorded · {new Date(document.scanReviewedAt).toLocaleString()}</strong>
+                      <span>{document.scanReviewNote}</span>
+                    </div>
+                  ) : (
+                    <form action={recordScannedPageReviewAction} className="scan-review-form">
+                      <input type="hidden" name="documentId" value={document.id} />
+                      <input type="hidden" name="returnTo" value={returnTo} />
+                      <small className="scan-review-progress">{(scanPagesOpened[document.id] ?? []).filter((page) => pages.includes(page)).length} of {pages.length} flagged page(s) opened in this review session.</small>
+                      <label htmlFor={"scan-review-note-" + document.id}>Inspection note</label>
+                      <textarea
+                        id={"scan-review-note-" + document.id}
+                        name="scanReviewNote"
+                        value={scanReviewNotes[document.id] ?? ""}
+                        onChange={(event) => setScanReviewNotes((current) => ({ ...current, [document.id]: event.target.value }))}
+                        minLength={10}
+                        maxLength={2000}
+                        rows={3}
+                        required
+                        placeholder="Describe which source pages you opened and what you verified against the printed document."
+                      />
+                      <button
+                        className="workbench-save-button"
+                        type="submit"
+                        disabled={!props.canReview
+                          || pages.some((page) => !(scanPagesOpened[document.id] ?? []).includes(page))
+                          || (scanReviewNotes[document.id] ?? "").trim().length < 10}
+                      >
+                        Record source inspection
+                      </button>
+                    </form>
+                  )}
+                </article>
+              ))}
+            </section>
+          ) : null}
+
+          <section className="workbench-discrepancy-section" aria-labelledby="trade-validation-title">
+            <div className="workbench-section-heading">
+              <h2 id="trade-validation-title">Deterministic trade-data checks</h2>
+              <span>{tradeValidation.status.replaceAll("_", " ")} · {tradeValidation.findings.length} FINDING(S)</span>
+            </div>
+            <p>Checks only explicit values in the current document packet. A clean result is not customs clearance, legal advice, or proof that a carrier or port accepted the data.</p>
+            {tradeValidation.findings.length ? tradeValidation.findings.map((finding) => (
+              <article
+                className={"workbench-discrepancy" + (finding.severity === "CRITICAL" ? " is-critical" : "")}
+                key={finding.code + ":" + finding.field}
+              >
+                <div className="workbench-discrepancy-heading">
+                  <div>
+                    <span>{finding.severity} · {finding.field.replaceAll(".", " ").replaceAll("_", " ")}</span>
+                    <h3>{finding.code.replaceAll("_", " ")}</h3>
+                  </div>
+                  <span>{finding.severity}</span>
+                </div>
+                <p>{finding.message}</p>
+                <div className="workbench-observed-values">
+                  <div><span>Observed</span><strong>{displayValue(finding.observed)}</strong></div>
+                </div>
+              </article>
+            )) : (
+              <p>No findings were generated from the explicit trade values available in this packet. Missing source data is not treated as verified.</p>
+            )}
+            <small>
+              {tradeValidation.metadata.limitations.join(" ")}
+            </small>
+          </section>
 
           <section className="workbench-discrepancy-section" aria-labelledby="customs-preflight-title">
             <div className="workbench-section-heading">

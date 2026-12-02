@@ -1568,3 +1568,114 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .source-pdf-viewer { min-height: 360px; }
   .review-pdf-frame .source-pdf-viewer { min-height: 360px; }
 }
+
+
+.scan-review-section > p {
+  color: #9aa9bb;
+  font-size: 9px;
+  line-height: 1.65;
+  margin: 7px 0 10px;
+}
+.scan-review-document {
+  border: 1px solid rgba(217, 165, 86, .2);
+  border-radius: 5px;
+  background: rgba(0, 0, 0, .12);
+  padding: 10px;
+  margin: 8px 0;
+}
+.scan-review-document-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.scan-review-document-heading > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+.scan-review-document-heading strong {
+  color: #dce5ef;
+  overflow-wrap: anywhere;
+  font-size: 9px;
+}
+.scan-review-document-heading small,
+.scan-review-progress {
+  color: #8796a9;
+  font-size: 8px;
+  line-height: 1.5;
+}
+.scan-review-status {
+  flex: 0 0 auto;
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-size: 7px;
+  font-weight: 850;
+  letter-spacing: .45px;
+}
+.scan-review-status.is-pending {
+  color: #e6c58b;
+  border: 1px solid rgba(218, 166, 86, .28);
+  background: rgba(218, 166, 86, .08);
+}
+.scan-review-status.is-reviewed {
+  color: #91caa8;
+  border: 1px solid rgba(92, 175, 126, .25);
+  background: rgba(92, 175, 126, .07);
+}
+.scan-review-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 9px 0;
+}
+.scan-review-pages button {
+  border: 1px solid rgba(135, 153, 176, .22);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, .025);
+  color: #c3d0e0;
+  cursor: pointer;
+  padding: 6px 8px;
+  font-size: 8px;
+}
+.scan-review-pages button:hover {
+  border-color: rgba(104, 124, 245, .4);
+  background: rgba(104, 124, 245, .07);
+}
+.scan-review-form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.scan-review-form label {
+  color: #aab8c8;
+  font-size: 8px;
+  font-weight: 800;
+}
+.scan-review-form textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid rgba(148, 163, 184, .2);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, .18);
+  color: #e6edf5;
+  padding: 8px;
+  font: inherit;
+  font-size: 9px;
+  line-height: 1.5;
+}
+.scan-review-form button:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+.scan-review-recorded {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  color: #9db5a6;
+  font-size: 8px;
+  line-height: 1.55;
+}
+.scan-review-recorded strong { color: #a9d2b8; }

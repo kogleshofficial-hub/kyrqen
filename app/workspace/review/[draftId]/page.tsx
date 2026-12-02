@@ -71,7 +71,7 @@ export default async function DraftReviewPage({
   searchParams
 }: {
   params: Promise<{ draftId: string }>;
-  searchParams: Promise<{ review?: string; review_error?: string }>;
+  searchParams: Promise<{ review?: string; review_error?: string; scan_review?: string }>;
 }) {
   const { draftId } = await params;
   const query = await searchParams;
@@ -83,7 +83,7 @@ export default async function DraftReviewPage({
 
   const { data: document, error } = await supabase
     .from("documents")
-    .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, file_name, file_size, sha256, extracted_data, field_evidence, missing_fields, processing_error, created_at")
+    .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, file_name, file_size, sha256, extracted_data, field_evidence, missing_fields, processing_error, scan_reviewed_at, scan_reviewed_by, scan_review_note, created_at")
     .eq("id", draftId)
     .maybeSingle();
 
@@ -104,7 +104,7 @@ export default async function DraftReviewPage({
   const containers = [...packetContainers(extraction)];
   const [pendingPacketResult, referenceMatch, trackingMatch, containerMatch] = await Promise.all([
     supabase.from("documents")
-      .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, file_name, file_size, sha256, extracted_data, field_evidence, missing_fields, created_at")
+      .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, file_name, file_size, sha256, extracted_data, field_evidence, missing_fields, scan_reviewed_at, scan_reviewed_by, scan_review_note, created_at")
       .eq("organization_id", document.organization_id)
       .is("shipment_id", null)
       .eq("extraction_review_status", "pending")
@@ -155,6 +155,9 @@ export default async function DraftReviewPage({
       documentType: item.document_type,
       processingStatus: item.processing_status,
       reviewStatus: item.extraction_review_status,
+      scanReviewedAt: item.scan_reviewed_at,
+      scanReviewedBy: item.scan_reviewed_by,
+      scanReviewNote: item.scan_review_note,
       createdAt: item.created_at,
       extractedData: data,
       fieldEvidence: typedEvidence as Record<string, DraftEvidence>,
@@ -187,7 +190,9 @@ export default async function DraftReviewPage({
     : { data: [], error: null };
   const reconciliationUnavailable = associationLookupFailed || Boolean(linkedDocumentsResult.error);
 
-  const statusMessage = query.review === "approved"
+  const statusMessage = query.scan_review === "recorded"
+    ? "Scan-page inspection was recorded in the audit log. Shipment approval remains a separate decision."
+    : query.review === "approved"
     ? "The document was approved. The shipment record is now available."
     : query.review === "rejected"
       ? "The draft was rejected and the reason was recorded in the audit log."
@@ -198,9 +203,15 @@ export default async function DraftReviewPage({
     ? "Approval was blocked because required fields, association checks or critical validation issues remain unresolved."
     : query.review_error === "forbidden"
       ? "Your workspace role does not permit this review action."
-      : query.review_error === "rejection_reason"
-        ? "A rejection reason of at least 10 characters is required."
-        : query.review_error
+      : query.review_error === "scan_review_invalid"
+        ? "Enter an inspection note between 10 and 2,000 characters."
+        : query.review_error === "scan_review_not_ready"
+          ? "This document is not eligible for a scan-page inspection attestation."
+          : query.review_error?.startsWith("scan_review_")
+            ? "The scan-page inspection could not be recorded. Refresh the source and try again."
+            : query.review_error === "rejection_reason"
+              ? "A rejection reason of at least 10 characters is required."
+              : query.review_error
           ? "The review action failed. Refresh the source packet and try again."
           : document.processing_error ?? null;
 

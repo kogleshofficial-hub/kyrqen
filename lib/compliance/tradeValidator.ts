@@ -164,8 +164,9 @@ export function validateUNLocode(
   knownLocodes?: ReadonlySet<string>
 ): UNLocodeValidation {
   const normalized = value.replace(/\s+/g, "").toUpperCase();
-  const structureValid = /^[A-Z]{5}$/.test(normalized);
-  const countryCodeValid = structureValid && ISO_3166_ALPHA2.has(normalized.slice(0, 2));
+  const structureValid = /^[A-Z]{2}[A-Z2-9]{3}$/.test(normalized);
+  const countryCodeValid = structureValid
+    && (ISO_3166_ALPHA2.has(normalized.slice(0, 2)) || normalized.slice(0, 2) === "XZ");
   const existsInReferenceDataset = knownLocodes
     ? structureValid && countryCodeValid && knownLocodes.has(normalized)
     : null;
@@ -630,11 +631,16 @@ export function validateTradeRecord(
   validateHSCodes(input, findings);
 
   const hasCritical = findings.some((finding) => finding.severity === "CRITICAL");
-  const status = hasCritical ? "REVIEW_REQUIRED" : "PASS";
+  const hasUnverifiedLocode = findings.some(
+    (finding) => finding.code === "UNLOCODE_MEMBERSHIP_NOT_VERIFIED"
+  );
+  const status = hasCritical || hasUnverifiedLocode ? "REVIEW_REQUIRED" : "PASS";
 
   return {
     status,
-    valid: !hasCritical,
+    // A syntactically valid but unverified UN/LOCODE is not a clean pass.
+    // It requires authoritative reference-data confirmation before release.
+    valid: !hasCritical && !hasUnverifiedLocode,
     normalized: {
       ...input,
       containerNumbers: input.containerNumbers.map(normalizeContainerNumber),

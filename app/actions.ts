@@ -504,6 +504,38 @@ export async function saveDraftDocumentAction(formData: FormData) {
   redirect(returnTo + "?review=saved");
 }
 
+export async function recordScannedPageReviewAction(formData: FormData) {
+  const documentId = String(formData.get("documentId") ?? "");
+  const note = String(formData.get("scanReviewNote") ?? "").trim();
+  const returnTo = reviewReturnPath(formData);
+
+  if (!DOCUMENT_ID_PATTERN.test(documentId) || note.length < 10 || note.length > 2000) {
+    redirect(returnTo + "?review_error=scan_review_invalid");
+  }
+
+  const supabase = await createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) redirect("/login");
+
+  const { error } = await supabase.rpc("record_kyrqen_scan_review", {
+    p_document_id: documentId,
+    p_note: note
+  });
+
+  if (error) {
+    console.error("[Kyrqen] Scan-page review attestation failed:", error.code);
+    const reason = error.code === "42501" ? "forbidden"
+      : error.code === "55000" ? "not_ready"
+        : "failed";
+    redirect(returnTo + "?review_error=scan_review_" + reason);
+  }
+
+  revalidatePath("/dashboard");
+  revalidatePath("/workspace/queue");
+  revalidatePath(returnTo);
+  redirect(returnTo + "?scan_review=recorded");
+}
+
 export async function reviewDocumentAction(formData: FormData) {
   const documentId = String(formData.get("documentId") ?? "");
   const decision = String(formData.get("decision") ?? "");
