@@ -331,6 +331,13 @@ export default function DraftReviewWorkbench(props: Props) {
   const [rejectionOpen, setRejectionOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
   const [preflightStatus, setPreflightStatus] = useState("");
+  const [preflightStateByDocument, setPreflightStateByDocument] = useState<Record<string, {
+    is_current: boolean;
+    run_id: string | null;
+    status: string | null;
+    findings: Array<Record<string, unknown>>;
+    created_at: string | null;
+  }>>({});
   const approvalForm = useRef<HTMLFormElement>(null);
 
   const activeIndex = Math.max(0, props.documents.findIndex((document) => document.id === activeDocumentId));
@@ -338,6 +345,8 @@ export default function DraftReviewWorkbench(props: Props) {
   const activeValues = valuesByDocument[activeDocument.id] ?? activeDocument.extractedData;
   const activeEvidence = activeDocument.fieldEvidence;
   const activeSpecificFields = asRecord(activeValues.document_specific_fields);
+  const activeDraftDirty = JSON.stringify(activeValues) !== JSON.stringify(activeDocument.extractedData);
+  const activePreflightState = preflightStateByDocument[activeDocument.id];
   const customsPreflight = runCustomsPreflight({
     cargoDescription: activeValues.cargo_description,
     countryOfOrigin: activeValues.origin_country ?? activeSpecificFields.origin_country,
@@ -454,14 +463,49 @@ export default function DraftReviewWorkbench(props: Props) {
     && siblingInvalidContainers.length === 0
     && !props.associationAmbiguous
     && !props.reconciliationUnavailable
-    && (invalidContainers.length === 0 || overrideReady);
+    && (invalidContainers.length === 0 || overrideReady)
+    && !activeDraftDirty
+    && activePreflightState?.is_current === true;
   const status = activeDocument.reviewStatus === "approved"
     ? "APPROVED"
     : hardBlockers.length > 0
       ? "BLOCKED"
-      : warningSignals.length > 0 || tradeWarningFindings.length > 0
-        ? "NEEDS REVIEW"
-        : "READY TO APPROVE";
+      : activeDraftDirty || activePreflightState?.is_current !== true
+        ? "PREFLIGHT REQUIRED"
+        : warningSignals.length > 0 || tradeWarningFindings.length > 0
+          ? "NEEDS REVIEW"
+          : "READY TO APPROVE";
+  useEffect(() => {
+    let cancelled = false;
+    const documentId = activeDocument.id;
+    void fetch("/api/intelligence/customs-preflight?documentId=" + encodeURIComponent(documentId), {
+      cache: "no-store"
+    }).then(async (response) => {
+      const payload = await response.json().catch(() => ({})) as {
+        error?: string;
+        state?: {
+          is_current: boolean;
+          run_id: string | null;
+          status: string | null;
+          findings: Array<Record<string, unknown>>;
+          created_at: string | null;
+        };
+      };
+      if (!response.ok || !payload.state || cancelled) return;
+      setPreflightStateByDocument((current) => ({
+        ...current,
+        [documentId]: payload.state as {
+          is_current: boolean;
+          run_id: string | null;
+          status: string | null;
+          findings: Array<Record<string, unknown>>;
+          created_at: string | null;
+        }
+      }));
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [activeDocument.id]);
+
   const evidence = activeField ? activeEvidence[activeField] : undefined;
   const pageNumber = typeof evidence?.page_number === "number" ? evidence.page_number : 1;
   const boundingBox = evidence?.bounding_box ?? null;
@@ -568,6 +612,10 @@ export default function DraftReviewWorkbench(props: Props) {
   }, [canApprove, currentMissingFields, discrepancySignals, invalidContainers, activeField, activeDocument, props.documents]);
 
   async function recordCustomsPreflight() {
+    if (activeDraftDirty) {
+      setPreflightStatus("Save the document changes first. Preflight runs are bound to the saved source evidence.");
+      return;
+    }
     setPreflightStatus("Recording source-document check…");
     try {
       const response = await fetch("/api/intelligence/customs-preflight", {
@@ -575,9 +623,25 @@ export default function DraftReviewWorkbench(props: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ documentId: activeDocument.id })
       });
-      const payload = await response.json().catch(() => ({})) as { error?: string };
+      const payload = await response.json().catch(() => ({})) as {
+        error?: string;
+        preflightRunId?: string;
+        status?: string;
+        findings?: Array<Record<string, unknown>>;
+      };
       if (!response.ok) throw new Error(payload.error ?? "Preflight record failed.");
-      setPreflightStatus("Source-document preflight recorded in the immutable review history.");
+      if (!payload.preflightRunId) throw new Error("The preflight result was not assigned an audit identifier.");
+      setPreflightStateByDocument((current) => ({
+        ...current,
+        [activeDocument.id]: {
+          is_current: true,
+          run_id: payload.preflightRunId as string,
+          status: payload.status ?? null,
+          findings: payload.findings ?? [],
+          created_at: new Date().toISOString()
+        }
+      }));
+      setPreflightStatus("Preflight run recorded (" + String(payload.status ?? "REVIEW") + "). Approval checks are now tied to this exact saved extraction and evidence.");
     } catch (error) {
       setPreflightStatus(error instanceof Error ? error.message : "Preflight record failed.");
     }
@@ -984,8 +1048,22 @@ export default function DraftReviewWorkbench(props: Props) {
               <span>{customsPreflight.score}/100 · {customsPreflight.status.replaceAll("_", " ")}</span>
             </div>
             <p>Deterministic packet-quality checks. This score is not a customs clearance probability or authority decision.</p>
-            <button type="button" className="workbench-save-button" onClick={recordCustomsPreflight} disabled={!props.canReview}>{preflightStatus.startsWith("Recording") ? "Recording…" : "Record source-document preflight"}</button>
+            <button type="button" className="workbench-save-button" onClick={recordCustomsPreflight} disabled={!props.canReview || activeDraftDirty || preflightStatus.startsWith("Recording")}>{preflightStatus.startsWith("Recording") ? "Recording…" : activePreflightState?.is_current ? "Refresh source-document preflight" : "Record source-document preflight"}</button>
+            {activeDraftDirty ? <small>Save your edited fields before running preflight. This check is tied to the stored extraction and source evidence.</small> : null}
+            {activePreflightState?.is_current ? <small role="status">Current saved-version preflight: {activePreflightState.status ?? "REVIEW"} · {activePreflightState.created_at ? new Date(activePreflightState.created_at).toLocaleString() : "time not recorded"}</small> : <small>Approval remains blocked until a preflight is recorded for the current saved document version.</small>}
             {preflightStatus ? <small role="status">{preflightStatus}</small> : null}
+            {activePreflightState?.is_current && activePreflightState.findings.length ? activePreflightState.findings.map((finding, index) => (
+              <article className={"workbench-discrepancy" + (finding.severity === "critical" ? " is-critical" : "")} key={String(finding.code) + "-server-" + index}>
+                <div className="workbench-discrepancy-heading">
+                  <div><span>{String(finding.severity ?? "info").toUpperCase()} · {String(finding.field ?? "trade risk").replaceAll("_", " ")}</span><h3>{String(finding.message ?? "Trade-risk review required.")}</h3></div>
+                  <span>{String(finding.code ?? "TRADE_RISK_REVIEW")}</span>
+                </div>
+                <p>{String(finding.recommendation ?? "Review the official source and complete evidence before proceeding.")}</p>
+              </article>
+            )) : null}
+            {activePreflightState?.is_current && activePreflightState.findings.some((finding) => String(finding.code ?? "").includes("POTENTIAL_MATCH") || String(finding.code ?? "") === "INTERNAL_TRADE_WATCHLIST_MATCH") ? (
+              <p>Potential trade-risk matches require an authorized, evidence-backed disposition in <Link href="/workspace/protection">Financial Protection</Link>. Shipment approval stays held until the latest decision is a documented false-positive clearance.</p>
+            ) : null}
             {customsPreflight.findings.length ? customsPreflight.findings.map((finding) => (
               <article className={"workbench-discrepancy" + (finding.severity === "critical" ? " is-critical" : "")} key={finding.code + finding.field}>
                 <div className="workbench-discrepancy-heading">
