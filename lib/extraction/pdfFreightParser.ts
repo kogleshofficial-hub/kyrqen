@@ -132,7 +132,8 @@ function usableOcrPage(page: OcrEvidencePage): boolean {
 export async function parseFreightPdfDeterministically(
   pdfBytes: Uint8Array,
   fileName = "",
-  browserOcrPages: OcrEvidencePage[] = []
+  browserOcrPages: OcrEvidencePage[] = [],
+  browserOcrLanguages: string[] = []
 ): Promise<DeterministicPdfParseResult> {
   const pdf = await getDocumentProxy(pdfBytes, {
     maxImageSize: MAX_IMAGE_PIXELS
@@ -213,19 +214,23 @@ export async function parseFreightPdfDeterministically(
   // scan signal, not OCR; OCR candidates are supplied separately by the browser.
   for (const page of positionedPages) {
     const visibleTextLength = page.items.reduce((total, item) => total + item.str.trim().length, 0);
-    if (visibleTextLength >= 40) continue;
+    if (visibleTextLength >= 80) continue;
+
+    // Low-text pages are held for inspection even when the PDF image decoder
+    // cannot confidently classify their contents. This avoids treating an
+    // undecodable raster as proof that the page is safe to auto-approve.
+    scanDetectedPageNumbers.push(page.page_number);
     try {
       const images = await extractImages(pdf, page.page_number);
-      if (looksLikeFullPageScan({
+      looksLikeFullPageScan({
         pageNumber: page.page_number,
         textLength: visibleTextLength,
         pageWidth: page.width,
         pageHeight: page.height,
         images
-      })) scanDetectedPageNumbers.push(page.page_number);
+      });
     } catch {
-      // A decoder failure must never be interpreted as proof that a page is text-based.
-      continue;
+      // The page is already held for inspection because it has a sparse text layer.
     }
   }
 
@@ -284,7 +289,7 @@ export async function parseFreightPdfDeterministically(
       scanned_page_numbers: scannedPageNumbers,
       ocr_status: ocrStatus,
       ocr_engine: hasOcrCandidates ? "tesseract.js@7.0.0" : null,
-      ocr_languages: hasOcrCandidates ? [...new Set(browserOcrPages.flatMap((page) => page.items.map(() => "eng")))] : [],
+      ocr_languages: hasOcrCandidates ? [...new Set(browserOcrLanguages)].slice(0, 8) : [],
       line_items: []
     },
     warnings,
