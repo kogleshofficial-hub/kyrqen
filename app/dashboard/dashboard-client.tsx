@@ -395,7 +395,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               <option value="eng+spa">English + Spanish</option>
             </select>
             <div className="upload-actions">
-              <span className="upload-note">Private PDF intake. Scanned pages are rendered and OCR-processed in this browser. Only text candidates and page coordinates accompany the upload. Configured AI providers may receive extracted text for structured fields. Every low-text page still requires an operator's visual inspection and recorded review before shipment approval.</span>
+              <span className="upload-note">Private PDF intake. Scanned pages are rendered and OCR-processed in this browser. Only text candidates and page coordinates accompany the upload. Configured AI providers may receive extracted text for structured fields. Every low-text page still requires an operator&apos;s visual inspection and recorded review before shipment approval.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
