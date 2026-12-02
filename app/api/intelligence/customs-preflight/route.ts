@@ -35,7 +35,7 @@ export async function POST(request: Request) {
 
   const { data: document, error: documentError } = await supabase
     .from("documents")
-    .select("id, organization_id, extracted_data")
+    .select("id, organization_id, shipment_id, extracted_data")
     .eq("id", parsed.data.documentId)
     .maybeSingle();
 
