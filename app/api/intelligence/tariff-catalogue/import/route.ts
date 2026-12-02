@@ -88,8 +88,8 @@ export async function POST(request: Request) {
     const effectiveUntil = value("effective_until") || null;
     const rate = rateText ? Number(rateText.replace(/,/g, "")) : null;
 
-    if (!/^\d{6}(?:\d{2}){0,3}$/.test(tariffCode)) {
-      return NextResponse.json({ error: "Row " + (rowNumber + 1) + " has an invalid 6/8/10/12-digit tariff code." }, { status: 400 });
+    if (!/^\d{6}(?:\d{2}){0,2}$/.test(tariffCode)) {
+      return NextResponse.json({ error: "Row " + (rowNumber + 1) + " has an invalid 6, 8 or 10 digit tariff code." }, { status: 400 });
     }
     if (description.length < 5 || description.length > 1000) {
       return NextResponse.json({ error: "Row " + (rowNumber + 1) + " has a missing or overlong description." }, { status: 400 });
