@@ -156,15 +156,17 @@ export type UNLocodeValidation = {
 };
 
 /**
- * Validate UN/LOCODE syntax and its ISO alpha-2 country prefix.
- * Membership is checked only when the caller provides a current UNECE data set.
+ * Validate the official UN/LOCODE shape: an ISO alpha-2 country element
+ * followed by a three-character location element using A–Z or 2–9.
+ * Membership is checked only when the caller provides a pinned UNECE data set.
+ * Syntax and country-prefix validity do not prove that the location is listed.
  */
 export function validateUNLocode(
   value: string,
   knownLocodes?: ReadonlySet<string>
 ): UNLocodeValidation {
   const normalized = value.replace(/\s+/g, "").toUpperCase();
-  const structureValid = /^[A-Z]{5}$/.test(normalized);
+  const structureValid = /^[A-Z]{2}[A-Z2-9]{3}$/.test(normalized);
   const countryCodeValid = structureValid && ISO_3166_ALPHA2.has(normalized.slice(0, 2));
   const existsInReferenceDataset = knownLocodes
     ? structureValid && countryCodeValid && knownLocodes.has(normalized)
