@@ -100,7 +100,7 @@ export async function POST(
   if (!sameOrigin(request)) return json({ error: "Cross-origin requests are not accepted." }, 403);
   const { id } = await context.params;
   if (!validId(id)) return json({ error: "Invalid shipment identifier." }, 400);
-  const access = await authorize(request, id);
+  const access = await authorize(id);
   if ("error" in access) return access.error;
 
   const parsed = AssignmentSchema.safeParse(await request.json().catch(() => null));
