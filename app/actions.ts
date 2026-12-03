@@ -623,6 +623,28 @@ export async function reviewDocumentAction(formData: FormData) {
   };
   if (decision === "approve") {
     if (!result.shipment_id) redirect(returnTo + "?review_error=failed");
+
+    const cronSecret = process.env.CRON_SECRET?.trim() ?? "";
+    const deploymentHost = process.env.VERCEL_URL?.trim() ?? "";
+    const appOrigin = deploymentHost
+      ? "https://" + deploymentHost
+      : (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://kyrqenpro.vercel.app");
+    if (cronSecret) {
+      try {
+        const dispatchResponse = await fetch(new URL("/api/cron/webhook-outbox", appOrigin), {
+          method: "POST",
+          headers: { Authorization: "Bearer " + cronSecret },
+          cache: "no-store",
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!dispatchResponse.ok) {
+          console.warn("[Kyrqen] Webhook dispatch deferred to scheduled retry.");
+        }
+      } catch {
+        console.warn("[Kyrqen] Webhook dispatch deferred to scheduled retry.");
+      }
+    }
+
     const destination = returnTo === "/workspace/queue" || returnTo.startsWith("/workspace/review/")
       ? "/workspace/shipments/" + result.shipment_id
       : returnTo;

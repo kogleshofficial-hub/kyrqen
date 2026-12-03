@@ -40,9 +40,9 @@ The workspace Integrations page creates webhook endpoints for `shipment.approved
 
 Delivery worker:
 
-`GET /api/cron/webhook-outbox`
+`POST /api/cron/webhook-outbox` (called immediately after an approved shipment) and `GET /api/cron/webhook-outbox` (scheduled fallback).
 
-Vercel Cron calls this route every five minutes. Configure these server-only environment variables in Vercel:
+On each successful shipment approval, Kyrqen immediately calls this worker once after the approval transaction commits. Vercel Cron runs a once-daily fallback sweep at 00:00 UTC on the Hobby plan; retries already stored in the durable Supabase outbox are not lost. Configure these server-only environment variables in Vercel:
 
 - `CRON_SECRET`: a unique random bearer token for the scheduled route.
 - `KYRQEN_WEBHOOK_ENCRYPTION_KEY_HEX`: a cryptographically random 32-byte (64 hex character) key. Keep it stable; rotating it requires a planned re-encryption of stored webhook secrets.

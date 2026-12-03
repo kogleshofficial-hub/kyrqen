@@ -147,14 +147,13 @@ async function handle(request: Request) {
   if (claimed.error) return json({ error: "Webhook delivery queue could not be claimed." }, 500);
 
   const rows = Array.isArray(claimed.data) ? claimed.data as ClaimedDelivery[] : [];
-  const results = [];
-  for (const item of rows) {
+  const results = await Promise.all(rows.map(async (item) => {
     try {
-      results.push(await deliver(admin, item));
+      return await deliver(admin, item);
     } catch {
-      results.push({ id: item.id, delivered: false, error: "DELIVERY_PROCESSING_FAILED" });
+      return { id: item.id, delivered: false, error: "DELIVERY_PROCESSING_FAILED" };
     }
-  }
+  }));
   return json({
     claimed: rows.length,
     delivered: results.filter((item) => item.delivered).length,
