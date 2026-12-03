@@ -217,7 +217,7 @@ export default function WebhookIntegrationWorkbench({ organizations, inboundDoma
           {!inboundDomain ? (
             <>
               <strong>Receiving domain not configured</strong>
-              <p>Tenant email addresses are not active. Configure a domain that your organisation controls, publish the email provider's MX records, and set the verified domain in Vercel as <code>KYRQEN_INBOUND_DOMAIN</code>.</p>
+              <p>Tenant email addresses are not active. Configure a domain that your organisation controls, publish the email provider&apos;s MX records, and set the verified domain in Vercel as <code>KYRQEN_INBOUND_DOMAIN</code>.</p>
             </>
           ) : !inboundProviderConfigured ? (
             <>
