@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOutAction } from "@/app/actions";
 import { createClient } from "@/lib/supabase/server";
+import { dynamicTable } from "@/lib/supabase/dynamic";
 import { QueueTable, type QueueRow } from "./queue-table";
 
 export const metadata: Metadata = { title: "Operational triage queue" };
@@ -121,8 +122,7 @@ export default async function OperationalQueuePage({
       .not("approved_at", "is", null)
       .order("approved_at", { ascending: false })
       .limit(100),
-    supabase
-      .from("organization_notifications")
+    dynamicTable(supabase, "organization_notifications")
       .select("id, title, body, notification_type, document_ids, created_at, read_at")
       .in("organization_id", organizationIds)
       .order("created_at", { ascending: false })
@@ -208,7 +208,19 @@ export default async function OperationalQueuePage({
   });
 
   const average = averageReviewSeconds((recentApprovedResult.data ?? []) as Array<{ created_at: string; approved_at: string | null }>);
-  const notifications = notificationsResult.data ?? [];
+  const notifications = Array.isArray(notificationsResult.data)
+    ? notificationsResult.data.map((item) => {
+        const notification = asRecord(item);
+        return {
+          id: String(notification.id ?? ""),
+          title: String(notification.title ?? "Inbound freight notification"),
+          body: String(notification.body ?? ""),
+          document_ids: strings(notification.document_ids),
+          created_at: String(notification.created_at ?? ""),
+          read_at: typeof notification.read_at === "string" ? notification.read_at : null
+        };
+      })
+    : [];
   const errorCount = [documentsResult.error, shipmentsResult.error, findingsResult.error, notificationsResult.error].filter(Boolean).length;
 
   return (
