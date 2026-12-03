@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
 import { dynamicTable, dynamicRpc } from "@/lib/supabase/dynamic";
 
@@ -162,7 +163,8 @@ export async function POST(request: Request) {
     }))
   });
 
-  const { data: preflightRun, error: auditError } = await dynamicRpc(supabase, "record_kyrqen_customs_preflight", {
+  const { data: preflightRun, error: auditError } = await dynamicRpc(createAdminClient(), "record_kyrqen_customs_preflight", {
+    p_actor_id: user.id,
     p_document_id: document.id,
     p_engine: result.engine,
     p_engine_version: result.engineVersion,
