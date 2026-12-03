@@ -409,7 +409,7 @@ export default function FinancialProtectionWorkbench(props: Props) {
         </div>
         <div className="panel protection-card">
           <h3>Bulk import an authorized risk reference</h3>
-          <p>Import a provider or official list only when your organisation's licence permits storage and matching. Kyrqen uses exact normalized text matches and flags them for human investigation.</p>
+          <p>Import a provider or official list only when your organisation&apos;s licence permits storage and matching. Kyrqen uses exact normalized text matches and flags them for human investigation.</p>
           <form onSubmit={importRiskFile}>
             <label>Workspace<select name="organizationId" required defaultValue={String(props.organizations[0]?.id ?? "")}>{props.organizations.map((org) => <option key={String(org.id)} value={String(org.id)}>{text(org.name)}</option>)}</select></label>
             <div className="protection-form-row">
