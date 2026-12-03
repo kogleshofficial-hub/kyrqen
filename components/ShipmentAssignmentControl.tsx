@@ -18,17 +18,24 @@ export default function ShipmentAssignmentControl({ shipmentId }: Props) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const load = useCallback(async () => {
-    const response = await fetch("/api/workspace/shipments/" + shipmentId + "/assignment", { cache: "no-store" });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error ?? "Shipment assignment could not be loaded.");
-    setMembers(Array.isArray(payload.members) ? payload.members as Member[] : []);
-    setAssignedUserId(String(payload.assignment?.assigned_user_id ?? ""));
-  }, [shipmentId]);
-
   useEffect(() => {
-    void load().catch((caught) => setError(caught instanceof Error ? caught.message : "Shipment assignment could not be loaded."));
-  }, [load]);
+    let cancelled = false;
+    void fetch("/api/workspace/shipments/" + shipmentId + "/assignment", { cache: "no-store" })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error ?? "Shipment assignment could not be loaded.");
+        return payload;
+      })
+      .then((payload) => {
+        if (cancelled) return;
+        setMembers(Array.isArray(payload.members) ? payload.members as Member[] : []);
+        setAssignedUserId(String(payload.assignment?.assigned_user_id ?? ""));
+      })
+      .catch((caught) => {
+        if (!cancelled) setError(caught instanceof Error ? caught.message : "Shipment assignment could not be loaded.");
+      });
+    return () => { cancelled = true; };
+  }, [shipmentId]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -44,7 +51,11 @@ export default function ShipmentAssignmentControl({ shipmentId }: Props) {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error ?? "The shipment assignment could not be saved.");
       setMessage(assignedUserId ? "Shipment assigned. New matched inbound packets will alert this operator." : "Shipment assignment cleared. Future unmatched or unassigned alerts will remain workspace-wide.");
-      await load();
+      const refreshResponse = await fetch("/api/workspace/shipments/" + shipmentId + "/assignment", { cache: "no-store" });
+      const refreshed = await refreshResponse.json().catch(() => ({}));
+      if (!refreshResponse.ok) throw new Error(refreshed.error ?? "The saved assignment could not be reloaded.");
+      setMembers(Array.isArray(refreshed.members) ? refreshed.members as Member[] : []);
+      setAssignedUserId(String(refreshed.assignment?.assigned_user_id ?? ""));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The shipment assignment could not be saved.");
     } finally {
