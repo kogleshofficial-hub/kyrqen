@@ -153,7 +153,7 @@ export default function WebhookIntegrationWorkbench({ organizations }: Props) {
                 <strong>Copy this signing secret now</strong>
                 <p><code>{signingSecret}</code></p>
                 <button className="button button-secondary" type="button" onClick={() => void copySecret()}>Copy signing secret</button>
-                <small>The secret is not shown again. Store it in your receiving system's secret manager.</small>
+                <small>The secret is not shown again. Store it in your receiving system&apos;s secret manager.</small>
               </div>
             ) : null}
           </div>
@@ -165,7 +165,7 @@ export default function WebhookIntegrationWorkbench({ organizations }: Props) {
               <li><code>X-Kyrqen-Event</code>: event name</li>
               <li><code>X-Kyrqen-Delivery</code>: unique delivery identifier</li>
               <li><code>X-Kyrqen-Timestamp</code>: Unix timestamp in seconds</li>
-              <li><code>X-Kyrqen-Signature</code>: <code>sha256=HMAC(secret, timestamp + "." + rawBody)</code></li>
+              <li><code>X-Kyrqen-Signature</code>: <code>sha256=HMAC(secret, timestamp + &quot;.&quot; + rawBody)</code></li>
               <li><code>Idempotency-Key</code>: stable event/delivery identifier</li>
             </ul>
             <small>Receivers should verify signatures using the exact raw request body, reject stale timestamps, and deduplicate by delivery ID. A 2xx response acknowledges delivery.</small>
@@ -209,7 +209,7 @@ export default function WebhookIntegrationWorkbench({ organizations }: Props) {
           <div><div className="eyebrow">02 / PARTNER FORMATS</div><h2>Shipment packet exports</h2></div>
         </div>
         <div className="panel protection-card">
-          <p>Open a verified shipment and select JSON, CSV, XML or generic UN/EDIFACT IFTMIN D.96A candidate export. Native CargoWise, Magaya, SAP and Oracle profiles require the partner's current API, schema and implementation guide.</p>
+          <p>Open a verified shipment and select JSON, CSV, XML or generic UN/EDIFACT IFTMIN D.96A candidate export. Native CargoWise, Magaya, SAP and Oracle profiles require the partner&apos;s current API, schema and implementation guide.</p>
           <small>EDIFACT output is a starting interchange map, not a certified country or carrier customs filing. Validate segment requirements and partner-specific identifiers before sending it to a live endpoint.</small>
         </div>
       </section>
