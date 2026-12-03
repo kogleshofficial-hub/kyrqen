@@ -136,7 +136,12 @@ async function getResendAttachments(
 
     // Resend supplies this time-limited URL. Refuse non-HTTPS, credential-bearing,
     // or non-HTTP locations before using it as an outbound fetch destination.
-    if (downloadUrl.protocol !== "https:" || downloadUrl.username || downloadUrl.password) {
+    const expectedPath = "/" + encodeURIComponent(emailId) + "/attachments/" + encodeURIComponent(attachment.id);
+    if (downloadUrl.protocol !== "https:"
+      || downloadUrl.hostname.toLowerCase() !== "inbound-cdn.resend.com"
+      || (downloadUrl.port !== "" && downloadUrl.port !== "443")
+      || downloadUrl.username || downloadUrl.password
+      || !downloadUrl.pathname.startsWith(expectedPath)) {
       attachments.push(normalizeProviderAttachment(
         "resend:" + attachment.id, attachment.filename, contentType, Buffer.alloc(0)
       ));
@@ -318,7 +323,7 @@ export async function POST(request: NextRequest) {
     if (results.length === 0) {
       return json({ accepted: true, routed: 0, status: "ignored_unknown_inbox_alias" });
     }
-    if (results.some((result) => result.status === "failed")) {
+    if (results.some((result) => result.status === "failed" || result.retryableError)) {
       return responseError(503, "inbound_processing_failed");
     }
     return json({
