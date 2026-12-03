@@ -462,7 +462,8 @@ async function processOrganizationMessage(
       organizationId: organization.id, eventId: null,
       status: claim.duplicateStatus ?? "in_progress",
       matchStatus: match.status, matchedShipmentId: match.shipmentId,
-      acceptedDocuments: 0, rejectedAttachments: 0, retryableError: false
+      acceptedDocuments: 0, rejectedAttachments: 0,
+      retryableError: claim.duplicateStatus === "in_progress"
     };
   }
 
