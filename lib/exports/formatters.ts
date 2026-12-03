@@ -128,3 +128,7 @@ export function shipmentPacketToEdifact(payload: ShipmentExportPayload): string 
   ];
   return segments.join("\n") + "\n";
 }
+
+function hasText(value: unknown): boolean {
+  return value !== null && value !== undefined && value !== "" && !(Array.isArray(value) && value.length === 0);
+}
