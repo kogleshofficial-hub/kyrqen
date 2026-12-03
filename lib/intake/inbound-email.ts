@@ -2,8 +2,10 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 export const MAX_INBOUND_PDF_BYTES = 4 * 1024 * 1024;
+export const MAX_INBOUND_ZIP_BYTES = 8 * 1024 * 1024;
 export const MAX_POSTMARK_ATTACHMENT_BYTES = 3 * 1024 * 1024;
 export const MAX_INBOUND_ATTACHMENTS = 50;
+export const MAX_INBOUND_PACKET_PDFS = 20;
 export const MAX_RESEND_WEBHOOK_SKEW_SECONDS = 5 * 60;
 
 const EmailAddressSchema = z.string().trim().email().max(254);
@@ -60,6 +62,8 @@ export type NormalizedInboundAttachment = {
   fileName: string;
   contentType: string;
   bytes: Buffer;
+  archiveName?: string;
+  archivePath?: string;
 };
 
 export type InboundMatchStatus = "matched" | "unmatched" | "ambiguous";
@@ -151,6 +155,23 @@ export function extractInboxAliasCandidates(email: string): string[] {
   return [...candidates].filter((candidate) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(candidate));
 }
 
+export function extractTenantSlugCandidates(email: string, inboundDomain: string | null | undefined): string[] {
+  const parsed = EmailAddressSchema.safeParse(email);
+  const configuredDomain = (inboundDomain ?? "").trim().toLowerCase().replace(/^\.+|\.+$/g, "");
+  if (!parsed.success || !configuredDomain || configuredDomain.includes("/") || configuredDomain.includes("@")) return [];
+
+  const at = parsed.data.lastIndexOf("@");
+  const local = parsed.data.slice(0, at).toLowerCase();
+  const host = parsed.data.slice(at + 1).toLowerCase();
+  if (local !== "packets") return [];
+
+  const suffix = "." + configuredDomain;
+  if (!host.endsWith(suffix)) return [];
+  const tenantSlug = host.slice(0, -suffix.length);
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(tenantSlug) || tenantSlug.includes(".")) return [];
+  return [tenantSlug];
+}
+
 export function extractPostmarkRecipientEmails(event: PostmarkInbound): string[] {
   const values = [
     event.OriginalRecipient,
@@ -207,3 +228,23 @@ export function validateInboundPdf(
   }
   return { valid: true, fileName: safeName };
 }
+
+export function validateInboundZip(
+  fileName: string,
+  contentType: string,
+  bytes: Buffer,
+  maxBytes = MAX_INBOUND_ZIP_BYTES
+): { valid: true; fileName: string } | { valid: false; reason: string } {
+  const basename = fileName.replace(/\\/g, "/").split("/").pop()?.trim() ?? "";
+  const safeName = basename.replace(/[^A-Za-z0-9._ -]/g, "_").slice(0, 140);
+  const normalizedType = contentType.split(";")[0].trim().toLowerCase();
+  if (!safeName || !/\.zip$/i.test(safeName)) return { valid: false, reason: "unsupported_filename" };
+  if (!["application/zip", "application/x-zip-compressed", "application/octet-stream"].includes(normalizedType)) {
+    return { valid: false, reason: "unsupported_content_type" };
+  }
+  if (bytes.length < 22 || bytes.length > maxBytes || bytes.readUInt32LE(0) !== 0x04034b50) {
+    return { valid: false, reason: "invalid_zip_or_size" };
+  }
+  return { valid: true, fileName: safeName };
+}
+

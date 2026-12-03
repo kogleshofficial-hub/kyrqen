@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   MAX_INBOUND_ATTACHMENTS,
   MAX_INBOUND_PDF_BYTES,
+  MAX_INBOUND_ZIP_BYTES,
   MAX_POSTMARK_ATTACHMENT_BYTES,
   extractPostmarkRecipientEmails,
   extractResendRecipientEmails,
@@ -135,14 +136,23 @@ async function getResendAttachments(
 
     // Resend supplies this time-limited URL. Refuse non-HTTPS, credential-bearing,
     // or non-HTTP locations before using it as an outbound fetch destination.
-    if (downloadUrl.protocol !== "https:" || downloadUrl.username || downloadUrl.password) {
+    const expectedPath = "/" + encodeURIComponent(emailId) + "/attachments/" + encodeURIComponent(attachment.id);
+    if (downloadUrl.protocol !== "https:"
+      || downloadUrl.hostname.toLowerCase() !== "inbound-cdn.resend.com"
+      || (downloadUrl.port !== "" && downloadUrl.port !== "443")
+      || downloadUrl.username || downloadUrl.password
+      || !downloadUrl.pathname.startsWith(expectedPath)) {
       attachments.push(normalizeProviderAttachment(
         "resend:" + attachment.id, attachment.filename, contentType, Buffer.alloc(0)
       ));
       continue;
     }
 
-    if (contentType.split(";")[0].trim().toLowerCase() !== "application/pdf") {
+    const normalizedContentType = contentType.split(";")[0].trim().toLowerCase();
+    const isPdf = normalizedContentType === "application/pdf" && /\.pdf$/i.test(attachment.filename);
+    const isZip = /\.zip$/i.test(attachment.filename)
+      && ["application/zip", "application/x-zip-compressed", "application/octet-stream"].includes(normalizedContentType);
+    if (!isPdf && !isZip) {
       attachments.push(normalizeProviderAttachment(
         "resend:" + attachment.id, attachment.filename, contentType, Buffer.alloc(0)
       ));
@@ -158,7 +168,7 @@ async function getResendAttachments(
         signal: AbortSignal.timeout(20000)
       });
       if (!downloadResponse.ok) throw new Error("attachment_download_failed");
-      bytes = await readResponseBytes(downloadResponse, MAX_INBOUND_PDF_BYTES);
+      bytes = await readResponseBytes(downloadResponse, isZip ? MAX_INBOUND_ZIP_BYTES : MAX_INBOUND_PDF_BYTES);
     } catch (error) {
       if (error instanceof Error && error.message === "attachment_exceeds_size_limit") {
         bytes = Buffer.alloc(0);
@@ -313,7 +323,7 @@ export async function POST(request: NextRequest) {
     if (results.length === 0) {
       return json({ accepted: true, routed: 0, status: "ignored_unknown_inbox_alias" });
     }
-    if (results.some((result) => result.status === "failed")) {
+    if (results.some((result) => result.status === "failed" || result.retryableError)) {
       return responseError(503, "inbound_processing_failed");
     }
     return json({

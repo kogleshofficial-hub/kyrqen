@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOutAction } from "@/app/actions";
 import { createClient } from "@/lib/supabase/server";
+import { dynamicTable } from "@/lib/supabase/dynamic";
 import { QueueTable, type QueueRow } from "./queue-table";
 
 export const metadata: Metadata = { title: "Operational triage queue" };
@@ -88,7 +89,7 @@ export default async function OperationalQueuePage({
   if (!organizationIds.length) redirect("/dashboard");
 
   const dayStart = localMidnightISO();
-  const [documentsResult, pendingResult, criticalResult, approvedResult, recentApprovedResult] = await Promise.all([
+  const [documentsResult, pendingResult, criticalResult, approvedResult, recentApprovedResult, notificationsResult] = await Promise.all([
     supabase
       .from("documents")
       .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, approved_at, file_name, file_size, missing_fields, extracted_data, created_at")
@@ -120,7 +121,12 @@ export default async function OperationalQueuePage({
       .eq("extraction_review_status", "approved")
       .not("approved_at", "is", null)
       .order("approved_at", { ascending: false })
-      .limit(100)
+      .limit(100),
+    dynamicTable(supabase, "organization_notifications")
+      .select("id, title, body, notification_type, document_ids, created_at, read_at")
+      .in("organization_id", organizationIds)
+      .order("created_at", { ascending: false })
+      .limit(25)
   ]);
 
   const documents = documentsResult.data ?? [];
@@ -202,7 +208,20 @@ export default async function OperationalQueuePage({
   });
 
   const average = averageReviewSeconds((recentApprovedResult.data ?? []) as Array<{ created_at: string; approved_at: string | null }>);
-  const errorCount = [documentsResult.error, shipmentsResult.error, findingsResult.error].filter(Boolean).length;
+  const notifications = Array.isArray(notificationsResult.data)
+    ? notificationsResult.data.map((item) => {
+        const notification = asRecord(item);
+        return {
+          id: String(notification.id ?? ""),
+          title: String(notification.title ?? "Inbound freight notification"),
+          body: String(notification.body ?? ""),
+          document_ids: strings(notification.document_ids),
+          created_at: String(notification.created_at ?? ""),
+          read_at: typeof notification.read_at === "string" ? notification.read_at : null
+        };
+      })
+    : [];
+  const errorCount = [documentsResult.error, shipmentsResult.error, findingsResult.error, notificationsResult.error].filter(Boolean).length;
 
   return (
     <main className="dashboard-shell">
@@ -211,6 +230,7 @@ export default async function OperationalQueuePage({
         <nav className="ops-header-nav" aria-label="Workspace navigation">
           <Link className="is-current" href="/workspace/queue">Triage queue</Link>
           <Link href="/workspace/protection">Financial protection</Link>
+          <Link href="/workspace/integrations">Integrations</Link>
           <Link href="/dashboard">Operations overview</Link>
         </nav>
         <div className="dashboard-user">
@@ -246,6 +266,34 @@ export default async function OperationalQueuePage({
           <div className="metric-card"><span>Approved today</span><strong>{(approvedResult.count ?? 0).toLocaleString("en-US")}</strong><small>Today, Malaysia time</small></div>
           <div className="metric-card"><span>Avg. time to approval</span><strong>{average === null ? "—" : average < 60 ? Math.round(average) + "s" : Math.floor(average / 60) + "m " + Math.round(average % 60) + "s"}</strong><small>Upload → approval duration · latest 100 approvals</small></div>
         </div>
+
+        <section className="panel queue-panel">
+          <div className="panel-header">
+            <h2>Inbound packet notifications</h2>
+            <span>{notifications.filter((item) => !item.read_at).length} UNREAD / {notifications.length} LATEST</span>
+          </div>
+          {notifications.length ? (
+            <div className="protection-list">
+              {notifications.map((item) => {
+                const documentId = Array.isArray(item.document_ids) ? item.document_ids[0] : null;
+                return (
+                  <article className="protection-list-item" key={item.id}>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <p>{item.body}</p>
+                      <small>{new Date(item.created_at).toLocaleString()}</small>
+                    </div>
+                    {typeof documentId === "string" ? (
+                      <Link className="button button-quiet" href={"/workspace/review/" + documentId}>Review source draft</Link>
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="protection-empty">No inbound packet notifications yet. New email packets and external contributions will appear here.</p>
+          )}
+        </section>
 
         <section className="panel queue-panel">
           <div className="panel-header">

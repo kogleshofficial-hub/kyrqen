@@ -149,6 +149,7 @@ export default async function DashboardPage({
         <div className="dashboard-user">
           <Link className="button button-secondary" href="/workspace/queue">Triage queue</Link>
           <Link className="button button-secondary" href="/workspace/protection">Financial protection</Link>
+          <Link className="button button-secondary" href="/workspace/integrations">Integrations</Link>
           <span>{authData.user.email}</span>
           <form action={signOutAction}><button className="button button-secondary" type="submit">Sign out</button></form>
         </div>
