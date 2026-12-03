@@ -337,7 +337,7 @@ begin
         with request_data as (
           select
             '{}'::jsonb as payload,
-            pg_catalog.extract(epoch from pg_catalog.clock_timestamp())::bigint::text as sent_at,
+            extract(epoch from pg_catalog.clock_timestamp())::bigint::text as sent_at,
             (
               select decrypted_secret
                 from vault.decrypted_secrets
