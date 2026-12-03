@@ -33,6 +33,11 @@ export default async function IntegrationsPage() {
     name: item.name,
     slug: item.slug
   }));
+  const inboundDomain = process.env.KYRQEN_INBOUND_DOMAIN?.trim().toLowerCase() || null;
+  const inboundProviderConfigured = Boolean(
+    (process.env.POSTMARK_INBOUND_USERNAME?.trim() && process.env.POSTMARK_INBOUND_PASSWORD)
+    || (process.env.RESEND_WEBHOOK_SECRET?.trim() && process.env.RESEND_API_KEY?.trim())
+  );
 
   return (
     <main className="dashboard-shell">
@@ -47,7 +52,7 @@ export default async function IntegrationsPage() {
         <div className="dashboard-user"><span>{authData.user.email}</span></div>
       </header>
       <section className="dashboard-main protection-main">
-        <WebhookIntegrationWorkbench organizations={orgs} />
+        <WebhookIntegrationWorkbench organizations={orgs} inboundDomain={inboundDomain} inboundProviderConfigured={inboundProviderConfigured} />
       </section>
     </main>
   );
