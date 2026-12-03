@@ -1,5 +1,13 @@
 begin;
 
+-- Existing tenant intake ledgers already have RLS policies. Force them so table
+-- owners do not silently bypass those policies; trusted server-side functions
+-- remain owned by the BYPASSRLS postgres role and service_role remains elevated.
+alter table public.counterparty_intake_tokens force row level security;
+alter table public.counterparty_intake_uploads force row level security;
+alter table public.inbound_email_events force row level security;
+alter table public.inbound_email_attachments force row level security;
+
 -- Inbound automation may enrich a pending source draft, but it must never
 -- synchronise unreviewed candidate values into the operational shipment row.
 create or replace function public.sync_document_transport_metadata()
