@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { dynamicRpc, dynamicTable } from "@/lib/supabase/dynamic";
 import { parseFreightPdfDeterministically } from "@/lib/extraction/pdfFreightParser";
 import { extractInboundPdfZip } from "./safe-zip";
 import {
@@ -415,7 +416,7 @@ async function storeInboundAttachment(input: {
     const processingStatus = missing.length === 0 && allWarnings.length === 0 ? "processed" : "needs_review";
     warning = allWarnings.length ? allWarnings.join(" ").slice(0, 1000) : null;
 
-    const { error: finalizeError } = await admin.rpc("finalize_kyrqen_inbound_document", {
+    const { error: finalizeError } = await dynamicRpc(admin, "finalize_kyrqen_inbound_document", {
       p_document_id: documentId,
       p_organization_id: organization.id,
       p_document_type: String(extraction.document_type ?? "unknown"),
@@ -477,14 +478,16 @@ async function processOrganizationMessage(
     let matchedShipment: Record<string, unknown> | null = null;
     let recipientUserId: string | null = null;
     if (match.shipmentId) {
-      const { data: assignment, error: assignmentError } = await admin
-        .from("shipment_operator_assignments")
+      const assignmentResult = await dynamicTable(admin, "shipment_operator_assignments")
         .select("assigned_user_id")
         .eq("organization_id", organization.id)
         .eq("shipment_id", match.shipmentId)
         .maybeSingle();
-      if (assignmentError) throw new Error("shipment_operator_assignment_lookup_failed");
-      recipientUserId = assignment?.assigned_user_id ?? null;
+      if (assignmentResult.error) throw new Error("shipment_operator_assignment_lookup_failed");
+      const assignment = assignmentResult.data && typeof assignmentResult.data === "object"
+        ? assignmentResult.data as Record<string, unknown>
+        : {};
+      recipientUserId = typeof assignment.assigned_user_id === "string" ? assignment.assigned_user_id : null;
 
       const { data: shipment, error: shipmentError } = await admin
         .from("shipments")
@@ -575,7 +578,7 @@ async function processOrganizationMessage(
     ].filter(Boolean).join(" ").slice(0, 2000);
 
     const notificationType = status === "processed" ? "inbound_packet_received" : "inbound_packet_partial";
-    const { error: notificationError } = await admin.from("organization_notifications").upsert({
+    const { error: notificationError } = await dynamicTable(admin, "organization_notifications").upsert({
       organization_id: organization.id,
       inbound_email_event_id: claim.event.id,
       notification_type: notificationType,
