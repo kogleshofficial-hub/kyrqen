@@ -1755,3 +1755,33 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .protection-email-draft .protection-heading { flex-direction: column; align-items: flex-start; }
   .protection-inline-form { align-items: stretch; }
 }
+
+
+/* Phase 3 integrations and verified packet export controls. */
+.review-export-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 1.25rem;
+}
+.review-export-actions > span {
+  color: var(--muted-foreground, #64748b);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.shipment-assignment-panel {
+  margin: 1rem 0;
+}
+.shipment-assignment-panel form {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.shipment-assignment-panel form label {
+  flex: 1 1 18rem;
+}
+.shipment-assignment-panel form small {
+  flex: 1 1 100%;
+}

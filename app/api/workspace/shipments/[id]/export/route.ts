@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { shipmentPacketToEdifact, shipmentPacketToXml } from "@/lib/exports/formatters";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -23,8 +24,8 @@ export async function GET(
   }
 
   const format = new URL(request.url).searchParams.get("format") ?? "json";
-  if (format !== "json" && format !== "csv") {
-    return NextResponse.json({ error: "Supported formats are json and csv." }, { status: 400 });
+  if (!["json", "csv", "xml", "edifact"].includes(format)) {
+    return NextResponse.json({ error: "Supported formats are json, csv, xml and edifact." }, { status: 400 });
   }
 
   const supabase = await createClient();
@@ -76,6 +77,21 @@ export async function GET(
     return NextResponse.json({ error: "Shipment export data could not be loaded completely." }, { status: 500 });
   }
 
+  const linkedDocuments = documentsResult.data ?? [];
+  if (linkedDocuments.length === 0
+    || linkedDocuments.some((document) =>
+      document.extraction_review_status !== "approved"
+      || document.processing_status !== "processed"
+      || !document.approved_at
+    )) {
+    return NextResponse.json({
+      error: "Export is restricted to shipment packets whose linked source documents are all approved and processed.",
+      pendingDocuments: linkedDocuments.filter((document) =>
+        document.extraction_review_status !== "approved" || document.processing_status !== "processed"
+      ).map((document) => ({ id: document.id, file_name: document.file_name, status: document.extraction_review_status }))
+    }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
+  }
+
   const payload = {
     schema: "kyrqen.shipment-export.v1",
     exported_at: new Date().toISOString(),
@@ -84,6 +100,30 @@ export async function GET(
     documents: documentsResult.data ?? [],
     review_events: eventsResult.data ?? []
   };
+
+  if (format === "xml") {
+    return new Response(shipmentPacketToXml(payload), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/xml; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="kyrqen-shipment-' + id + '.xml"',
+        "Cache-Control": "private, no-store"
+      }
+    });
+  }
+
+  if (format === "edifact") {
+    return new Response(shipmentPacketToEdifact(payload), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/edifact; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="kyrqen-shipment-' + id + '.edi"',
+        "Cache-Control": "private, no-store",
+        "X-Kyrqen-Interchange-Profile": "IFTMIN:D:96A:UN",
+        "X-Kyrqen-Interchange-Status": "generic-candidate-requires-partner-mapping"
+      }
+    });
+  }
 
   if (format === "json") {
     return NextResponse.json(payload, {

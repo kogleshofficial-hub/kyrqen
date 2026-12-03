@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   MAX_INBOUND_ATTACHMENTS,
   MAX_INBOUND_PDF_BYTES,
+  MAX_INBOUND_ZIP_BYTES,
   MAX_POSTMARK_ATTACHMENT_BYTES,
   extractPostmarkRecipientEmails,
   extractResendRecipientEmails,
@@ -142,7 +143,11 @@ async function getResendAttachments(
       continue;
     }
 
-    if (contentType.split(";")[0].trim().toLowerCase() !== "application/pdf") {
+    const normalizedContentType = contentType.split(";")[0].trim().toLowerCase();
+    const isPdf = normalizedContentType === "application/pdf" && /\.pdf$/i.test(attachment.filename);
+    const isZip = /\.zip$/i.test(attachment.filename)
+      && ["application/zip", "application/x-zip-compressed", "application/octet-stream"].includes(normalizedContentType);
+    if (!isPdf && !isZip) {
       attachments.push(normalizeProviderAttachment(
         "resend:" + attachment.id, attachment.filename, contentType, Buffer.alloc(0)
       ));
@@ -158,7 +163,7 @@ async function getResendAttachments(
         signal: AbortSignal.timeout(20000)
       });
       if (!downloadResponse.ok) throw new Error("attachment_download_failed");
-      bytes = await readResponseBytes(downloadResponse, MAX_INBOUND_PDF_BYTES);
+      bytes = await readResponseBytes(downloadResponse, isZip ? MAX_INBOUND_ZIP_BYTES : MAX_INBOUND_PDF_BYTES);
     } catch (error) {
       if (error instanceof Error && error.message === "attachment_exceeds_size_limit") {
         bytes = Buffer.alloc(0);

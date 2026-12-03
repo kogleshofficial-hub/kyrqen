@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ShipmentReviewWorkbench } from "./shipment-review-workbench";
 import { CounterpartyIntakeManager } from "./counterparty-intake-manager";
+import ShipmentAssignmentControl from "@/components/ShipmentAssignmentControl";
 
 export const metadata: Metadata = { title: "Shipment evidence review" };
 export const dynamic = "force-dynamic";
@@ -282,6 +283,16 @@ export default async function ShipmentEvidenceReviewPage({
           <div><span>CONSIGNEE</span><strong>{shipment.consignee ?? "Not recorded"}</strong></div>
           <div><span>ROUTE</span><strong>{shipment.origin_port ?? "—"} → {shipment.destination_port ?? "—"}</strong></div>
           <div><span>CONTAINERS</span><strong>{shipment.container_numbers.length.toLocaleString("en-US")}</strong></div>
+        </div>
+
+        {canReview ? <ShipmentAssignmentControl shipmentId={shipment.id} /> : null}
+
+        <div className="review-export-actions" aria-label="Export verified shipment packet">
+          <span>Export verified packet:</span>
+          <a className="button button-secondary" href={"/api/workspace/shipments/" + shipment.id + "/export?format=json"}>JSON</a>
+          <a className="button button-secondary" href={"/api/workspace/shipments/" + shipment.id + "/export?format=csv"}>CSV</a>
+          <a className="button button-secondary" href={"/api/workspace/shipments/" + shipment.id + "/export?format=xml"}>XML</a>
+          <a className="button button-secondary" href={"/api/workspace/shipments/" + shipment.id + "/export?format=edifact"}>EDI</a>
         </div>
 
         <ShipmentReviewWorkbench
