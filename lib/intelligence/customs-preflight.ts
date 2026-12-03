@@ -7,6 +7,29 @@ export type CustomsPacketInput = {
   lineItems?: unknown;
   declaredValue?: unknown;
   declaredCurrency?: unknown;
+  destinationCountry?: unknown;
+  shipper?: unknown;
+  consignee?: unknown;
+  originPort?: unknown;
+  destinationPort?: unknown;
+  vessel?: unknown;
+  grossWeight?: unknown;
+  packageCount?: unknown;
+  riskRules?: TradeRiskRule[];
+};
+
+export type TradeRiskRule = {
+  id: string;
+  subject_type: "entity" | "vessel" | "port" | "country";
+  rule_kind: "sanctions" | "restricted_port" | "restricted_country" | "internal_watchlist";
+  match_value: string;
+  normalized_value: string;
+  jurisdiction: string | null;
+  source_name: string;
+  source_url: string | null;
+  source_version: string;
+  source_updated_at: string | null;
+  active?: boolean;
 };
 
 export type CustomsFinding = {
@@ -16,11 +39,19 @@ export type CustomsFinding = {
   message: string;
   observed: unknown;
   recommendation: string;
+  source?: {
+    sourceName: string;
+    sourceUrl: string | null;
+    sourceVersion: string;
+    sourceUpdatedAt: string | null;
+    jurisdiction: string | null;
+    ruleId: string;
+  };
 };
 
 export type CustomsPreflightResult = {
   engine: "kyrqen-customs-preflight";
-  engineVersion: "1.0.0";
+  engineVersion: "2.0.0";
   score: number;
   status: "HOLD" | "REVIEW" | "READY_FOR_HUMAN_REVIEW";
   findings: CustomsFinding[];
@@ -29,7 +60,8 @@ export type CustomsPreflightResult = {
 
 const vagueDescriptions = new Set([
   "parts", "general cargo", "goods", "cargo", "items", "products",
-  "merchandise", "accessories", "miscellaneous", "spare parts"
+  "merchandise", "general merchandise", "consolidated cargo",
+  "accessories", "miscellaneous", "spare parts"
 ]);
 
 function text(value: unknown): string {
@@ -52,6 +84,7 @@ export function runCustomsPreflight(input: CustomsPacketInput): CustomsPreflight
   const incoterm = text(input.incoterms).toUpperCase().match(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/)?.[1] ?? "";
   const freight = text(input.freightPaymentTerms).toLowerCase();
   const hsCodes = Array.isArray(input.hsCodes) ? input.hsCodes.map(text).filter(Boolean) : [];
+  const riskRules = Array.isArray(input.riskRules) ? input.riskRules : [];
 
   if (!description) {
     add(findings, { code: "CARGO_DESCRIPTION_MISSING", severity: "critical", field: "cargo_description", message: "A specific goods description is missing.", observed: input.cargoDescription ?? null, recommendation: "Use the actual commercial product name, material, function and relevant model/type from the source documents." });
@@ -61,6 +94,28 @@ export function runCustomsPreflight(input: CustomsPacketInput): CustomsPreflight
 
   if (!origin) {
     add(findings, { code: "COUNTRY_OF_ORIGIN_MISSING", severity: "warning", field: "origin_country", message: "Country of origin was not identified in the reviewed packet.", observed: null, recommendation: "Obtain the origin declaration or certificate from the exporter and verify product-specific origin rules. Country of export is not necessarily country of origin." });
+  }
+
+  if (!text(input.destinationCountry) && !text(input.destinationPort)) {
+    add(findings, { code: "DESTINATION_NOT_IDENTIFIED", severity: "warning", field: "destination", message: "No destination country or destination port was identified. Import requirements cannot be scoped reliably.", observed: null, recommendation: "Confirm the final import country and port from the transport instructions. Requirements vary by importing jurisdiction." });
+  }
+  if (!text(input.shipper)) {
+    add(findings, { code: "SHIPPER_MISSING", severity: "warning", field: "shipper", message: "The shipper or exporter was not identified in the reviewed packet.", observed: null, recommendation: "Confirm the legal shipper/exporter from the source documents before filing." });
+  }
+  if (!text(input.consignee)) {
+    add(findings, { code: "CONSIGNEE_MISSING", severity: "warning", field: "consignee", message: "The consignee or importer was not identified in the reviewed packet.", observed: null, recommendation: "Confirm the legal consignee/importer and registration details required by the destination customs authority." });
+  }
+  if (input.grossWeight === null || input.grossWeight === undefined || input.grossWeight === "") {
+    add(findings, { code: "GROSS_WEIGHT_MISSING", severity: "warning", field: "gross_weight", message: "Gross weight was not identified in the reviewed packet.", observed: input.grossWeight ?? null, recommendation: "Confirm gross weight and units from the verified transport/packing source. Do not infer weight from net weight." });
+  }
+  if (input.packageCount === null || input.packageCount === undefined || input.packageCount === "") {
+    add(findings, { code: "PACKAGE_COUNT_MISSING", severity: "warning", field: "package_count", message: "Package count was not identified in the reviewed packet.", observed: input.packageCount ?? null, recommendation: "Confirm the number and type of packages from the packing list or transport document. Exact filing requirements depend on the destination jurisdiction." });
+  }
+  if (input.declaredValue === null || input.declaredValue === undefined || input.declaredValue === "") {
+    add(findings, { code: "DECLARED_VALUE_MISSING", severity: "warning", field: "declared_value", message: "A declared invoice/customs value was not identified in the reviewed packet.", observed: null, recommendation: "Obtain the commercial value and correct currency from the current commercial invoice. Customs valuation may require separate adjustments and valuation rules." });
+  }
+  if (!text(input.declaredCurrency)) {
+    add(findings, { code: "DECLARED_CURRENCY_MISSING", severity: "warning", field: "declared_currency", message: "The declared value currency was not identified.", observed: null, recommendation: "Confirm the invoice currency and the destination customs conversion rules." });
   }
 
   if (!incoterm) {
@@ -96,17 +151,120 @@ export function runCustomsPreflight(input: CustomsPacketInput): CustomsPreflight
     add(findings, { code: "DECLARED_VALUE_INVALID", severity: "critical", field: "declared_value", message: "The declared value is negative.", observed: declaredValue, recommendation: "Verify the invoice total, currency and credit-note status against the original source." });
   }
 
+  const screeningSubjects: Array<{ subjectType: TradeRiskRule["subject_type"]; field: string; values: string[] }> = [
+    { subjectType: "entity", field: "shipper", values: [text(input.shipper)] },
+    { subjectType: "entity", field: "consignee", values: [text(input.consignee)] },
+    { subjectType: "vessel", field: "vessel", values: [text(input.vessel)] },
+    { subjectType: "port", field: "port", values: [text(input.originPort), text(input.destinationPort)] },
+    { subjectType: "country", field: "country", values: [origin, text(input.destinationCountry)] }
+  ];
+  for (const rule of riskRules.filter((item) => item.rule_kind === "sanctions" && !item.source_updated_at)) {
+    add(findings, {
+      code: "TRADE_RISK_SOURCE_DATE_UNKNOWN",
+      severity: "warning",
+      field: "sanctions_screening",
+      message: "A configured sanctions reference does not record when its source data was last updated.",
+      observed: { sourceName: rule.source_name, sourceVersion: rule.source_version },
+      recommendation: "Refresh the reference from its authorized publisher and record the download/update date. Without an update date, Kyrqen cannot assess whether the reference is current.",
+      source: {
+        sourceName: rule.source_name,
+        sourceUrl: rule.source_url,
+        sourceVersion: rule.source_version,
+        sourceUpdatedAt: null,
+        jurisdiction: rule.jurisdiction,
+        ruleId: rule.id
+      }
+    });
+  }
+
+  const configuredSanctions = riskRules.some((rule) => rule.rule_kind === "sanctions");
+  if (!configuredSanctions) {
+    add(findings, {
+      code: "SANCTIONS_DATA_NOT_CONFIGURED",
+      severity: "info",
+      field: "sanctions_screening",
+      message: "No tenant-managed sanctions reference rules are configured. Kyrqen cannot report this packet as sanctions-cleared.",
+      observed: null,
+      recommendation: "Import only reference data your organization is licensed or otherwise authorized to use, and record its jurisdiction, source version and update date. A cleared result is not a legal opinion."
+    });
+  }
+
+  for (const rule of riskRules.filter((item) => item.source_updated_at)) {
+    const updatedAt = Date.parse(rule.source_updated_at as string);
+    if (Number.isFinite(updatedAt) && Date.now() - updatedAt > 14 * 24 * 60 * 60 * 1000) {
+      add(findings, {
+        code: "TRADE_RISK_SOURCE_STALE",
+        severity: "warning",
+        field: "sanctions_screening",
+        message: "At least one configured trade-risk source is more than 14 days old.",
+        observed: { sourceName: rule.source_name, sourceUpdatedAt: rule.source_updated_at, sourceVersion: rule.source_version },
+        recommendation: "Refresh the source from its authorized publisher and record the new version before relying on the screening result.",
+        source: {
+          sourceName: rule.source_name,
+          sourceUrl: rule.source_url,
+          sourceVersion: rule.source_version,
+          sourceUpdatedAt: rule.source_updated_at,
+          jurisdiction: rule.jurisdiction,
+          ruleId: rule.id
+        }
+      });
+    }
+  }
+
+  for (const subject of screeningSubjects) {
+    const actualValues = subject.values.filter(Boolean).map((value) => value.normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toUpperCase()
+      .replace(/&/g, " AND ")
+      .replace(/[^A-Z0-9]+/g, " ")
+      .trim()
+      .replace(/\s+/g, " "));
+    if (!actualValues.length) continue;
+
+    for (const rule of riskRules.filter((item) => item.active !== false && item.subject_type === subject.subjectType)) {
+      const expected = String(rule.normalized_value || rule.match_value).normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toUpperCase()
+        .replace(/&/g, " AND ")
+        .replace(/[^A-Z0-9]+/g, " ")
+        .trim()
+        .replace(/\s+/g, " ");
+      if (!expected || !actualValues.some((value) => value === expected)) continue;
+
+      const isSanctions = rule.rule_kind === "sanctions";
+      add(findings, {
+        code: isSanctions ? "SANCTIONS_POTENTIAL_MATCH"
+          : rule.rule_kind === "restricted_port" ? "RESTRICTED_PORT_POTENTIAL_MATCH"
+            : rule.rule_kind === "restricted_country" ? "RESTRICTED_COUNTRY_POTENTIAL_MATCH"
+              : "INTERNAL_TRADE_WATCHLIST_MATCH",
+        severity: isSanctions || rule.rule_kind !== "internal_watchlist" ? "critical" : "warning",
+        field: subject.field,
+        message: "An exact text match was found against a tenant-managed trade-risk rule. This is an unverified potential match, not a legal determination.",
+        observed: { matchedValue: rule.match_value, subjectType: rule.subject_type, ruleKind: rule.rule_kind },
+        recommendation: "Pause customs release and compare the complete source-list entry, jurisdiction, identifiers, dates and transaction context. Record a documented compliance decision; do not treat a name or port text match alone as proof of designation.",
+        source: {
+          sourceName: rule.source_name,
+          sourceUrl: rule.source_url,
+          sourceVersion: rule.source_version,
+          sourceUpdatedAt: rule.source_updated_at,
+          jurisdiction: rule.jurisdiction,
+          ruleId: rule.id
+        }
+      });
+    }
+  }
+
   const penalty = findings.reduce((sum, finding) => sum + (finding.severity === "critical" ? 35 : finding.severity === "warning" ? 12 : 0), 0);
   const score = Math.max(0, Math.min(100, 100 - penalty));
   const status = findings.some(f => f.severity === "critical") ? "HOLD" : findings.length ? "REVIEW" : "READY_FOR_HUMAN_REVIEW";
 
   return {
     engine: "kyrqen-customs-preflight",
-    engineVersion: "1.0.0",
+    engineVersion: "2.0.0",
     score,
     status,
     findings,
-    disclaimer: "This is a deterministic document-quality preflight, not a customs authority decision, legal opinion, tariff ruling, valuation benchmark or guarantee of clearance. No customs filing or shipment commit is performed."
+    disclaimer: "This is a deterministic document-quality and tenant-reference screening tool, not a customs authority decision, legal sanctions determination, tariff ruling, valuation benchmark or guarantee of clearance. Risk-list results are potential matches requiring human investigation. No customs filing or shipment commit is performed."
   };
 }
 

@@ -1,7 +1,7 @@
 import { extractImages, extractText, extractTextItems, getDocumentProxy } from "unpdf";
 import { looksLikeFullPageScan } from "@/lib/extraction/scanDetection";
 import { parseFreightDocumentText } from "@/lib/extraction/freightText";
-import { parseTradeDocumentFields, type TradeDocumentEvidence } from "@/lib/extraction/tradeDocumentParser";
+import { parseTradeDocumentFields } from "@/lib/extraction/tradeDocumentParser";
 import {
   resolvePdfFieldEvidence,
   type PdfEvidencePage,
