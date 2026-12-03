@@ -837,6 +837,7 @@ revoke all on function public.get_kyrqen_customs_preflight_state(uuid) from publ
 grant execute on function public.get_kyrqen_customs_preflight_state(uuid) to authenticated;
 
 create or replace function private.record_kyrqen_customs_preflight_impl(
+  p_actor_id uuid,
   p_document_id uuid,
   p_engine text,
   p_engine_version text,
@@ -853,7 +854,7 @@ security definer
 set search_path = ''
 as $function$
 declare
-  v_actor uuid := (select auth.uid());
+  v_actor uuid := p_actor_id;
   v_document public.documents%rowtype;
   v_run public.document_customs_preflight_runs%rowtype;
   v_fingerprint text;
@@ -881,9 +882,14 @@ begin
     raise exception using errcode = 'P0002', message = 'Document not found.';
   end if;
 
-  if not private.is_org_member(
-    v_document.organization_id,
-    array['owner','admin','org_admin','ops','senior_operator','junior_clerk']::public.organization_role[]
+  if not exists (
+    select 1
+      from public.organization_members as membership
+     where membership.organization_id = v_document.organization_id
+       and membership.user_id = v_actor
+       and membership.role = any(
+         array['owner','admin','org_admin','ops','senior_operator','junior_clerk']::public.organization_role[]
+       )
   ) then
     raise exception using errcode = '42501', message = 'Your workspace role cannot run customs preflight.';
   end if;
@@ -933,9 +939,10 @@ begin
 end;
 $function$;
 
-revoke all on function private.record_kyrqen_customs_preflight_impl(uuid,text,text,smallint,text,jsonb,bigint,jsonb,jsonb) from public, anon, authenticated;
+revoke all on function private.record_kyrqen_customs_preflight_impl(uuid,uuid,text,text,smallint,text,jsonb,bigint,jsonb,jsonb) from public, anon, authenticated;
 
 create or replace function public.record_kyrqen_customs_preflight(
+  p_actor_id uuid,
   p_document_id uuid,
   p_engine text,
   p_engine_version text,
@@ -952,13 +959,13 @@ security definer
 set search_path = ''
 as $function$
   select private.record_kyrqen_customs_preflight_impl(
-    p_document_id, p_engine, p_engine_version, p_score, p_status, p_findings,
+    p_actor_id, p_document_id, p_engine, p_engine_version, p_score, p_status, p_findings,
     p_risk_reference_revision, p_extracted_snapshot, p_evidence_snapshot
   );
 $function$;
 
-revoke all on function public.record_kyrqen_customs_preflight(uuid,text,text,smallint,text,jsonb,bigint,jsonb,jsonb) from public, anon;
-grant execute on function public.record_kyrqen_customs_preflight(uuid,text,text,smallint,text,jsonb,bigint,jsonb,jsonb) to authenticated;
+revoke all on function public.record_kyrqen_customs_preflight(uuid,uuid,text,text,smallint,text,jsonb,bigint,jsonb,jsonb) from public, anon, authenticated;
+grant execute on function public.record_kyrqen_customs_preflight(uuid,uuid,text,text,smallint,text,jsonb,bigint,jsonb,jsonb) to service_role;
 
 comment on table public.organization_trade_risk_rules is
   'Tenant-managed, source-attributed trade risk rules. Matches are leads for human review, not legal sanctions determinations.';
