@@ -42,9 +42,11 @@ Delivery worker:
 
 `POST /api/cron/webhook-outbox` (called immediately after an approved shipment) and `GET /api/cron/webhook-outbox` (scheduled fallback).
 
-On each successful shipment approval, Kyrqen immediately calls this worker once after the approval transaction commits. Vercel Cron runs a once-daily fallback sweep at 00:00 UTC on the Hobby plan; retries already stored in the durable Supabase outbox are not lost. Configure these server-only environment variables in Vercel:
+On each successful shipment approval, Kyrqen immediately calls this worker once after the approval transaction commits. A Supabase Cron job calls the worker every 15 minutes using a timestamped HMAC request signed from a secret held in Supabase Vault. Vercel Cron also runs a once-daily fallback sweep at 00:00 UTC on the Hobby plan. These overlapping invocations are safe because the outbox claim operation is transactional and idempotent.
 
-- `CRON_SECRET`: a unique random bearer token for the scheduled route.
+Configure these server-only environment variables in Vercel:
+
+- `CRON_SECRET`: a unique random secret shared with the named Supabase Vault secret `kyrqen_webhook_outbox_cron_secret`. The database sends a short-lived HMAC signature, not this reusable secret, in the pg_net request.
 - `KYRQEN_WEBHOOK_ENCRYPTION_KEY_HEX`: a cryptographically random 32-byte (64 hex character) key. Keep it stable; rotating it requires a planned re-encryption of stored webhook secrets.
 
 Each delivery uses `X-Kyrqen-Event`, `X-Kyrqen-Delivery`, `X-Kyrqen-Timestamp`, `X-Kyrqen-Signature` and `Idempotency-Key` headers. Signature input is `timestamp + "." + exact raw request body`, HMAC-SHA256 with the endpoint secret. The worker uses HTTPS, rejects non-public DNS answers, pins the request to the resolved public address, does not follow redirects and limits response size/time.
