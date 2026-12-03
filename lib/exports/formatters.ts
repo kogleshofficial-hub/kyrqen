@@ -76,12 +76,26 @@ function edifactEscape(input: unknown): string {
     .replaceAll("'", "?'");
 }
 
-function segment(tag: string, ...elements: unknown[]): string {
-  return tag + (elements.length ? "+" + elements.map(edifactEscape).join("+") : "") + "'";
+type EdifactComposite = { readonly kind: "edifact-composite"; readonly value: string };
+
+function isEdifactComposite(value: unknown): value is EdifactComposite {
+  return value !== null && typeof value === "object"
+    && (value as Record<string, unknown>).kind === "edifact-composite"
+    && typeof (value as Record<string, unknown>).value === "string";
 }
 
-function composite(...components: unknown[]): string {
-  return components.map(edifactEscape).join(":");
+function segment(tag: string, ...elements: unknown[]): string {
+  const encoded = elements.map((element) =>
+    isEdifactComposite(element) ? element.value : edifactEscape(element)
+  );
+  return tag + (encoded.length ? "+" + encoded.join("+") : "") + "'";
+}
+
+function composite(...components: unknown[]): EdifactComposite {
+  return {
+    kind: "edifact-composite",
+    value: components.map(edifactEscape).join(":")
+  };
 }
 
 function timestampParts(value: unknown): { date: string; time: string } {
