@@ -310,4 +310,63 @@ revoke all on public.organization_notifications from anon, authenticated;
 grant select, update (read_at) on public.organization_notifications to authenticated;
 grant all on public.organization_notifications to service_role;
 
+
+-- Supabase Cron drives the durable webhook outbox every 15 minutes.
+-- The reusable CRON_SECRET stays in Vault; pg_net only queues a short-lived HMAC.
+create extension if not exists pg_net with schema extensions;
+
+do $webhook_outbox_cron$
+begin
+  if not exists (
+    select 1
+      from vault.secrets
+     where name = 'kyrqen_webhook_outbox_cron_secret'
+  ) then
+    raise exception 'Missing Vault secret kyrqen_webhook_outbox_cron_secret. Configure the Vercel CRON_SECRET in Supabase Vault before applying Phase 3.';
+  end if;
+
+  if not exists (
+    select 1
+      from cron.job
+     where jobname = 'kyrqen-webhook-outbox-dispatch-15m'
+  ) then
+    perform cron.schedule(
+      'kyrqen-webhook-outbox-dispatch-15m',
+      '*/15 * * * *',
+      $dispatch$
+        with request_data as (
+          select
+            '{}'::jsonb as payload,
+            pg_catalog.extract(epoch from pg_catalog.clock_timestamp())::bigint::text as sent_at,
+            (
+              select decrypted_secret
+                from vault.decrypted_secrets
+               where name = 'kyrqen_webhook_outbox_cron_secret'
+            ) as secret
+        )
+        select net.http_post(
+          url := 'https://kyrqenpro.vercel.app/api/cron/webhook-outbox',
+          body := payload,
+          headers := pg_catalog.jsonb_build_object(
+            'Content-Type', 'application/json',
+            'X-Kyrqen-Cron-Timestamp', sent_at,
+            'X-Kyrqen-Cron-Signature',
+              'sha256=' || pg_catalog.encode(
+                extensions.hmac(sent_at || '.' || payload::text, secret, 'sha256'),
+                'hex'
+              )
+          ),
+          timeout_milliseconds := 55000
+        )
+        from request_data
+        where secret is not null;
+      $dispatch$
+    );
+  end if;
+end;
+$webhook_outbox_cron$;
+
+comment on function public.finalize_kyrqen_inbound_document(uuid,uuid,text,text,jsonb,jsonb,text[],text)
+  is 'Service-only persistence of deterministic, source-evidenced email extraction candidates. Never commits or links shipment fields.';
+
 commit;
