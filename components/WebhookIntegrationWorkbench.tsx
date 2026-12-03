@@ -15,9 +15,13 @@ type Endpoint = {
   last_failure_at: string | null;
 };
 
-type Props = { organizations: Organization[] };
+type Props = {
+  organizations: Organization[];
+  inboundDomain: string | null;
+  inboundProviderConfigured: boolean;
+};
 
-export default function WebhookIntegrationWorkbench({ organizations }: Props) {
+export default function WebhookIntegrationWorkbench({ organizations, inboundDomain, inboundProviderConfigured }: Props) {
   const [endpoints, setEndpoints] = useState<Endpoint[]>([]);
   const [organizationId, setOrganizationId] = useState(organizations[0]?.id ?? "");
   const [endpointUrl, setEndpointUrl] = useState("");
@@ -206,7 +210,49 @@ export default function WebhookIntegrationWorkbench({ organizations }: Props) {
 
       <section className="protection-section">
         <div className="protection-heading">
-          <div><div className="eyebrow">02 / PARTNER FORMATS</div><h2>Shipment packet exports</h2></div>
+          <div><div className="eyebrow">02 / ZERO-TOUCH INTAKE</div><h2>Tenant email inboxes</h2></div>
+          <span>{inboundDomain && inboundProviderConfigured ? "Setup configured" : "Setup required"}</span>
+        </div>
+        <div className="panel protection-card">
+          {!inboundDomain ? (
+            <>
+              <strong>Receiving domain not configured</strong>
+              <p>Tenant email addresses are not active. Configure a domain that your organisation controls, publish the email provider's MX records, and set the verified domain in Vercel as <code>KYRQEN_INBOUND_DOMAIN</code>.</p>
+            </>
+          ) : !inboundProviderConfigured ? (
+            <>
+              <strong>Inbound provider credentials are missing</strong>
+              <p>The receiving domain is configured as <code>{inboundDomain}</code>, but no complete Postmark or Resend credential pair is present. Add the provider credentials to Vercel before advertising these inboxes.</p>
+            </>
+          ) : (
+            <>
+              <strong>Routing addresses can be generated</strong>
+              <p>These addresses follow the tenant slug convention. They become operational only after the provider, MX records and webhook are configured and a test email creates a pending draft.</p>
+            </>
+          )}
+          {inboundDomain ? (
+            <div className="protection-list">
+              {organizations.map((organization) => (
+                <article className="protection-list-item" key={organization.id}>
+                  <div>
+                    <strong>{organization.name}</strong>
+                    <small>Tenant-specific recipient</small>
+                  </div>
+                  <div className="protection-source">
+                    <code>packets@{organization.slug}.{inboundDomain}</code>
+                    <small>{inboundProviderConfigured ? "Credentials detected · DNS and delivery still require verification" : "Not active · provider setup incomplete"}</small>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : null}
+          <small>Inbound attachments are stored privately as source candidates. A unique shipment reference may suggest a match, but it never approves a document or edits operational shipment data.</small>
+        </div>
+      </section>
+
+      <section className="protection-section">
+        <div className="protection-heading">
+          <div><div className="eyebrow">03 / PARTNER FORMATS</div><h2>Shipment packet exports</h2></div>
         </div>
         <div className="panel protection-card">
           <p>Open a verified shipment and select JSON, CSV, XML or generic UN/EDIFACT IFTMIN D.96A candidate export. Native CargoWise, Magaya, SAP and Oracle profiles require the partner&apos;s current API, schema and implementation guide.</p>
