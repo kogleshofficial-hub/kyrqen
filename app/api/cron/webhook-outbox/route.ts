@@ -2,6 +2,7 @@ import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { verifyCronRequest } from "@/lib/integrations/cron-auth";
 import { dynamicRpc, dynamicTable } from "@/lib/supabase/dynamic";
 import { decryptWebhookSecret, signWebhookPayload, safeEqualText } from "@/lib/integrations/webhook-secrets";
 import { resolvePublicHttpsEndpoint } from "@/lib/integrations/webhook-endpoint";
@@ -34,11 +35,19 @@ function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-function authorized(request: Request): boolean {
+function authorized(request: Request, rawBody: string): boolean {
   const configured = process.env.CRON_SECRET?.trim() ?? "";
+  if (!configured) return false;
+
   const header = request.headers.get("authorization") ?? "";
-  if (!configured || !header.startsWith("Bearer ")) return false;
-  return safeEqualText(header.slice(7), configured);
+  if (header.startsWith("Bearer ") && safeEqualText(header.slice(7), configured)) return true;
+
+  return verifyCronRequest(
+    configured,
+    request.headers.get("x-kyrqen-cron-timestamp"),
+    request.headers.get("x-kyrqen-cron-signature"),
+    rawBody
+  );
 }
 
 function postPinned(
@@ -141,7 +150,9 @@ async function deliver(admin: ReturnType<typeof createAdminClient>, item: Claime
 }
 
 async function handle(request: Request) {
-  if (!authorized(request)) return json({ error: "Unauthorized." }, 401);
+  const rawBody = await request.text();
+  if (Buffer.byteLength(rawBody, "utf8") > 1024) return json({ error: "Request body too large." }, 413);
+  if (!authorized(request, rawBody)) return json({ error: "Unauthorized." }, 401);
   const admin = createAdminClient();
   const claimed = await dynamicRpc(admin, "claim_kyrqen_webhook_outbox", { p_limit: 20 });
   if (claimed.error) return json({ error: "Webhook delivery queue could not be claimed." }, 500);
