@@ -8,13 +8,9 @@ language plpgsql
 set search_path = ''
 as $function$
 begin
-  if new.extraction_review_status = 'approved'
-     and new.shipment_id is not null
-     and (
-       old.shipment_id is distinct from new.shipment_id
-       or old.extracted_data is distinct from new.extracted_data
-       or old.extraction_review_status is distinct from new.extraction_review_status
-     ) then
+  if old.extraction_review_status is distinct from 'approved'
+     and new.extraction_review_status = 'approved'
+     and new.shipment_id is not null then
     update public.shipments
        set transport_mode = coalesce(nullif(new.extracted_data ->> 'transport_mode', ''), transport_mode),
            air_waybill_number = coalesce(nullif(new.extracted_data ->> 'air_waybill_number', ''), air_waybill_number),
