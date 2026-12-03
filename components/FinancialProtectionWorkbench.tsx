@@ -428,7 +428,6 @@ export default function FinancialProtectionWorkbench(props: Props) {
             <button className="button button-secondary" type="submit" disabled={busy}>Import risk reference CSV</button>
           </form>
         </div>
-        </div>
       </section>
 
       <section className="protection-section" aria-labelledby="risk-decisions-title">
