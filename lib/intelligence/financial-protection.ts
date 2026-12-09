@@ -262,7 +262,7 @@ export function buildDiscrepancyEmailDraft(input: {
 }): { subject: string; body: string; differences: AmendmentDifference[] } {
   const differences = findAmendmentDifferences(input.documents);
   const reference = safeSubject(input.shipmentReference || "shipment reference to be confirmed");
-  const subject = "Document clarification required — " + reference;
+  const subject = "Document clarification required: " + reference;
   const bodyLines = [
     "Hello,",
     "",
@@ -281,7 +281,7 @@ export function buildDiscrepancyEmailDraft(input: {
     "Freight Operations",
     "",
     "Prepared with Kyrqen Pro",
-    "Freight paperwork. Made operational. — Draft first. Verify next. Commit last. Zero customs surprises.",
+    "Freight paperwork, made operational. Draft first. Verify next. Commit last. Operator approval controls every shipment write.",
     "",
     "This is an unsent draft. Confirm the source PDF and recipient before sending."
   ];
