@@ -151,7 +151,7 @@ export default function SopRulesWorkbench({
     <div className="sop-rules-workbench">
       <section className="panel sop-rules-intro">
         <div className="panel-header"><h2>Client-specific operating rules</h2><span>{rules.length} SAVED</span></div>
-        <p>Write deterministic IF / THEN controls for a named shipper or consignee. Rules run against extracted draft data and can block approval or raise a warning. They do not replace customs law, a carrier's tariff, or legal review.</p>
+        <p>Write deterministic IF / THEN controls for a named shipper or consignee. Rules run against extracted draft data and can block approval or raise a warning. They do not replace customs law, a carrier&apos;s tariff, or legal review.</p>
         {organizations.length > 1 ? (
           <label className="sop-org-select">Workspace
             <select value={organizationId} onChange={(event) => setOrganizationId(event.target.value)}>
