@@ -125,11 +125,12 @@ export async function POST(request: Request) {
     created_by: auth.userId
   }).select("id").single();
 
-  if (error || !data) {
+  const createdRule = data as { id: string } | null;
+  if (error || !createdRule?.id) {
     return NextResponse.json({ error: "The SOP rule could not be saved. Apply the SOP rules database migration first." }, { status: 500 });
   }
 
-  return NextResponse.json({ created: true, ruleId: data.id }, {
+  return NextResponse.json({ created: true, ruleId: createdRule.id }, {
     headers: { "Cache-Control": "private, no-store" }
   });
 }
@@ -148,8 +149,9 @@ export async function DELETE(request: Request) {
     .eq("id", parsed.data.ruleId)
     .select("id");
 
+  const deletedRules = Array.isArray(data) ? data as Array<{ id: string }> : [];
   if (error) return NextResponse.json({ error: "The SOP rule could not be deleted." }, { status: 500 });
-  if (!data?.length) return NextResponse.json({ error: "The SOP rule was not found." }, { status: 404 });
+  if (deletedRules.length === 0) return NextResponse.json({ error: "The SOP rule was not found." }, { status: 404 });
 
   return NextResponse.json({ deleted: true }, {
     headers: { "Cache-Control": "private, no-store" }
