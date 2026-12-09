@@ -132,7 +132,7 @@ export function findMissingExpectedDocuments(
   expectedDocumentTypes: string[],
   presentDocuments: ReadonlyArray<Pick<DiscrepancyDocument, "document_type">>
 ): string[] {
-  const normalizeType = (value: string) => value.trim().toLowerCase().replace(/[\\s-]+/g, "_");
+  const normalizeType = (value: string) => value.trim().toLowerCase().replace(/[\s-]+/g, "_");
   const presentTypes = new Set(
     presentDocuments
       .map((document) => normalizeType(document.document_type))
