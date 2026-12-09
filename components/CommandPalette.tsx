@@ -124,10 +124,6 @@ export default function CommandPalette() {
     };
   }, [open, query]);
 
-  useEffect(() => {
-    setActiveIndex(0);
-  }, [query, searchResults.length]);
-
   function openItem(item: PaletteItem) {
     setOpen(false);
     router.push(item.href);
@@ -152,7 +148,17 @@ export default function CommandPalette() {
               <input
                 ref={inputRef}
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setQuery(value);
+                  setActiveIndex(0);
+                  if (value.trim().length < 2) {
+                    setSearchResults([]);
+                    setSearchError("");
+                    setPartial(false);
+                    setLoading(false);
+                  }
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "ArrowDown") {
                     event.preventDefault();
