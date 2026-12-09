@@ -5,17 +5,17 @@ const capabilities = [
   {
     number: "01",
     title: "Receive the packet",
-    description: "Bring Bills of Lading, commercial invoices and packing lists into one controlled document workflow."
+    description: "Bring Bills of Lading, commercial invoices, packing lists, consignment notes and supporting records into one private document workflow."
   },
   {
     number: "02",
     title: "Build a reviewable draft",
-    description: "Structure shipment references, parties, ports, containers, weights and trade terms. Locally parsed fields retain source-line evidence where available."
+    description: "Compare references, parties, ports, containers, weights, package counts and trade terms. Source-linked fields keep page and line evidence close to each value."
   },
   {
     number: "03",
     title: "Resolve before committing",
-    description: "Surface container check-digit and cross-document review signals. An authorized operator decides whether a shipment can be created or linked."
+    description: "Surface ISO 6346 and cross-document review signals, then keep shipment creation behind an authorized operator decision."
   }
 ];
 
@@ -58,13 +58,14 @@ export default function HomePage() {
 
       <section className="hero container">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="status-dot" /> FREIGHT DOCUMENT CONTROL</div>
+          <div className="beta-badge"><span className="beta-badge-dot" /> FREE GLOBAL BETA <span>EARLY PARTNER ACCESS</span></div>
+          <div className="eyebrow"><span className="status-dot" /> FREIGHT DOCUMENT &amp; RISK INTELLIGENCE</div>
           <h1>Freight paperwork.<br /><span>Made operational.</span></h1>
           <p className="hero-lede">
-            Turn freight documents into structured shipment drafts. Review the source, resolve discrepancies and keep the final shipment decision with an authorized operator.
+            One review lane for freight documents: structured extraction, source evidence, cross-document checks and a human approval gate before shipment records are committed.
           </p>
           <div className="hero-actions">
-            <Link className="button button-primary button-large" href="/signup">Create your workspace <span aria-hidden="true">↗</span></Link>
+            <Link className="button button-primary button-large" href="/signup">Open a free beta workspace <span aria-hidden="true">↗</span></Link>
             <InteractiveDemoLink />
           </div>
           <p className="hero-footnote">For freight forwarders, customs brokers and logistics operations teams.</p>
@@ -75,15 +76,15 @@ export default function HomePage() {
 
       <section className="trust-strip container" id="platform">
         <span>DOCUMENT-FIRST OPERATIONS</span>
-        <span>ORGANIZATION DATA ISOLATION</span>
+        <span>ORGANIZATION-LEVEL ACCESS CONTROL</span>
         <span>HUMAN APPROVAL BEFORE SHIPMENT WRITES</span>
-        <span>PRIVATE FILE STORAGE</span>
+        <span>FREE GLOBAL BETA</span>
       </section>
 
       <section className="section container" id="workflow">
         <div className="section-heading">
           <div><div className="eyebrow">FROM DOCUMENT TO DECISION</div><h2>Put every shipment packet<br /><span>through one control path.</span></h2></div>
-          <p>Trade operations run on documents. Kyrqen gives each packet a structured review path while keeping uncertain values visibly separate from approved operational data.</p>
+          <p>Trade operations run on documents. Kyrqen brings evidence, data-quality checks, operator decisions and downstream controls into one traceable workflow.</p>
         </div>
         <div className="capability-grid">
           {capabilities.map((item) => (

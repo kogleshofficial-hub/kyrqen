@@ -65,11 +65,12 @@ export default async function DashboardPage({
   let shipmentCount = 0;
   let documentCount = 0;
   let reviewCount = 0;
+  let discrepancyCount: number | null = 0;
   let shipmentError: string | null = null;
   let documentError: string | null = null;
 
   if (organizationIds.length > 0) {
-    const [shipmentResult, documentResult, reviewResult] = await Promise.all([
+    const [shipmentResult, documentResult, reviewResult, discrepancyResult] = await Promise.all([
       supabase
         .from("shipments")
         .select("id, organization_id, reference, tracking_number, carrier, origin_port, destination_port, status, created_at", { count: "exact" })
@@ -86,7 +87,11 @@ export default async function DashboardPage({
         .from("documents")
         .select("id", { count: "exact", head: true })
         .in("organization_id", organizationIds)
-        .eq("extraction_review_status", "pending")
+        .eq("extraction_review_status", "pending"),
+      supabase
+        .from("shipment_discrepancies")
+        .select("id", { count: "exact", head: true })
+        .in("organization_id", organizationIds)
     ]);
 
     if (shipmentResult.error) shipmentError = shipmentResult.error.message;
@@ -96,6 +101,7 @@ export default async function DashboardPage({
     shipmentCount = shipmentResult.count ?? shipments.length;
     documentCount = documentResult.count ?? documents.length;
     reviewCount = reviewResult.count ?? 0;
+    discrepancyCount = discrepancyResult.error ? null : discrepancyResult.count ?? 0;
     if (reviewResult.error) {
       documentError = documentError ?? "The review queue count could not be loaded.";
     }
@@ -195,6 +201,7 @@ export default async function DashboardPage({
               <div className="metric-card"><span>Total shipments</span><strong>{shipmentCount.toLocaleString("en-US")}</strong><small>All records visible to your workspaces</small></div>
               <div className="metric-card"><span>Documents stored</span><strong>{documentCount.toLocaleString("en-US")}</strong><small>Latest 20 documents shown below</small></div>
               <div className="metric-card"><span>Awaiting approval</span><strong>{reviewCount.toLocaleString("en-US")}</strong><small>Documents awaiting an operator decision</small></div>
+              <div className="metric-card"><span>Discrepancies detected</span><strong>{discrepancyCount === null ? "—" : discrepancyCount.toLocaleString("en-US")}</strong><small>Persisted cross-document review signals</small></div>
             </div>
             <DashboardClient
               organizations={organizations}

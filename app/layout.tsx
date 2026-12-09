@@ -4,11 +4,11 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Kyrqen — Freight paperwork, made operational.",
+    default: "Kyrqen — Freight document & risk intelligence.",
     template: "%s | Kyrqen"
   },
-  description: "Document intelligence for global freight operations. Turn freight documents into structured shipment records that teams can review.",
-  metadataBase: new URL("https://kyrqen.io"),
+  description: "Freight document intelligence for operations teams. Extract source evidence, reconcile shipment records and keep approvals with human operators.",
+  metadataBase: new URL("https://kyrqenpro.vercel.app"),
   applicationName: "Kyrqen"
 };
 

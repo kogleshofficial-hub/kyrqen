@@ -151,7 +151,7 @@ export function InteractiveDemoLink() {
 
   return (
     <button className="button button-secondary button-large demo-jump-button" type="button" onClick={focusDemo} aria-controls="interactive-demo">
-      Open packet sandbox <span aria-hidden="true">↓</span>
+      Try sample freight packet <span aria-hidden="true">↓</span>
     </button>
   );
 }

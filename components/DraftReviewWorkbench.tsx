@@ -629,6 +629,14 @@ export default function DraftReviewWorkbench(props: Props) {
         return;
       }
 
+      if (event.key.toLowerCase() === "a") {
+        if (canApprove) {
+          event.preventDefault();
+          approvalForm.current?.requestSubmit();
+        }
+        return;
+      }
+
       if (event.altKey && event.key.toLowerCase() === "n") {
         event.preventDefault();
         const flaggedFields = [...new Set([
@@ -975,6 +983,9 @@ export default function DraftReviewWorkbench(props: Props) {
         </div>
       </header>
 
+      <div className="workbench-shortcut-hint" role="note">
+        <span>KEYBOARD</span> <kbd>J</kbd>/<kbd>K</kbd> flagged fields <span>·</span> <kbd>A</kbd> approve when ready <span>·</span> <kbd>⌘ K</kbd> search packet
+      </div>
       {props.reviewMessage ? <div className="workbench-message workbench-message-success" role="status">{props.reviewMessage}</div> : null}
       {props.errorMessage ? <div className="workbench-message workbench-message-error" role="alert">{props.errorMessage}</div> : null}
 
