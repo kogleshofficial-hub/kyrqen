@@ -48,9 +48,9 @@ function readHeader(
 
 function parseReferencesHeader(value: string | null): string[] {
   if (!value) return [];
-  const parts = value.match(/<[^<>]+>|[^\\s,]+/g) ?? [];
+  const parts = value.match(/<[^<>]+>|[^\s,]+/g) ?? [];
   return [...new Set(parts.map((part) => part.replace(/^<|>$/g, "").trim().toLowerCase())
-    .filter((part) => part.length > 2 && part.length <= 998 && !/[\\r\\n<>]/.test(part)))].slice(0, 50);
+    .filter((part) => part.length > 2 && part.length <= 998 && !/[\r\n<>]/.test(part)))].slice(0, 50);
 }
 
 function json(data: unknown, status = 200) {
