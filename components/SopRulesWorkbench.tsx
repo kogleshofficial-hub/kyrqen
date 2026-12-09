@@ -196,7 +196,7 @@ export default function SopRulesWorkbench({
                 </select>
               </label>
               <label>Exact client name
-                <input required minLength={2} maxLength={200} value={clientValue} onChange={(event) => setClientValue(event.target.value)} placeholder="Client's legal name as shown in documents"/>
+                <input required minLength={2} maxLength={200} value={clientValue} onChange={(event) => setClientValue(event.target.value)} placeholder="Client&apos;s legal name as shown in documents"/>
               </label>
             </div>
             <label>THEN apply this check
