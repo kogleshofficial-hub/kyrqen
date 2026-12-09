@@ -39,7 +39,7 @@ The current application is an early-stage product. It is not autonomous customs 
 1. Install Node.js 24 or newer.
 2. Copy `.env.example` to `.env.local`.
 3. Set the Supabase URL and publishable key for the Kyrqen Supabase project.
-5. Install dependencies and start the app.
+4. Install dependencies and start the app.
 
 ```bash
 npm ci
