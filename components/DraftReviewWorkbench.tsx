@@ -61,6 +61,7 @@ type Props = {
   reviewMessage: string | null;
   errorMessage: string | null;
   sopRules: SopRule[];
+  sopRulesUnavailable: boolean;
 };
 
 type FieldDefinition = {
@@ -1252,6 +1253,10 @@ export default function DraftReviewWorkbench(props: Props) {
             )) : <p>No deterministic pre-flight issues were detected in the available fields. Human verification is still required.</p>}
             <small>{customsPreflight.disclaimer}</small>
           </section>
+
+          {props.sopRulesUnavailable ? (
+            <p className="workbench-comparison-note" role="status">Client SOP enforcement is not installed in this workspace yet. Apply the organization SOP rules migration before configuring or relying on customer-specific rules. Existing document checks remain active.</p>
+          ) : null}
 
           {sopFindings.length ? (
             <section className="workbench-discrepancy-section">
