@@ -11,6 +11,7 @@ import { validateIso6346Container } from "@/src/lib/freight-validation";
 import { runShipmentDiscrepancyAudit } from "@/lib/compliance/discrepancyEngine";
 import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
 import SourcePdfViewer from "@/components/SourcePdfViewer";
+import ShipmentComparisonMatrix from "@/components/ShipmentComparisonMatrix";
 import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
 import { buildTradeValidationInput } from "@/lib/compliance/tradeValidationAdapter";
 import { validateTradeRecord } from "@/lib/compliance/tradeValidator";
@@ -338,7 +339,15 @@ export default function DraftReviewWorkbench(props: Props) {
     findings: Array<Record<string, unknown>>;
     created_at: string | null;
   }>>({});
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState("");
+  const commandInputRef = useRef<HTMLInputElement>(null);
   const approvalForm = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (commandOpen) commandInputRef.current?.focus();
+    else setCommandQuery("");
+  }, [commandOpen]);
 
   const activeIndex = Math.max(0, props.documents.findIndex((document) => document.id === activeDocumentId));
   const activeDocument = props.documents[activeIndex] ?? props.documents[0];
@@ -570,9 +579,49 @@ export default function DraftReviewWorkbench(props: Props) {
         || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
       );
 
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommandOpen((current) => !current);
+        return;
+      }
+
       if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
         event.preventDefault();
         if (canApprove) approvalForm.current?.requestSubmit();
+        return;
+      }
+
+      if (editing) return;
+
+      if (event.shiftKey && event.key === "Enter") {
+        event.preventDefault();
+        if (canApprove) approvalForm.current?.requestSubmit();
+        return;
+      }
+
+      if (event.key.toLowerCase() === "j" || event.key.toLowerCase() === "k") {
+        const flaggedFields = [...new Set([
+          ...currentMissingFields,
+          ...discrepancySignals.map((signal) => signal.field),
+          ...(invalidContainers.length ? ["container_numbers"] : [])
+        ])];
+        if (!flaggedFields.length) return;
+        event.preventDefault();
+        const current = activeField ? flaggedFields.indexOf(activeField) : -1;
+        const direction = event.key.toLowerCase() === "j" ? 1 : -1;
+        const nextIndex = (current + direction + flaggedFields.length) % flaggedFields.length;
+        const next = flaggedFields[nextIndex];
+        const evidenceDocument = props.documents.find((document) =>
+          Boolean(document.fieldEvidence[next] || document.fieldEvidence[next.replace("document_specific_fields.", "")])
+        );
+        const sourceId = evidenceDocument?.fieldEvidence[next]?.source_document_id
+          ?? evidenceDocument?.id
+          ?? activeDocument.id;
+        setActiveField(next);
+        setActiveDocumentId(sourceId);
+        setManualPage(null);
+        setMobilePane("fields");
+        window.document.getElementById("field-" + next)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
         return;
       }
 
@@ -595,7 +644,7 @@ export default function DraftReviewWorkbench(props: Props) {
         return;
       }
 
-      if (editing || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "1" || event.key === "2" || event.key === "3") {
         const index = Number(event.key) - 1;
         if (props.documents[index]) {
@@ -838,6 +887,52 @@ export default function DraftReviewWorkbench(props: Props) {
 
   return (
     <main className="full-workbench-shell">
+      {commandOpen ? (
+        <div className="workbench-command-backdrop" onMouseDown={() => setCommandOpen(false)}>
+          <section className="workbench-command-panel" role="dialog" aria-modal="true" aria-labelledby="workbench-command-title" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="workbench-command-heading">
+              <strong id="workbench-command-title">Find a source document or shipment field</strong>
+              <button type="button" onClick={() => setCommandOpen(false)} aria-label="Close command bar">ESC</button>
+            </div>
+            <input
+              ref={commandInputRef}
+              value={commandQuery}
+              onChange={(event) => setCommandQuery(event.target.value)}
+              placeholder="Search file name, document type, reference or extracted value"
+              aria-label="Search shipment packet"
+            />
+            <div className="workbench-command-results">
+              {props.documents.filter((document) => {
+                const haystack = [
+                  document.fileName,
+                  document.documentType,
+                  JSON.stringify(valuesByDocument[document.id] ?? document.extractedData)
+                ].join(" ").toLowerCase();
+                return !commandQuery.trim() || haystack.includes(commandQuery.trim().toLowerCase());
+              }).slice(0, 8).map((document) => (
+                <button
+                  type="button"
+                  key={document.id}
+                  onClick={() => {
+                    setActiveDocumentId(document.id);
+                    setActiveField(null);
+                    setManualPage(null);
+                    setCommandOpen(false);
+                  }}
+                >
+                  <span>{DOCUMENT_SHORT[document.documentType] ?? "DOC"}</span>
+                  <strong>{document.fileName}</strong>
+                  <small>{document.reviewStatus.replaceAll("_", " ")}</small>
+                </button>
+              ))}
+              {!props.documents.some((document) => {
+                const haystack = [document.fileName, document.documentType, JSON.stringify(valuesByDocument[document.id] ?? document.extractedData)].join(" ").toLowerCase();
+                return !commandQuery.trim() || haystack.includes(commandQuery.trim().toLowerCase());
+              }) ? <p>No source documents match this search.</p> : null}
+            </div>
+          </section>
+        </div>
+      ) : null}
       <header className="workbench-header">
         <div className="workbench-header-left">
           <Link href="/workspace/queue" className="workbench-back-link">← Queue</Link>
@@ -937,6 +1032,14 @@ export default function DraftReviewWorkbench(props: Props) {
             <div><span>02 / STRUCTURED REVIEW</span><h1>Shipment draft</h1></div>
             <span className="workbench-role-chip">{props.role.replaceAll("_", " ")}</span>
           </div>
+          <ShipmentComparisonMatrix
+            documents={props.documents}
+            valuesByDocument={valuesByDocument}
+            onInspect={(fieldKey, sourceDocumentId) => {
+              focusField(fieldKey, sourceDocumentId);
+              setMobilePane("source");
+            }}
+          />
 
           {hardBlockers.length ? (
             <div className="workbench-blocker-list" role="alert">
