@@ -195,14 +195,23 @@ function evidenceReference(document: AmendmentDocument, field: string): Evidence
 const COMPARED_FIELDS: Array<{ key: string; label: string }> = [
   { key: "shipper", label: "Shipper" },
   { key: "consignee", label: "Consignee" },
+  { key: "notify_party", label: "Notify party" },
   { key: "origin_port", label: "Port of loading" },
   { key: "destination_port", label: "Port of discharge" },
+  { key: "vessel_or_flight_number", label: "Vessel / flight" },
   { key: "container_numbers", label: "Container numbers" },
+  { key: "seal_numbers", label: "Seal numbers" },
   { key: "gross_weight", label: "Gross weight" },
-  { key: "weight_unit", label: "Weight unit" },
+  { key: "weight_unit", label: "Gross weight unit" },
+  { key: "net_weight", label: "Net weight" },
+  { key: "net_weight_unit", label: "Net weight unit" },
+  { key: "package_count", label: "Package count" },
+  { key: "package_unit", label: "Package unit" },
+  { key: "measurement_cbm", label: "Volume (CBM)" },
   { key: "incoterms", label: "Incoterms" },
   { key: "declared_value", label: "Declared value" },
   { key: "declared_currency", label: "Declared currency" },
+  { key: "cargo_description", label: "Cargo description" },
   { key: "hs_codes", label: "HS codes" }
 ];
 
