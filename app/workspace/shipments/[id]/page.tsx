@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import DocumentRevisionDiffPanel from "@/components/DocumentRevisionDiffPanel";
 
 export const metadata: Metadata = { title: "Approved shipment record" };
 export const dynamic = "force-dynamic";
@@ -55,7 +56,7 @@ export default async function ShipmentRecordPage({
       .eq("user_id", authData.user.id)
       .maybeSingle(),
     supabase.from("documents")
-      .select("id, document_type, file_name, file_size, sha256, extraction_review_status, processing_status, approved_at, approved_by, created_at")
+      .select("id, document_type, file_name, file_size, sha256, extraction_review_status, processing_status, approved_at, approved_by, created_at, extracted_data")
       .eq("organization_id", shipment.organization_id)
       .eq("shipment_id", shipment.id)
       .order("created_at", { ascending: false }),
@@ -235,6 +236,17 @@ export default async function ShipmentRecordPage({
             </ol>
           </section>
         </div>
+
+        <DocumentRevisionDiffPanel documents={documents.map((document) => ({
+          id: document.id,
+          fileName: document.file_name,
+          documentType: document.document_type,
+          createdAt: document.created_at,
+          sha256: document.sha256,
+          extractedData: document.extracted_data && typeof document.extracted_data === "object" && !Array.isArray(document.extracted_data)
+            ? document.extracted_data as Record<string, unknown>
+            : {}
+        }))} />
 
         <section className="panel record-card record-audit-panel">
           <div className="panel-header"><h2>Immutable review history</h2><span>{events.length + corrections.length} ENTRIES</span></div>
