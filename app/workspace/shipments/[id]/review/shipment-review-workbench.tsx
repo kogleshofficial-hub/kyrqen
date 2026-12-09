@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import SourcePdfViewer from "@/components/SourcePdfViewer";
 import {
   decideFieldCorrectionAction,
@@ -241,7 +241,7 @@ export function ShipmentReviewWorkbench({
     setProposedValue(jsonForCorrection(extraction[key]));
   }
 
-  async function createAmendmentDraft() {
+  const createAmendmentDraft = useCallback(async () => {
     if (documents.length < 2 || amendmentBusy) return;
     setAmendmentBusy(true);
     setAmendmentError("");
@@ -269,7 +269,7 @@ export function ShipmentReviewWorkbench({
     } finally {
       setAmendmentBusy(false);
     }
-  }
+  }, [documents.length, amendmentBusy, shipmentId]);
 
   async function copyAmendmentDraft(kind: "email" | "message") {
     if (!amendmentDraft) return;
@@ -320,7 +320,7 @@ export function ShipmentReviewWorkbench({
 
     window.addEventListener("keydown", handleReviewShortcuts);
     return () => window.removeEventListener("keydown", handleReviewShortcuts);
-  }, [openFindings, selectedField, selectedDocumentId, documents, selectedDocument, shipmentId, amendmentBusy]);
+  }, [openFindings, selectedField, selectedDocumentId, documents, selectedDocument, createAmendmentDraft]);
 
   return (
     <div className="review-workbench">
