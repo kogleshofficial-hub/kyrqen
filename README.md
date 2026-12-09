@@ -4,7 +4,7 @@
 
 Kyrqen is an early-stage freight document verification workspace. The intake path uses deterministic local PDF text parsing, browser-side OCR evidence, freight-specific validation and shipment discrepancy checks.
 
-The long-term direction is an intelligence layer for global trade. The current application is an early-stage product. It is not autonomous customs processing or a certified enterprise freight platform.
+The current application is an early-stage product. It is not autonomous customs processing or a certified enterprise freight platform.
 
 ## Current capabilities
 
@@ -32,8 +32,6 @@ The long-term direction is an intelligence layer for global trade. The current a
 - Tailwind CSS 4
 - Supabase PostgreSQL, Auth and private Storage
 - `unpdf` 1.8.0 for local PDF text extraction
-- Groq API (optional; current model: `openai/gpt-oss-120b`)
-- OpenRouter API (optional fallback; current router: `openrouter/free`)
 - Zod 4
 
 ## Local setup
@@ -41,7 +39,6 @@ The long-term direction is an intelligence layer for global trade. The current a
 1. Install Node.js 24 or newer.
 2. Copy `.env.example` to `.env.local`.
 3. Set the Supabase URL and publishable key for the Kyrqen Supabase project.
-4. Optionally configure a server-side Groq or OpenRouter API key.
 5. Install dependencies and start the app.
 
 ```bash
@@ -57,8 +54,6 @@ Open `http://localhost:3000`.
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | Browser-safe |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key; RLS remains mandatory | Browser-safe |
-| `GROQ_API_KEY` | Optional Groq inference provider; tried first | Server-only secret |
-| `OPENROUTER_API_KEY` | Optional OpenRouter fallback provider | Server-only secret |
 | `NEXT_PUBLIC_APP_URL` | Exact public origin for same-origin checks and auth redirects | Browser-safe |
 
 The document intake route does not send extracted text to external structured extraction APIs. It uses local deterministic rules and source evidence.\n\nNever put provider keys or a Supabase secret/service-role key in a `NEXT_PUBLIC_` variable. Never commit `.env.local`, paste secrets into issues or send keys in chat.
