@@ -16,6 +16,11 @@ const capabilities = [
     number: "03",
     title: "Resolve before committing",
     description: "Surface ISO 6346 and cross-document review signals, then keep shipment creation behind an authorized operator decision."
+  },
+  {
+    number: "04",
+    title: "Track every revision",
+    description: "Compare successive invoice and packing-list uploads, review changed extracted fields and line items, and apply customer-specific SOP checks before approval."
   }
 ];
 
@@ -62,7 +67,7 @@ export default function HomePage() {
           <div className="eyebrow"><span className="status-dot" /> FREIGHT DOCUMENT &amp; RISK INTELLIGENCE</div>
           <h1>Freight paperwork.<br /><span>Made operational.</span></h1>
           <p className="hero-lede">
-            One review lane for freight documents: structured extraction, source evidence, cross-document checks and a human approval gate before shipment records are committed.
+            Check container identifiers, compare parties, weights and commercial data across source documents, and resolve exceptions against original evidence before an authorized operator commits the shipment.
           </p>
           <div className="hero-actions">
             <Link className="button button-primary button-large" href="/signup">Open a free beta workspace <span aria-hidden="true">↗</span></Link>
