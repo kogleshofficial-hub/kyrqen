@@ -75,9 +75,9 @@ export default function HomePage() {
 
       <section className="trust-strip container" id="platform">
         <span>DOCUMENT-FIRST OPERATIONS</span>
-        <span>ORGANIZATION DATA ISOLATION</span>
+        <span>POSTGRESQL ROW LEVEL SECURITY</span>
         <span>HUMAN APPROVAL BEFORE SHIPMENT WRITES</span>
-        <span>PRIVATE FILE STORAGE</span>
+        <span>PRIVATE SOURCE STORAGE</span>
       </section>
 
       <section className="section container" id="workflow">
