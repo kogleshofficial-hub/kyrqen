@@ -188,12 +188,38 @@ export function extractResendRecipientEmails(event: ResendInbound): string[] {
   return [...new Set(event.data.to.map((value) => value.trim().toLowerCase()))];
 }
 
+const SHIPMENT_REFERENCE_PATTERNS = [
+  /\b(?:shipment\s*(?:reference|ref)|shipment\s*id|reference)\s*[:#]\s*([A-Z0-9][A-Z0-9./_-]{1,79})\b/gi,
+  /\b(?:master\s*(?:bill\s*of\s*lading|b\s*\/?\s*l)|mbl|bill\s*of\s*lading|b\s*\/?\s*l)\s*(?:no\.?|number|ref(?:erence)?)?\s*[:#]\s*([A-Z0-9][A-Z0-9./_-]{1,79})\b/gi,
+  /\b(?:house\s*(?:bill\s*of\s*lading|b\s*\/?\s*l)|hbl)\s*(?:no\.?|number|ref(?:erence)?)?\s*[:#]\s*([A-Z0-9][A-Z0-9./_-]{1,79})\b/gi,
+  /\bbooking\s*(?:confirmation\s*)?(?:reference|ref|no\.?|number)?\s*[:#]\s*([A-Z0-9][A-Z0-9./_-]{1,79})\b/gi,
+  /\b(?:air\s*waybill|mawb|hawb|awb)\s*(?:no\.?|number|ref(?:erence)?)?\s*[:#]\s*([A-Z0-9][A-Z0-9./_-]{1,79})\b/gi
+];
+
+export function parseExplicitShipmentReferences(
+  subject: string | null | undefined,
+  textBody?: string | null
+): string[] {
+  const content = [subject, textBody]
+    .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+    .join("\n")
+    .slice(0, 50000);
+  const references = new Set<string>();
+
+  for (const pattern of SHIPMENT_REFERENCE_PATTERNS) {
+    pattern.lastIndex = 0;
+    for (const match of content.matchAll(pattern)) {
+      const value = match[1]?.trim().replace(/[.,;:]$/, "");
+      if (value && value.length >= 2 && value.length <= 80) references.add(value);
+      if (references.size >= 20) return [...references];
+    }
+  }
+
+  return [...references];
+}
+
 export function parseExplicitShipmentReference(subject: string | null | undefined): string | null {
-  if (!subject) return null;
-  const match = subject.match(
-    /\b(?:shipment\s*(?:reference|ref)|reference|shipment\s*id)\s*[:#]\s*([A-Z0-9][A-Z0-9./_-]{1,79})\b/i
-  );
-  return match?.[1]?.trim() ?? null;
+  return parseExplicitShipmentReferences(subject)[0] ?? null;
 }
 
 export function classifyShipmentMatch(matchCount: number): InboundMatchStatus {
