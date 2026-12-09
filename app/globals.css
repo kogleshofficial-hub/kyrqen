@@ -2306,3 +2306,35 @@ main[class*="shell"]{background-color:#f5f7fa;color:#152235}
   resize: vertical;
   line-height: 1.6;
 }
+
+
+/* Deterministic side-by-side source document revision comparison */
+.record-revision-panel { margin-top: 14px; }
+.record-revision-note { margin: 0 15px 12px; color: var(--muted); font-size: 10px; line-height: 1.65; }
+.record-revision-pairs { display: grid; gap: 12px; padding: 0 14px 14px; }
+.record-revision-pair { min-width: 0; padding: 12px; border: 1px solid var(--line, rgba(148,163,184,.16)); border-radius: 7px; background: rgba(255,255,255,.015); }
+.record-revision-heading { display: grid; grid-template-columns: minmax(0,1fr) 24px minmax(0,1fr); align-items: center; gap: 9px; }
+.record-revision-heading > div { display: grid; min-width: 0; gap: 4px; }
+.record-revision-heading > div > span { color: #8393a7; font-size: 7px; font-weight: 800; letter-spacing: .6px; }
+.record-revision-heading strong { overflow-wrap: anywhere; color: #e3eaf2; font-size: 10px; }
+.record-revision-heading small { color: #75869a; font-size: 8px; }
+.record-revision-arrow { color: #c49c67; text-align: center; }
+.record-revision-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin: 11px 0 7px; padding-top: 9px; border-top: 1px solid rgba(148,163,184,.12); }
+.record-revision-summary strong { color: #d8c08e; font-size: 9px; }
+.record-revision-summary span { color: #718198; font-family: ui-monospace,Consolas,monospace; font-size: 8px; }
+.record-revision-change-list { display: grid; gap: 7px; }
+.record-revision-change-list > article { padding: 9px; border: 1px solid rgba(148,163,184,.1); border-radius: 5px; background: rgba(0,0,0,.12); }
+.record-revision-change-title { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin-bottom: 7px; }
+.record-revision-change-title strong { color: #dce5ef; font-size: 9px; }
+.record-revision-change-title small { color: #8393a7; font-size: 8px; }
+.record-revision-values { display: grid; grid-template-columns: minmax(0,1fr) 16px minmax(0,1fr); gap: 8px; align-items: center; }
+.record-revision-values > div { display: grid; min-width: 0; gap: 4px; }
+.record-revision-values span:not(.record-revision-value-arrow) { color: #718198; font-size: 7px; font-weight: 800; letter-spacing: .5px; }
+.record-revision-values strong { overflow-wrap: anywhere; color: #e4b0a4; font-family: ui-monospace,Consolas,monospace; font-size: 9px; font-weight: 650; }
+.record-revision-values > div:last-child strong { color: #9ed0b2; }
+.record-revision-value-arrow { color: #8190a4; text-align: center; }
+.record-revision-empty { margin: 0; padding: 9px; color: #94b7a5; font-size: 9px; line-height: 1.6; background: rgba(77,168,125,.045); border-radius: 4px; }
+@media (max-width: 640px) {
+  .record-revision-heading { grid-template-columns: minmax(0,1fr); }
+  .record-revision-arrow { display: none; }
+}
