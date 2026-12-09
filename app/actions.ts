@@ -458,6 +458,44 @@ async function persistDraftPacket(
   return { ok: true };
 }
 
+function normalizeSopPacketReference(value: unknown): string {
+  return typeof value === "string"
+    ? value.trim().toUpperCase().replace(/[\\s-]+/g, "")
+    : "";
+}
+
+function sopPacketReferences(extraction: Record<string, unknown>): Set<string> {
+  const values = [
+    extraction.primary_reference_number,
+    extraction.bill_of_lading_number,
+    extraction.house_bill_of_lading_number,
+    extraction.shipment_reference,
+    extraction.tracking_number,
+    extraction.booking_reference
+  ];
+  return new Set(values.map(normalizeSopPacketReference).filter(Boolean));
+}
+
+function sopPacketContainers(extraction: Record<string, unknown>): Set<string> {
+  const value = extraction.container_numbers;
+  if (!Array.isArray(value)) return new Set();
+  return new Set(value
+    .filter((entry): entry is string => typeof entry === "string")
+    .map(normalizeSopPacketReference)
+    .filter(Boolean));
+}
+
+function sharesSopPacketIdentity(
+  current: Record<string, unknown>,
+  candidate: Record<string, unknown>
+): boolean {
+  const currentReferences = sopPacketReferences(current);
+  const candidateReferences = sopPacketReferences(candidate);
+  if ([...candidateReferences].some((reference) => currentReferences.has(reference))) return true;
+  const currentContainers = sopPacketContainers(current);
+  return [...sopPacketContainers(candidate)].some((container) => currentContainers.has(container));
+}
+
 async function preflightClientSopRules(
   supabase: Awaited<ReturnType<typeof createClient>>,
   documentId: string,
@@ -466,7 +504,7 @@ async function preflightClientSopRules(
 ): Promise<"clear" | "blocked" | "unavailable"> {
   const { data: sourceDocument, error: sourceError } = await supabase
     .from("documents")
-    .select("id, organization_id")
+    .select("id, organization_id, extracted_data")
     .eq("id", documentId)
     .maybeSingle();
 
@@ -490,10 +528,30 @@ async function preflightClientSopRules(
     return ruleSchemaNotInstalled ? "clear" : "unavailable";
   }
 
-  const documentIds = [...new Set([
-    documentId,
-    ...(packetDrafts ?? []).map((draft) => draft.documentId)
-  ])];
+  let documentIds: string[];
+  if (packetDrafts) {
+    documentIds = [...new Set([documentId, ...packetDrafts.map((draft) => draft.documentId)])];
+  } else {
+    const { data: candidates, error: candidatesError } = await supabase
+      .from("documents")
+      .select("id, file_name, document_type, extracted_data")
+      .eq("organization_id", sourceDocument.organization_id)
+      .is("shipment_id", null)
+      .eq("extraction_review_status", "pending")
+      .order("created_at", { ascending: true })
+      .limit(40);
+
+    if (candidatesError || !candidates) return "unavailable";
+    const sourceExtraction = isJsonObject(sourceDocument.extracted_data) ? sourceDocument.extracted_data : {};
+    documentIds = candidates.filter((candidate) =>
+      candidate.id === documentId
+      || sharesSopPacketIdentity(
+        sourceExtraction,
+        isJsonObject(candidate.extracted_data) ? candidate.extracted_data : {}
+      )
+    ).map((candidate) => candidate.id);
+    if (!documentIds.includes(documentId)) documentIds.push(documentId);
+  }
 
   const { data: packetDocuments, error: packetError } = await supabase
     .from("documents")
@@ -511,9 +569,7 @@ async function preflightClientSopRules(
       id: document.id,
       fileName: document.file_name,
       documentType: document.document_type,
-      extractedData: document.extracted_data && typeof document.extracted_data === "object" && !Array.isArray(document.extracted_data)
-        ? document.extracted_data as Record<string, unknown>
-        : {}
+      extractedData: isJsonObject(document.extracted_data) ? document.extracted_data : {}
     }))
   );
 
