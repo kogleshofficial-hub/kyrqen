@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { findMissingExpectedDocuments } from "@/lib/compliance/discrepancyEngine";
 
-type ScenarioKey = "ocean" | "air" | "clean";
+type ScenarioKey = "container" | "weight" | "clean";
 type SampleDocument = {
   code: string;
+  documentType: string;
   name: string;
   lineNumber: number;
   rawLine: string;
@@ -19,31 +21,33 @@ type Scenario = {
   findingTitle: string;
   findingDetail: string;
   correctionNotice: string | null;
+  expectedDocumentTypes: string[];
   documents: SampleDocument[];
 };
 
 const scenarios: Record<ScenarioKey, Scenario> = {
-  ocean: {
-    label: "Ocean FCL",
-    title: "Container check-digit and weight variance",
+  container: {
+    label: "Container check digit",
+    title: "Container check-digit mismatch",
     reference: "DEMO-OCEAN-0148",
     origin: "Port Klang, Malaysia",
     destination: "Singapore",
-    findingTitle: "Two source checks need operator review",
-    findingDetail: "The B/L container number MSKU9048215 has a check-digit mismatch. The calculated digit is 1. The B/L gross weight is 18,450 KG while the Packing List records 18,570 KG, a 0.65% variance.",
-    correctionNotice: "Subject: Source correction required | DEMO-OCEAN-0148\n\nPlease verify the container identifier and gross weight against the original shipping records before the applicable carrier cutoff.\n\nBill of Lading container: MSKU9048215. The ISO 6346 calculation returns check digit 1. Do not amend the source identifier without checking the equipment plate.\nBill of Lading gross weight: 18,450 KG. Packing List gross weight: 18,570 KG. Confirm the correct value and issue revised documents where required.\n\nThis is a sample message using fictional shipment data.",
+    findingTitle: "Container identifier requires operator review",
+    findingDetail: "The Bill of Lading lists container MSKU9048215. Its supplied check digit is 5, while the ISO 6346 calculation expects 1. The displayed Bill of Lading and Packing List both record 18,570 KG gross weight. Verify the equipment marking before changing the source identifier.",
+    correctionNotice: "Subject: Container identifier verification | DEMO-OCEAN-0148\n\nPlease verify the container identifier against the physical equipment marking and original shipping records.\n\nBill of Lading container: MSKU9048215. The ISO 6346 calculation expects check digit 1, while the supplied identifier ends in 5. Do not amend the identifier until the original equipment marking has been checked.\n\nThe displayed Bill of Lading and Packing List both show 18,570 KG gross weight.\n\nThis is a sample message using fictional shipment data.",
+    expectedDocumentTypes: ["bill_of_lading", "commercial_invoice", "packing_list"],
     documents: [
       {
-        code: "BL", name: "master-bill-of-lading.pdf", lineNumber: 18,
-        rawLine: "GROSS WEIGHT: 18,450.00 KG | CONTAINER: MSKU9048215 | FREIGHT: PREPAID",
+        code: "BL", documentType: "bill_of_lading", name: "master-bill-of-lading.pdf", lineNumber: 18,
+        rawLine: "GROSS WEIGHT: 18,570.00 KG | CONTAINER: MSKU9048215 | FREIGHT: PREPAID",
         fields: [
-          { label: "GROSS WEIGHT", value: "18,450.00 KG", tone: "warning" },
+          { label: "GROSS WEIGHT", value: "18,570.00 KG" },
           { label: "CONTAINER", value: "MSKU9048215 | expected check digit 1", tone: "warning" },
           { label: "FREIGHT", value: "PREPAID" }
         ]
       },
       {
-        code: "CI", name: "commercial-invoice.pdf", lineNumber: 11,
+        code: "CI", documentType: "commercial_invoice", name: "commercial-invoice.pdf", lineNumber: 11,
         rawLine: "TOTAL DECLARED VALUE: USD 42,800.00 | INCOTERMS 2020: CIF SINGAPORE",
         fields: [
           { label: "DECLARED VALUE", value: "USD 42,800.00" },
@@ -51,51 +55,43 @@ const scenarios: Record<ScenarioKey, Scenario> = {
         ]
       },
       {
-        code: "PL", name: "packing-list.pdf", lineNumber: 14,
+        code: "PL", documentType: "packing_list", name: "packing-list.pdf", lineNumber: 14,
         rawLine: "GROSS WEIGHT: 18,570.00 KG | NET WEIGHT: 17,900.00 KG | PACKAGES: 24 PLTS",
         fields: [
-          { label: "GROSS WEIGHT", value: "18,570.00 KG", tone: "warning" },
+          { label: "GROSS WEIGHT", value: "18,570.00 KG" },
           { label: "NET WEIGHT", value: "17,900.00 KG" },
           { label: "PACKAGES", value: "24 PLTS" }
         ]
       }
     ]
   },
-  air: {
-    label: "Air Freight",
-    title: "Invoice arithmetic and Incoterm conflict",
-    reference: "DEMO-AIR-0216",
-    origin: "Kuala Lumpur, Malaysia",
-    destination: "Frankfurt, Germany",
-    findingTitle: "Invoice total does not match its line arithmetic",
-    findingDetail: "The invoice line is 240 units × USD 178.00 = USD 42,720.00, but the stated invoice total is USD 42,800.00. The invoice records CPT Frankfurt while the Air Waybill records FCA Kuala Lumpur. Check the contract and named place before amendment.",
-    correctionNotice: "Subject: Invoice and trade-term clarification | DEMO-AIR-0216\n\nPlease verify the Commercial Invoice and Air Waybill for this sample shipment.\n\nInvoice line calculation: 240 units x USD 178.00 = USD 42,720.00. Stated invoice total: USD 42,800.00. Please confirm the correct line values, charges and invoice total.\nCommercial Invoice Incoterm: CPT Frankfurt. Air Waybill reference term: FCA Kuala Lumpur. Confirm the contractual Incoterm, edition and named place, then issue corrected source documents if required.\n\nThis is a sample message using fictional shipment data.",
+  weight: {
+    label: "Weight + missing invoice",
+    title: "Weight variance and missing invoice",
+    reference: "DEMO-WEIGHT-0216",
+    origin: "Port Klang, Malaysia",
+    destination: "Rotterdam, Netherlands",
+    findingTitle: "Gross-weight variance and a missing invoice",
+    findingDetail: "The Bill of Lading records 18,450 KG gross weight while the Packing List records 18,570 KG, a 0.65% difference. The sample workspace checklist also expects a Commercial Invoice, but no invoice is present in this packet. Confirm the source weights and request the missing file. The checklist is scenario-defined, not a universal customs requirement.",
+    correctionNotice: "Subject: Weight clarification and missing document | DEMO-WEIGHT-0216\n\nPlease review this fictional packet before the operator approval decision.\n\nThe Bill of Lading records 18,450 KG gross weight. The Packing List records 18,570 KG. Please confirm the correct figure against the source records and issue corrected documents where appropriate.\n\nThe sample packet checklist expects a Commercial Invoice, but one was not included in the packet. Please provide the invoice or confirm why it is not part of this shipment's agreed document set.\n\nThis is a sample message using fictional shipment data.",
+    expectedDocumentTypes: ["bill_of_lading", "commercial_invoice", "packing_list"],
     documents: [
       {
-        code: "AWB", name: "air-waybill.pdf", lineNumber: 9,
-        rawLine: "MAWB: 123-45678901 | ORIGIN: KUL | DESTINATION: FRA | TERMS: FCA KUALA LUMPUR",
+        code: "BL", documentType: "bill_of_lading", name: "weight-review-bill-of-lading.pdf", lineNumber: 18,
+        rawLine: "GROSS WEIGHT: 18,450.00 KG | CONTAINER: CSQU3054383 | FREIGHT: PREPAID",
         fields: [
-          { label: "MASTER AWB", value: "123-45678901" },
-          { label: "ROUTE", value: "KUL to FRA" },
-          { label: "TRADE TERM", value: "FCA KUALA LUMPUR", tone: "warning" }
+          { label: "GROSS WEIGHT", value: "18,450.00 KG", tone: "warning" },
+          { label: "CONTAINER", value: "CSQU3054383", tone: "success" },
+          { label: "FREIGHT", value: "PREPAID" }
         ]
       },
       {
-        code: "CI", name: "commercial-invoice.pdf", lineNumber: 16,
-        rawLine: "240 PCS x USD 178.00 = USD 42,720.00 | INVOICE TOTAL: USD 42,800.00 | CPT FRANKFURT",
+        code: "PL", documentType: "packing_list", name: "weight-review-packing-list.pdf", lineNumber: 14,
+        rawLine: "GROSS WEIGHT: 18,570.00 KG | NET WEIGHT: 17,900.00 KG | PACKAGES: 24 PLTS",
         fields: [
-          { label: "LINE EXTENSION", value: "USD 42,720.00", tone: "warning" },
-          { label: "INVOICE TOTAL", value: "USD 42,800.00", tone: "warning" },
-          { label: "INCOTERM", value: "CPT FRANKFURT", tone: "warning" }
-        ]
-      },
-      {
-        code: "PL", name: "packing-list.pdf", lineNumber: 12,
-        rawLine: "PACKAGES: 12 CARTONS | GROSS WEIGHT: 840 KG | NET WEIGHT: 790 KG",
-        fields: [
-          { label: "PACKAGES", value: "12 CARTONS" },
-          { label: "GROSS WEIGHT", value: "840 KG" },
-          { label: "NET WEIGHT", value: "790 KG" }
+          { label: "GROSS WEIGHT", value: "18,570.00 KG", tone: "warning" },
+          { label: "NET WEIGHT", value: "17,900.00 KG" },
+          { label: "PACKAGES", value: "24 PLTS" }
         ]
       }
     ]
@@ -109,9 +105,10 @@ const scenarios: Record<ScenarioKey, Scenario> = {
     findingTitle: "Displayed deterministic checks passed",
     findingDetail: "The sample container check digit is valid. Gross and net weights are ordered correctly. The invoice line extension equals the stated total. The Incoterm shown is consistent in the displayed source lines. Operator sign-off is still required. This is not customs clearance.",
     correctionNotice: null,
+    expectedDocumentTypes: ["bill_of_lading", "commercial_invoice", "packing_list"],
     documents: [
       {
-        code: "BL", name: "clean-bill-of-lading.pdf", lineNumber: 18,
+        code: "BL", documentType: "bill_of_lading", name: "clean-bill-of-lading.pdf", lineNumber: 18,
         rawLine: "CONTAINER: CSQU3054383 | GROSS WEIGHT: 1,200 KG | FOB PORT KLANG",
         fields: [
           { label: "CONTAINER", value: "CSQU3054383", tone: "success" },
@@ -120,7 +117,7 @@ const scenarios: Record<ScenarioKey, Scenario> = {
         ]
       },
       {
-        code: "CI", name: "clean-commercial-invoice.pdf", lineNumber: 12,
+        code: "CI", documentType: "commercial_invoice", name: "clean-commercial-invoice.pdf", lineNumber: 12,
         rawLine: "250 PCS x USD 50.00 = USD 12,500.00 | TOTAL: USD 12,500.00 | FOB PORT KLANG",
         fields: [
           { label: "LINE EXTENSION", value: "USD 12,500.00", tone: "success" },
@@ -129,7 +126,7 @@ const scenarios: Record<ScenarioKey, Scenario> = {
         ]
       },
       {
-        code: "PL", name: "clean-packing-list.pdf", lineNumber: 14,
+        code: "PL", documentType: "packing_list", name: "clean-packing-list.pdf", lineNumber: 14,
         rawLine: "GROSS WEIGHT: 1,200 KG | NET WEIGHT: 1,080 KG | PACKAGES: 10 PALLETS",
         fields: [
           { label: "GROSS WEIGHT", value: "1,200 KG", tone: "success" },
@@ -157,11 +154,20 @@ export function InteractiveDemoLink() {
 }
 
 export default function HeroPacketPreview() {
-  const [scenarioKey, setScenarioKey] = useState<ScenarioKey>("ocean");
+  const [scenarioKey, setScenarioKey] = useState<ScenarioKey>("container");
   const [activeDocumentCode, setActiveDocumentCode] = useState("BL");
   const [copyState, setCopyState] = useState("");
   const scenario = scenarios[scenarioKey];
   const selected = scenario.documents.find((document) => document.code === activeDocumentCode) ?? scenario.documents[0];
+  const missingExpectedDocuments = findMissingExpectedDocuments(
+    scenario.expectedDocumentTypes,
+    scenario.documents.map((document) => ({ document_type: document.documentType }))
+  );
+  const documentTypeLabels: Record<string, string> = {
+    bill_of_lading: "Bill of Lading",
+    commercial_invoice: "Commercial Invoice",
+    packing_list: "Packing List"
+  };
 
   function chooseScenario(key: ScenarioKey) {
     setScenarioKey(key);
@@ -229,6 +235,12 @@ export default function HeroPacketPreview() {
         <div className="visual-documents-heading">
           <span>SOURCE PACKET</span>
           <span>SELECT A FILE TO INSPECT</span>
+        </div>
+        <div className="demo-source-citation" role="status">
+          Sample checklist: {scenario.expectedDocumentTypes.map((type) => documentTypeLabels[type] ?? type).join(" · ")}.{" "}
+          {missingExpectedDocuments.length > 0
+            ? "Missing from this sample packet: " + missingExpectedDocuments.map((type) => documentTypeLabels[type] ?? type).join(", ") + ". This is the scenario's configured checklist, not a universal customs requirement."
+            : "All expected sample documents are present."}
         </div>
         <div className="visual-document-list interactive-document-list" role="tablist" aria-label="Source document tabs">
           {scenario.documents.map((document) => (

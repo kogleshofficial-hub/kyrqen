@@ -124,7 +124,7 @@ export default function WebhookIntegrationWorkbench({ organizations, inboundDoma
       <section className="protection-intro panel">
         <div className="eyebrow">KYRQEN PRO / CONNECTIVITY</div>
         <h1>Verified events. Controlled delivery.</h1>
-        <p>Freight paperwork. Made operational. — Draft first. Verify next. Commit last. Zero customs surprises.</p>
+        <p>Freight paperwork, made operational. Draft first. Verify next. Commit last. Operator approval controls every shipment write.</p>
         <small>Webhook events are emitted after authorized shipment approval. Draft extraction and unreviewed changes are never sent as committed shipment events.</small>
       </section>
 

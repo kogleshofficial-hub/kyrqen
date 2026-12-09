@@ -7,13 +7,13 @@ export const metadata: Metadata = { title: "Approved shipment record" };
 export const dynamic = "force-dynamic";
 
 function valueOrDash(value: unknown): string {
-  if (value === null || value === undefined || value === "") return "—";
-  if (Array.isArray(value)) return value.length ? value.map(String).join(" · ") : "—";
+  if (value === null || value === undefined || value === "") return "Not recorded";
+  if (Array.isArray(value)) return value.length ? value.map(String).join(" · ") : "Not recorded";
   return String(value);
 }
 
 function formatDate(value: string | null): string {
-  if (!value) return "—";
+  if (!value) return "Not recorded";
   return new Date(value).toLocaleString("en-GB", {
     timeZone: "Asia/Kuala_Lumpur",
     dateStyle: "medium",
@@ -193,7 +193,7 @@ export default async function ShipmentRecordPage({
               <div className="record-container-list">
                 {containers.map((container) => (
                   <article key={container.id} className="record-container-row">
-                    <div><strong className="queue-mono">{container.container_number}</strong><span>{container.container_type ?? "Equipment type not recorded"} · Seal {container.seal_number ?? "—"}</span></div>
+                    <div><strong className="queue-mono">{container.container_number}</strong><span>{container.container_type ?? "Equipment type not recorded"} · Seal {container.seal_number ?? "Not recorded"}</span></div>
                     <span className={container.check_digit_valid ? "record-check-valid" : "record-check-override"}>
                       {container.check_digit_valid ? "CHECK DIGIT VALID" : "OWNER / ADMIN OVERRIDE"}
                     </span>

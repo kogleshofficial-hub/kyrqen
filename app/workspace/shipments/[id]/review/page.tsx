@@ -281,7 +281,7 @@ export default async function ShipmentEvidenceReviewPage({
         <div className="review-context-strip">
           <div><span>SHIPPER</span><strong>{shipment.shipper ?? "Not recorded"}</strong></div>
           <div><span>CONSIGNEE</span><strong>{shipment.consignee ?? "Not recorded"}</strong></div>
-          <div><span>ROUTE</span><strong>{shipment.origin_port ?? "—"} → {shipment.destination_port ?? "—"}</strong></div>
+          <div><span>ROUTE</span><strong>{shipment.origin_port ?? "Not recorded"} → {shipment.destination_port ?? "Not recorded"}</strong></div>
           <div><span>CONTAINERS</span><strong>{shipment.container_numbers.length.toLocaleString("en-US")}</strong></div>
         </div>
 

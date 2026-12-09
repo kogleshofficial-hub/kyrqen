@@ -319,7 +319,7 @@ export function ShipmentReviewWorkbench({
           {selectedDocument ? (
             <>
               <p className="review-inspector-intro">
-                Select a value to inspect its source line. AI-extracted data is a draft; it is not a human-approved shipment fact.
+                Select a value to inspect its source line. Extracted values remain draft candidates until an authorized operator approves the shipment.
               </p>
               <div className="review-field-groups">
                 {GROUPS.map((group) => {
@@ -345,7 +345,7 @@ export function ShipmentReviewWorkbench({
                               <strong>{displayValue(value, key, extraction)}</strong>
                               <small>
                                 {typeof fieldEvidence?.page_number === "number"
-                                  ? "Page " + fieldEvidence.page_number + " · line " + String(fieldEvidence.line_number ?? "—")
+                                  ? "Page " + fieldEvidence.page_number + " · line " + String(fieldEvidence.line_number ?? "Not recorded")
                                   : fieldEvidence?.line_number
                                     ? "Source line " + fieldEvidence.line_number + " · page coordinates not resolved"
                                     : value === null || value === undefined || value === ""
