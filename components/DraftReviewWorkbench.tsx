@@ -346,6 +346,7 @@ export default function DraftReviewWorkbench(props: Props) {
   const [commandQuery, setCommandQuery] = useState("");
   const [correctionDraft, setCorrectionDraft] = useState<ReturnType<typeof buildDiscrepancyEmailDraft> | null>(null);
   const [correctionCopyState, setCorrectionCopyState] = useState("");
+  const [acknowledgedSopWarningFingerprint, setAcknowledgedSopWarningFingerprint] = useState("");
   const commandInputRef = useRef<HTMLInputElement>(null);
   const approvalForm = useRef<HTMLFormElement>(null);
 
@@ -419,6 +420,14 @@ export default function DraftReviewWorkbench(props: Props) {
     documentType: document.documentType,
     extractedData: valuesByDocument[document.id] ?? document.extractedData
   })));
+
+  const sopWarningFindings = sopFindings.filter((finding) => finding.severity === "warning");
+  const sopWarningFingerprint = JSON.stringify(sopWarningFindings.map((finding) => ({
+    ruleId: finding.ruleId,
+    observed: finding.observed
+  })));
+  const sopWarningsAcknowledged = sopWarningFindings.length === 0
+    || acknowledgedSopWarningFingerprint === sopWarningFingerprint;
   const containerNumbers = Array.isArray(activeValues.container_numbers)
     ? activeValues.container_numbers.filter((value): value is string => typeof value === "string")
     : [];
@@ -480,7 +489,8 @@ export default function DraftReviewWorkbench(props: Props) {
     && warningSignals.length === 0
     && tradeValidation.valid
     && tradeWarningFindings.length === 0
-    && sopFindings.length === 0
+    && sopFindings.filter((finding) => finding.severity === "blocking").length === 0
+    && sopWarningsAcknowledged
     && unreviewedScanDocuments.length === 0
     && siblingInvalidContainers.length === 0
     && !props.associationAmbiguous
@@ -494,7 +504,7 @@ export default function DraftReviewWorkbench(props: Props) {
       ? "BLOCKED"
       : activeDraftDirty || activePreflightState?.is_current !== true
         ? "PREFLIGHT REQUIRED"
-        : warningSignals.length > 0 || tradeWarningFindings.length > 0 || sopFindings.length > 0
+        : warningSignals.length > 0 || tradeWarningFindings.length > 0 || !sopWarningsAcknowledged
           ? "NEEDS REVIEW"
           : "READY TO APPROVE";
   useEffect(() => {
@@ -1265,6 +1275,17 @@ export default function DraftReviewWorkbench(props: Props) {
                   </div>
                 </article>
               ))}
+              {sopWarningFindings.length ? (
+                <label className="sop-warning-acknowledgement">
+                  <input
+                    type="checkbox"
+                    checked={sopWarningsAcknowledged}
+                    disabled={!props.canReview}
+                    onChange={(event) => setAcknowledgedSopWarningFingerprint(event.target.checked ? sopWarningFingerprint : "")}
+                  />
+                  <span>I reviewed the client SOP warnings above and acknowledge them for this operator decision. This does not clear or override a blocking rule.</span>
+                </label>
+              ) : null}
               <p className="workbench-comparison-note">These checks are workspace-authored client requirements. They are not statutory customs or carrier regulations.</p>
             </section>
           ) : null}
