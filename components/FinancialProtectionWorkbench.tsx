@@ -64,6 +64,52 @@ function formValue(data: FormData, key: string): string {
   return typeof value === "string" ? value : "";
 }
 
+type ExposureBand = { currency: string; amount: number; watches: number; chargeDays: number };
+
+function calculateRecordedRateExposure(watches: Row[], now: number): ExposureBand[] {
+  const totals = new Map<string, ExposureBand>();
+  for (const watch of watches) {
+    if (watch.status !== "active" || typeof watch.free_time_expires_at !== "string") continue;
+    const expiry = new Date(watch.free_time_expires_at).getTime();
+    if (!Number.isFinite(expiry) || now <= expiry) continue;
+    const chargeDays = Math.ceil((now - expiry) / 86_400_000);
+    const tiers = (Array.isArray(watch.daily_rate_tiers) ? watch.daily_rate_tiers : [])
+      .map((item) => record(item))
+      .filter((tier) =>
+        typeof tier.fromDay === "number"
+        && Number.isInteger(tier.fromDay)
+        && typeof tier.dailyRate === "number"
+        && Number.isFinite(tier.dailyRate)
+        && tier.dailyRate >= 0
+        && typeof tier.currency === "string"
+        && /^[A-Z]{3}$/.test(tier.currency)
+      )
+      .sort((left, right) => Number(left.fromDay) - Number(right.fromDay));
+    const countedCurrencies = new Set<string>();
+    for (let day = 0; day < chargeDays; day += 1) {
+      let activeTier: Row | null = null;
+      for (const tier of tiers) {
+        if (Number(tier.fromDay) <= day) activeTier = tier;
+        else break;
+      }
+      if (!activeTier) continue;
+      const currency = String(activeTier.currency);
+      const dailyRate = Number(activeTier.dailyRate);
+      if (dailyRate <= 0) continue;
+      const current = totals.get(currency) ?? { currency, amount: 0, watches: 0, chargeDays: 0 };
+      current.amount += dailyRate;
+      current.chargeDays += 1;
+      totals.set(currency, current);
+      countedCurrencies.add(currency);
+    }
+    for (const currency of countedCurrencies) {
+      const current = totals.get(currency);
+      if (current) current.watches += 1;
+    }
+  }
+  return [...totals.values()].sort((left, right) => left.currency.localeCompare(right.currency));
+}
+
 export default function FinancialProtectionWorkbench(props: Props) {
   const router = useRouter();
   const [message, setMessage] = useState("");
@@ -86,6 +132,7 @@ export default function FinancialProtectionWorkbench(props: Props) {
   const documentOptions = props.documents.filter((document) =>
     ["commercial_invoice", "packing_list", "bill_of_lading", "customs_declaration"].includes(String(document.document_type))
   );
+  const recordedRateExposure = calculateRecordedRateExposure(props.watches, clock);
   const decisionsByRun = new Map<string, Row>();
   for (const decision of props.decisions) {
     const runId = String(decision.preflight_run_id);
@@ -480,6 +527,26 @@ export default function FinancialProtectionWorkbench(props: Props) {
         <div className="protection-heading">
           <div><div className="eyebrow">03 / STORAGE-COST CONTROL</div><h2 id="free-time-title">Demurrage & detention watch</h2></div>
           <span>{props.watches.filter((watch) => watch.status === "active").length} active watch(es)</span>
+        </div>
+        <div className="protection-exposure-panel">
+          <div className="protection-exposure-copy">
+            <span className="eyebrow">RATE-BASED ESTIMATE / OPERATOR-ENTERED TERMS</span>
+            <strong>Overdue demurrage and detention estimate</strong>
+            <small>Uses only rate tiers entered for active watches. Charge days are rounded up to full 24-hour periods. Actual carrier and terminal billing rules may differ.</small>
+          </div>
+          {recordedRateExposure.length ? (
+            <div className="protection-exposure-values">
+              {recordedRateExposure.map((item) => (
+                <div className="protection-exposure-value" key={item.currency}>
+                  <strong>{item.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {item.currency}</strong>
+                  <span>{item.watches} watch(es) | {item.chargeDays} charge day(s)</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="protection-exposure-empty">No overdue active watch has a rate tier on file. Kyrqen will not invent a tariff or convert currencies without a source rate.</div>
+          )}
+          <small className="protection-exposure-disclaimer">Planning estimate only. It is not a carrier invoice, tariff interpretation, or amount already prevented.</small>
         </div>
         <div className="protection-grid">
           <div className="panel protection-card">
