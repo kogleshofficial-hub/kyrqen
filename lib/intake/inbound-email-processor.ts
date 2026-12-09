@@ -7,7 +7,7 @@ import {
   classifyShipmentMatch,
   extractInboxAliasCandidates,
   extractTenantSlugCandidates,
-  parseExplicitShipmentReference,
+  parseExplicitShipmentReferences,
   validateInboundPdf,
   validateInboundZip,
   MAX_INBOUND_PACKET_PDFS,
@@ -21,6 +21,10 @@ export type InboundMessage = {
   provider: InboundProvider;
   providerMessageId: string;
   messageIdHeader: string | null;
+  internetMessageId?: string | null;
+  inReplyTo?: string | null;
+  references?: string[];
+  textBody?: string | null;
   sender: string | null;
   recipients: string[];
   subject: string | null;
@@ -64,37 +68,119 @@ function errorCode(error: { code?: string } | null | undefined): string {
   return error?.code || "unknown";
 }
 
+type ShipmentMatchSource = "explicit_reference" | "reply_thread" | "none" | "ambiguous";
+type ResolvedShipmentMatch = {
+  shipmentId: string | null;
+  status: InboundMatchStatus;
+  source: ShipmentMatchSource;
+};
+
+function normalizeInternetMessageId(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const normalized = value.trim().replace(/^<|>$/g, "").toLowerCase();
+  if (!normalized || normalized.length > 998 || /[\r\n<>]/.test(normalized)) return null;
+  return normalized;
+}
+
 async function resolveMatchedShipment(
   admin: ReturnType<typeof createAdminClient>,
   organizationId: string,
-  subject: string | null
-): Promise<{ shipmentId: string | null; status: InboundMatchStatus }> {
-  const reference = parseExplicitShipmentReference(subject);
-  if (!reference) return { shipmentId: null, status: "unmatched" };
+  message: InboundMessage
+): Promise<ResolvedShipmentMatch> {
+  const references = parseExplicitShipmentReferences(message.subject, message.textBody)
+    .map((value) => value.trim().toUpperCase())
+    .filter(Boolean);
 
-  const [byReference, byTracking, byBillOfLading, byHouseBill, byBooking, byAirWaybill] = await Promise.all([
-    admin.from("shipments").select("id").eq("organization_id", organizationId).eq("reference", reference).limit(5),
-    admin.from("shipments").select("id").eq("organization_id", organizationId).eq("tracking_number", reference).limit(5),
-    admin.from("shipments").select("id").eq("organization_id", organizationId).eq("bill_of_lading_number", reference).limit(5),
-    admin.from("shipments").select("id").eq("organization_id", organizationId).eq("house_bill_of_lading_number", reference).limit(5),
-    admin.from("shipments").select("id").eq("organization_id", organizationId).eq("booking_reference", reference).limit(5),
-    admin.from("shipments").select("id").eq("organization_id", organizationId).eq("air_waybill_number", reference).limit(5)
-  ]);
+  if (references.length > 0) {
+    const referenceFields = [
+      "reference",
+      "tracking_number",
+      "bill_of_lading_number",
+      "house_bill_of_lading_number",
+      "booking_reference",
+      "air_waybill_number"
+    ];
+    const results = await Promise.all(referenceFields.map((field) =>
+      dynamicTable(admin, "shipments")
+        .select("id")
+        .eq("organization_id", organizationId)
+        .in(field, references)
+        .limit(20)
+    ));
 
-  const results = [byReference, byTracking, byBillOfLading, byHouseBill, byBooking, byAirWaybill];
-  if (results.some((result) => result.error)) {
-    throw new Error("shipment_match_query_failed");
+    if (results.some((result) => result.error)) {
+      throw new Error("shipment_match_query_failed");
+    }
+
+    const shipmentIds = new Set<string>();
+    for (const result of results) {
+      for (const shipment of result.data ?? []) {
+        if (typeof shipment.id === "string") shipmentIds.add(shipment.id);
+      }
+    }
+
+    if (shipmentIds.size === 1) {
+      return { shipmentId: [...shipmentIds][0], status: "matched", source: "explicit_reference" };
+    }
+    if (shipmentIds.size > 1) {
+      return { shipmentId: null, status: "ambiguous", source: "ambiguous" };
+    }
   }
 
-  const shipmentIds = new Set<string>();
-  for (const result of results) {
-    for (const shipment of result.data ?? []) shipmentIds.add(shipment.id);
+  const threadMessageIds = [...new Set([
+    ...(message.references ?? []),
+    message.inReplyTo ?? null
+  ].map((value) => normalizeInternetMessageId(value)).filter((value): value is string => Boolean(value)))];
+
+  if (threadMessageIds.length === 0) {
+    return { shipmentId: null, status: "unmatched", source: "none" };
   }
 
-  const status = classifyShipmentMatch(shipmentIds.size);
+  const priorEvents = await dynamicTable(admin, "inbound_email_events")
+    .select("internet_message_id, matched_shipment_id, match_status")
+    .eq("organization_id", organizationId)
+    .in("internet_message_id", threadMessageIds)
+    .limit(30);
+
+  if (priorEvents.error) throw new Error("inbound_thread_lookup_failed");
+
+  const matchedShipmentIds = new Set<string>();
+  let priorAmbiguous = false;
+  for (const event of priorEvents.data ?? []) {
+    if (event.match_status === "ambiguous") priorAmbiguous = true;
+    if (event.match_status === "matched" && typeof event.matched_shipment_id === "string") {
+      matchedShipmentIds.add(event.matched_shipment_id);
+    }
+  }
+
+  if (matchedShipmentIds.size === 1) {
+    return { shipmentId: [...matchedShipmentIds][0], status: "matched", source: "reply_thread" };
+  }
+  if (matchedShipmentIds.size > 1 || priorAmbiguous) {
+    return { shipmentId: null, status: "ambiguous", source: "ambiguous" };
+  }
+
+  return { shipmentId: null, status: "unmatched", source: "none" };
+}
+
+function inboundThreadMetadata(message: InboundMessage): {
+  internet_message_id: string | null;
+  in_reply_to: string | null;
+  references_header: string[];
+  thread_root_id: string | null;
+} {
+  const internetMessageId = normalizeInternetMessageId(message.internetMessageId);
+  const inReplyTo = normalizeInternetMessageId(message.inReplyTo);
+  const references = [...new Set((message.references ?? [])
+    .map((value) => normalizeInternetMessageId(value))
+    .filter((value): value is string => Boolean(value)))].slice(0, 50);
+  const threadRootId = references[0] ?? inReplyTo ?? internetMessageId;
+
   return {
-    shipmentId: status === "matched" ? [...shipmentIds][0] : null,
-    status
+    internet_message_id: internetMessageId,
+    in_reply_to: inReplyTo,
+    references_header: references,
+    thread_root_id: threadRootId
   };
 }
 
