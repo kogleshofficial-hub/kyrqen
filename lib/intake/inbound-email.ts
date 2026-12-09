@@ -26,6 +26,11 @@ export const PostmarkInboundSchema = z.object({
   }).passthrough().optional(),
   Subject: z.string().max(998).optional(),
   Date: z.string().max(200).optional(),
+  TextBody: z.string().max(50000).optional().nullable(),
+  Headers: z.array(z.object({
+    Name: z.string().min(1).max(200),
+    Value: z.string().max(2000)
+  }).passthrough()).max(100).optional(),
   Attachments: z.array(z.object({
     Name: z.string().min(1).max(255),
     ContentType: z.string().max(200),
@@ -44,6 +49,11 @@ export const ResendInboundSchema = z.object({
     from: z.string().max(254).optional(),
     to: z.array(z.string().trim().email().max(254)).min(1).max(50),
     subject: z.string().max(998).optional(),
+    text: z.string().max(50000).optional().nullable(),
+    headers: z.array(z.object({
+      name: z.string().min(1).max(200),
+      value: z.string().max(2000)
+    }).passthrough()).max(100).optional(),
     attachments: z.array(z.object({
       id: z.string().min(1).max(255),
       filename: z.string().min(1).max(255),
