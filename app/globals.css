@@ -2268,3 +2268,23 @@ main[class*="shell"]{background-color:#f5f7fa;color:#152235}
   .security-data-note { padding: 19px; }
   .security-footer { flex-direction: column; align-items: flex-start; }
 }
+
+
+/* Conservative near-entity signals in the source reconciliation matrix */
+.workbench-comparison-table tr.has-near-match td {
+  background: rgba(229,201,138,.055);
+  color: #e5c98e;
+}
+.workbench-comparison-table tr.has-near-match th {
+  color: #e5c98e;
+}
+.workbench-match-label {
+  display: block;
+  margin-top: 4px;
+  color: #d7b978;
+  font-size: 7px;
+  font-weight: 750;
+  line-height: 1.4;
+  letter-spacing: .25px;
+}
+.comparison-dot-near { background: #d7b978; }
