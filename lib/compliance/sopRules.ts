@@ -87,7 +87,9 @@ function appliesToClient(rule: SopRule, documents: SopDocument[]): boolean {
  */
 export function evaluateSopRules(rules: SopRule[], documents: SopDocument[]): SopFinding[] {
   const stableDocuments = [...documents].sort((left, right) => left.id.localeCompare(right.id));
-  const activeRules = rules.filter((rule) => rule.active && appliesToClient(rule, stableDocuments));
+  const activeRules = rules
+    .filter((rule) => rule.active && appliesToClient(rule, stableDocuments))
+    .sort((left, right) => left.id.localeCompare(right.id));
   const findings: SopFinding[] = [];
 
   for (const rule of activeRules) {
