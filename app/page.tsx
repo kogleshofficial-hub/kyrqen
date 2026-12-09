@@ -48,7 +48,7 @@ export default function HomePage() {
         <nav className="site-nav" aria-label="Main navigation">
           <a href="#platform">Platform</a>
           <a href="#workflow">Workflow</a>
-          <a href="#security">Security</a>
+          <Link href="/security">Security</Link>
         </nav>
         <div className="header-actions">
           <Link className="button button-quiet" href="/login">Sign in</Link>
@@ -135,6 +135,7 @@ export default function HomePage() {
       <footer className="site-footer container">
         <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
         <span>Freight paperwork, made operational.</span>
+        <Link href="/security">Security and data handling</Link>
         <span>© {new Date().getFullYear()} Kyrqen</span>
       </footer>
     </main>
