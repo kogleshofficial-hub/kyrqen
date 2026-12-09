@@ -36,7 +36,7 @@ export type DeterministicPdfParseResult = Omit<BaseParse, "extraction" | "fieldE
     }>;
   };
   fieldEvidence: Record<string, ResolvedFieldEvidence>;
-  /** Native PDF text plus local OCR text. Only sent to configured providers. */
+  /** Native PDF text plus local OCR text, retained for deterministic parsing. */
   text: string;
   totalPages: number;
   textCharacters: number;
@@ -145,7 +145,7 @@ export async function parseFreightPdfDeterministically(
   });
 
   if (pdf.numPages < 1 || pdf.numPages > MAX_PDF_PAGES) {
-    throw new Error("PDF_PAGE_LIMIT: Kyrqen accepts PDFs with 1–40 pages in this release.");
+    throw new Error("PDF_PAGE_LIMIT: Kyrqen accepts PDFs with 1 to 40 pages in this release.");
   }
 
   const [extracted, positionedPages] = await Promise.all([
