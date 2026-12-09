@@ -139,7 +139,7 @@ export default function CommandPalette() {
     <>
       <button type="button" className={styles.trigger} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
         <span>Quick jump</span>
-        <kbd>Ctrl K</kbd>
+        <kbd>⌘K / Ctrl K</kbd>
       </button>
 
       {open ? (
