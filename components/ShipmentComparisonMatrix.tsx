@@ -1,6 +1,7 @@
 "use client";
 
 import type { DraftPacketDocument } from "@/components/DraftReviewWorkbench";
+import { compareEntityNames } from "@/lib/compliance/entityMatching";
 
 type Props = {
   documents: DraftPacketDocument[];
@@ -17,12 +18,21 @@ const FIELDS: MatrixField[] = [
   { key: "origin_port", label: "Port of loading" },
   { key: "destination_port", label: "Port of discharge" },
   { key: "incoterms", label: "Incoterms" },
+  { key: "vessel_or_flight_number", label: "Vessel / flight" },
+  { key: "transport_mode", label: "Transport mode" },
+  { key: "country_of_origin", label: "Country of origin" },
   { key: "container_numbers", label: "Container numbers" },
+  { key: "seal_numbers", label: "Seal numbers" },
   { key: "gross_weight", label: "Gross weight" },
+  { key: "weight_unit", label: "Gross-weight unit" },
   { key: "net_weight", label: "Net weight" },
+  { key: "net_weight_unit", label: "Net-weight unit" },
   { key: "package_count", label: "Package count" },
+  { key: "package_unit", label: "Package unit" },
   { key: "measurement_cbm", label: "Volume (CBM)" },
   { key: "declared_value", label: "Declared value" },
+  { key: "declared_currency", label: "Declared currency" },
+  { key: "cargo_description", label: "Cargo description" },
   { key: "hs_codes", label: "HS codes" },
   { key: "bill_of_lading_number", label: "B/L reference" },
   { key: "booking_reference", label: "Booking reference" }
@@ -52,6 +62,7 @@ function valueFor(key: string, data: Record<string, unknown>): string {
   if (key === "shipper") value = data.shipper ?? specific.supplier_name ?? specific.manufacturer_name;
   if (key === "consignee") value = data.consignee ?? specific.buyer_name;
   if (key === "incoterms") value = data.incoterms ?? data.trade_terms;
+  if (key === "country_of_origin") value = data.country_of_origin ?? data.origin_country ?? specific.country_of_origin;
   if (key === "gross_weight") {
     const unit = data.weight_unit;
     return data.gross_weight === null || data.gross_weight === undefined || data.gross_weight === ""
@@ -74,34 +85,62 @@ function valueFor(key: string, data: Record<string, unknown>): string {
 }
 
 function normalized(value: string): string {
-  return value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+  return value.normalize("NFKC").toUpperCase()
+    .replace(/&/g, " AND ")
+    .replace(/[^A-Z0-9.]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const ENTITY_FIELDS = new Set(["shipper", "consignee", "notify_party"]);
+type MatchStatus = "match" | "near" | "different";
+
+function compareRow(fieldKey: string, values: string[]): { status: MatchStatus; similarity: number | null } {
+  const present = values.map((value) => value.trim()).filter(Boolean);
+  const distinct = new Set(present.map(normalized));
+  if (present.length < 2 || distinct.size <= 1) return { status: "match", similarity: null };
+
+  if (!ENTITY_FIELDS.has(fieldKey)) return { status: "different", similarity: null };
+
+  const comparisons = [];
+  for (let left = 0; left < present.length; left += 1) {
+    for (let right = left + 1; right < present.length; right += 1) {
+      comparisons.push(compareEntityNames(present[left], present[right]));
+    }
+  }
+
+  const minimumSimilarity = Math.min(...comparisons.map((comparison) => comparison.similarity));
+  if (comparisons.every((comparison) => comparison.exact)) {
+    return { status: "match", similarity: 100 };
+  }
+  if (minimumSimilarity >= 72) {
+    return { status: "near", similarity: minimumSimilarity };
+  }
+  return { status: "different", similarity: minimumSimilarity };
 }
 
 export default function ShipmentComparisonMatrix({ documents, valuesByDocument, onInspect }: Props) {
   const columns = documents.slice(0, 5);
-  const rows = FIELDS.map((field) => ({
-    ...field,
-    values: columns.map((document) => {
+  const rows = FIELDS.map((field) => {
+    const values = columns.map((document) => {
       const data = valuesByDocument[document.id] ?? document.extractedData;
       return valueFor(field.key, data);
-    })
-  })).filter((field) => field.values.some(Boolean));
+    });
+    return { ...field, values, ...compareRow(field.key, values) };
+  }).filter((field) => field.values.some(Boolean));
 
-  const flaggedCount = rows.filter((row) => {
-    const present = row.values.map(normalized).filter(Boolean);
-    return new Set(present).size > 1;
-  }).length;
-
+  const nearMatchCount = rows.filter((row) => row.status === "near").length;
+  const flaggedCount = rows.filter((row) => row.status !== "match").length;
   if (!columns.length) return null;
 
   return (
     <section className="workbench-comparison" aria-labelledby="workbench-comparison-title">
       <div className="workbench-section-heading">
         <h2 id="workbench-comparison-title">Cross-document comparison</h2>
-        <span>{flaggedCount} FIELD DIFFERENCE{flaggedCount === 1 ? "" : "S"}</span>
+        <span>{flaggedCount} REVIEW FLAG{flaggedCount === 1 ? "" : "S"} · {nearMatchCount} LIKELY NAME VARIANT{nearMatchCount === 1 ? "" : "S"}</span>
       </div>
       <p className="workbench-comparison-note">
-        Values are shown only when present in the uploaded packet. Differences require source review. They are not automatic corrections.
+        Fields compare up to five source documents. Near-name signals are lexical hints only, not proof of legal identity. Every difference requires source review; Kyrqen never auto-corrects these values.
       </p>
       <div className="workbench-comparison-scroll">
         <table className="workbench-comparison-table">
@@ -118,11 +157,13 @@ export default function ShipmentComparisonMatrix({ documents, valuesByDocument, 
           </thead>
           <tbody>
             {rows.map((row) => {
-              const present = row.values.map(normalized).filter(Boolean);
-              const mismatch = present.length > 1 && new Set(present).size > 1;
               return (
-                <tr key={row.key} className={mismatch ? "has-difference" : ""}>
-                  <th scope="row">{row.label}</th>
+                <tr key={row.key} className={row.status === "different" ? "has-difference" : row.status === "near" ? "has-near-match" : ""}>
+                  <th scope="row">
+                    {row.label}
+                    {row.status === "near" ? <small className="workbench-match-label">LIKELY NAME VARIANT · {row.similarity}%</small> : null}
+                    {row.status === "different" ? <small className="workbench-match-label">VALUES DIFFER</small> : null}
+                  </th>
                   {columns.map((document, index) => {
                     const value = row.values[index];
                     const evidence = document.fieldEvidence[row.key];
@@ -154,6 +195,7 @@ export default function ShipmentComparisonMatrix({ documents, valuesByDocument, 
       </div>
       <div className="workbench-comparison-legend">
         <span><i className="comparison-dot comparison-dot-alert" /> Different values found</span>
+        <span><i className="comparison-dot comparison-dot-near" /> Likely name variant, verify legal identity</span>
         <span><i className="comparison-dot comparison-dot-source" /> Select an underlined value to inspect its source</span>
       </div>
     </section>
