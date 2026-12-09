@@ -41,7 +41,7 @@ const controls = [
     number: "06",
     title: "Source and review history",
     status: "Configured with limits",
-    description: "Document SHA-256 fingerprints, field-level source evidence and append-only review events are recorded. The current event ledger is not a cryptographic hash chain and is not presented as independently tamper-proof."
+    description: "Document SHA-256 fingerprints, field-level source evidence and timestamped review events are recorded. The current event ledger is not a cryptographic hash chain and is not presented as independently tamper-proof."
   }
 ];
 
