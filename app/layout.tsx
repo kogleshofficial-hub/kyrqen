@@ -8,7 +8,7 @@ export const metadata: Metadata = {
     template: "%s | Kyrqen"
   },
   description: "Deterministic freight document verification, source evidence and operator-controlled shipment approval.",
-  metadataBase: new URL("https://kryqen.vercel.app"),
+  metadataBase: new URL("https://kyrqenpro.vercel.app"),
   applicationName: "Kyrqen"
 };
 
