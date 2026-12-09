@@ -124,6 +124,32 @@ function labelForDocument(type: string): string {
   return labels[type] ?? type.replaceAll("_", " ");
 }
 
+/**
+ * Reports only document types explicitly required by the workspace packet checklist.
+ * This function does not infer legal or customs document requirements.
+ */
+export function findMissingExpectedDocuments(
+  expectedDocumentTypes: string[],
+  presentDocuments: ReadonlyArray<Pick<DiscrepancyDocument, "document_type">>
+): string[] {
+  const normalizeType = (value: string) => value.trim().toLowerCase().replace(/[\\s-]+/g, "_");
+  const presentTypes = new Set(
+    presentDocuments
+      .map((document) => normalizeType(document.document_type))
+      .filter(Boolean)
+  );
+  const missingTypes = new Set<string>();
+
+  for (const expectedType of expectedDocumentTypes) {
+    const normalizedType = normalizeType(expectedType);
+    if (normalizedType && !presentTypes.has(normalizedType)) {
+      missingTypes.add(normalizedType);
+    }
+  }
+
+  return [...missingTypes];
+}
+
 function relativeVariancePercent(left: number, right: number): number {
   const denominator = Math.max(Math.abs(left), Math.abs(right));
   return denominator === 0 ? 0 : Math.abs(left - right) / denominator * 100;
