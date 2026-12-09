@@ -2,9 +2,9 @@
 
 **Freight paperwork, made operational.**
 
-Kyrqen is an early-stage document-first workspace for freight operations. It combines auditable local PDF text parsing, optional hosted AI extraction, freight-specific validation and shipment discrepancy checks.
+Kyrqen is an early-stage freight document verification workspace. The intake path uses deterministic local PDF text parsing, browser-side OCR evidence, freight-specific validation and shipment discrepancy checks.
 
-The long-term direction is an intelligence layer for global trade. The current application is a prototype; it is not autonomous customs processing or a certified enterprise freight platform.
+The long-term direction is an intelligence layer for global trade. The current application is an early-stage product. It is not autonomous customs processing or a certified enterprise freight platform.
 
 ## Current capabilities
 
@@ -63,25 +63,17 @@ Open `http://localhost:3000`.
 | `OPENROUTER_API_KEY` | Optional OpenRouter fallback provider | Server-only secret |
 | `NEXT_PUBLIC_APP_URL` | Exact public origin for same-origin checks and auth redirects | Browser-safe |
 
-The current upload route does **not** call Cloudflare Workers AI or OpenAI. It checks `GROQ_API_KEY` and `OPENROUTER_API_KEY`. The old Cloudflare variables in earlier setup notes were stale and are not used by this route.
+The document intake route does not send extracted text to external structured extraction APIs. It uses local deterministic rules and source evidence.\n\nNever put provider keys or a Supabase secret/service-role key in a `NEXT_PUBLIC_` variable. Never commit `.env.local`, paste secrets into issues or send keys in chat.
 
-Never put provider keys or a Supabase secret/service-role key in a `NEXT_PUBLIC_` variable. Never commit `.env.local`, paste secrets into issues or send keys in chat.
+## Deterministic document processing
 
-## How the AI extraction pipeline works
+1. **The source PDF is parsed locally on the application server.** Kyrqen uses `unpdf` to read embedded text. The parser keeps source-line evidence for fields matched by deterministic freight rules.
+2. **Scanned pages are handled in the browser.** Local OCR produces text candidates and page coordinates. Low-text pages remain subject to direct operator inspection.
+3. **Freight rules validate extracted values.** Checks include ISO 6346 container digits, supported reference formats, weight ordering and cross-document discrepancy signals where source values are available.
+4. **The result remains a draft.** Extraction does not create or link a shipment. An authorized operator must review the source and approve through the transactional database gate.
 
-1. **The PDF is parsed locally first.** Kyrqen uses `unpdf` to read the embedded text layer. The current parser supports 1–40 pages and up to 32,000 extracted text characters.
-2. **Local rules create a traceable baseline.** Freight-specific labels and patterns extract fields such as bill-of-lading references, parties, ports, container numbers, weights and trade terms. Source-line evidence is retained for fields matched locally.
-3. **A hosted model is optional.** When configured, Kyrqen sends the extracted PDF text (not the raw PDF bytes) to the selected provider and asks for a strict structured response.
-4. **Groq is attempted first.** The current model ID is `openai/gpt-oss-120b`.
-5. **OpenRouter is the fallback.** The current model route is `openrouter/free`, which selects an available free model compatible with the request.
-6. **Local rules remain the fallback.** If no provider key is configured, or provider extraction fails, Kyrqen keeps the deterministic local result instead of blocking document intake.
-
-When both keys are configured, Groq is tried first. Groq's API is usage-priced; it can incur charges. OpenRouter's free router has changing model availability, rate limits and capacity constraints. “Free” does not mean unlimited or guaranteed availability. Review each provider's current terms, privacy controls, pricing and usage limits before enabling it.
-
-Kyrqen does not train or own the underlying foundation model. It uses external model inference when a provider is configured, with Kyrqen-specific prompts, schema validation and freight rules. Provider results are suggestions that must be checked against the original source document.
-
-**Privacy:** without provider keys, PDF text stays in Kyrqen's server-side parsing path. When a provider key is configured, the extracted text is sent to that provider. Freight documents may contain personal and commercially sensitive information. Do not upload real customer documents unless the organization has authorised the processing and the applicable data-handling terms are in place.
-
+The current intake route does not call external structured extraction providers. Original source files are stored in a private Supabase Storage bucket. Hosting and storage providers remain subject to their service terms and configuration.
+ 
 ## Supabase setup
 
 The `.env.example` contains the Supabase project URL assigned to Kyrqen. Confirm that the dashboard project reference is `mtbbpzxcznywlwfnznhf` before applying migrations.
@@ -104,7 +96,7 @@ In Supabase Auth settings, configure the Site URL and redirect URLs for local de
 
 The route verifies the Supabase user, checks organization membership and role, validates the PDF signature, stores the original in private Storage, calculates a SHA-256 fingerprint, and registers the pending document through an authenticated workspace-scoped database RPC. Authenticated clients do not receive direct document or shipment write privileges. A database trigger serializes and rejects duplicate SHA-256 fingerprints within the same organization across document ingestion paths. Historical duplicate rows are preserved for manual reconciliation; they are not silently deleted.
 
-Scanned/image-only PDFs without an embedded text layer are not automatically OCR-processed in this release. They remain private and require OCR/manual review; Kyrqen must not imply that a scan was successfully read. Larger PDFs must be split into smaller, authorised documents within the published limits.
+Scanned pages are processed with browser-side OCR where supported. OCR output remains a candidate and requires an operator to compare it with the source page. Larger PDFs must be split into smaller, authorised documents within the published limits.
 
 The extraction route never creates or links a shipment. It stores the source PDF, structured extraction and field evidence with review status pending. An authorized owner, admin or operations user must approve the document before the database transaction creates or links a shipment. Supporting trade records (credit notes, purchase orders, proforma invoices, certificates, arrival notices, booking confirmations, shipping instructions and proof-of-delivery records) must first be linked to an existing shipment in the same workspace through a separately authorized database RPC; they cannot create a shipment. Approval is blocked when the extraction is incomplete, required fields are missing, a package count is not a whole number, net weight exceeds gross weight, or a container number fails the ISO 6346 check digit. A rejection does not create a shipment. Existing linked records created before this gate are not automatically removed or rewritten. Do not treat extraction or validation as an authoritative customs, carrier or financial record; an operator must verify the values against the source documents.
 
@@ -127,9 +119,9 @@ Before any real customer pilot, test separate workspaces and users, verify that 
 - The upload throttle is a best-effort database count, not a distributed rate limiter.
 - Extraction is synchronous and intended for small prototype documents, not high-volume ingestion.
 - OCR for scanned/image-only files, malware scanning, durable job queues, retry/dead-letter handling, comprehensive end-to-end tenant-isolation tests and formal incident procedures are not yet implemented.
-- Deterministic parsing currently extracts labelled document fields; line-item extraction is AI-assisted only when a compatible provider is configured. AI line items must be verified against the original invoice or credit note.
-- Provider uptime, rate limits, model availability and inference quality can change.
-- AI output can be wrong. ISO 6346 check digits and discrepancy rules are validation signals, not proof of shipment identity, legal compliance or customs status.
+- Deterministic parsing currently extracts labelled document fields; line-item extraction depends on the local deterministic patterns available for the document format. Verify each extracted row against the original invoice or credit note.
+- Deterministic parsing only identifies fields covered by its current rules. Unrecognized layouts require manual review.
+- Extracted values can be incomplete or incorrect. ISO 6346 check digits and discrepancy rules are validation signals, not proof of shipment identity, legal compliance or customs status.
 - Row-level security and private Storage are important controls; they do not constitute SOC 2 certification or a guarantee of security.
 
 Do not use confidential customer freight documents in development. A pilot involving company data requires the company's written permission, appropriate data-handling terms and an adult/guardian to participate in any formal agreements.
