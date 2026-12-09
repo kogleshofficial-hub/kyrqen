@@ -2288,3 +2288,21 @@ main[class*="shell"]{background-color:#f5f7fa;color:#152235}
   letter-spacing: .25px;
 }
 .comparison-dot-near { background: #d7b978; }
+
+
+.workbench-reject-modal > input {
+  width: 100%;
+  min-height: 34px;
+  padding: 8px 9px;
+  border: 1px solid var(--wb-line);
+  border-radius: 4px;
+  color: #e1e8f0;
+  background: #080e15;
+  font-size: 9px;
+}
+.workbench-reject-modal > textarea {
+  min-height: 190px;
+  max-height: 45vh;
+  resize: vertical;
+  line-height: 1.6;
+}
