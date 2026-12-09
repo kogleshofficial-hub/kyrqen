@@ -68,8 +68,8 @@ const scenarios: Record<ScenarioKey, Scenario> = {
     origin: "Kuala Lumpur, Malaysia",
     destination: "Frankfurt, Germany",
     findingTitle: "Invoice total does not match its line arithmetic",
-    findingDetail: "The invoice line is 240 units × USD 178.00 = USD 42,720.00, but the stated invoice total is USD 42,800.00. The invoice records CIF Frankfurt while the Air Waybill records FCA Kuala Lumpur. Check the contract and named place before amendment.",
-    correctionNotice: "Subject: Invoice and trade-term clarification | DEMO-AIR-0216\n\nPlease verify the Commercial Invoice and Air Waybill for this sample shipment.\n\nInvoice line calculation: 240 units x USD 178.00 = USD 42,720.00. Stated invoice total: USD 42,800.00. Please confirm the correct line values, charges and invoice total.\nCommercial Invoice Incoterm: CIF Frankfurt. Air Waybill reference term: FCA Kuala Lumpur. Confirm the contractual Incoterm, edition and named place, then issue corrected source documents if required.\n\nThis is a sample message using fictional shipment data.",
+    findingDetail: "The invoice line is 240 units × USD 178.00 = USD 42,720.00, but the stated invoice total is USD 42,800.00. The invoice records CPT Frankfurt while the Air Waybill records FCA Kuala Lumpur. Check the contract and named place before amendment.",
+    correctionNotice: "Subject: Invoice and trade-term clarification | DEMO-AIR-0216\n\nPlease verify the Commercial Invoice and Air Waybill for this sample shipment.\n\nInvoice line calculation: 240 units x USD 178.00 = USD 42,720.00. Stated invoice total: USD 42,800.00. Please confirm the correct line values, charges and invoice total.\nCommercial Invoice Incoterm: CPT Frankfurt. Air Waybill reference term: FCA Kuala Lumpur. Confirm the contractual Incoterm, edition and named place, then issue corrected source documents if required.\n\nThis is a sample message using fictional shipment data.",
     documents: [
       {
         code: "AWB", name: "air-waybill.pdf", lineNumber: 9,
@@ -82,11 +82,11 @@ const scenarios: Record<ScenarioKey, Scenario> = {
       },
       {
         code: "CI", name: "commercial-invoice.pdf", lineNumber: 16,
-        rawLine: "240 PCS x USD 178.00 = USD 42,720.00 | INVOICE TOTAL: USD 42,800.00 | CIF FRANKFURT",
+        rawLine: "240 PCS x USD 178.00 = USD 42,720.00 | INVOICE TOTAL: USD 42,800.00 | CPT FRANKFURT",
         fields: [
           { label: "LINE EXTENSION", value: "USD 42,720.00", tone: "warning" },
           { label: "INVOICE TOTAL", value: "USD 42,800.00", tone: "warning" },
-          { label: "INCOTERM", value: "CIF FRANKFURT", tone: "warning" }
+          { label: "INCOTERM", value: "CPT FRANKFURT", tone: "warning" }
         ]
       },
       {
@@ -107,7 +107,7 @@ const scenarios: Record<ScenarioKey, Scenario> = {
     origin: "Port Klang, Malaysia",
     destination: "Rotterdam, Netherlands",
     findingTitle: "Displayed deterministic checks passed",
-    findingDetail: "The sample container check digit is valid. Gross and net weights are ordered correctly. The displayed shipment references, parties, weights and Incoterms match across the sample documents. Operator sign-off is still required. This is not customs clearance.",
+    findingDetail: "The sample container check digit is valid. Gross and net weights are ordered correctly. The invoice line extension equals the stated total. The Incoterm shown is consistent in the displayed source lines. Operator sign-off is still required. This is not customs clearance.",
     correctionNotice: null,
     documents: [
       {
