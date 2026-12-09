@@ -16,6 +16,13 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
+function sopRulesTableMissing(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return error.code === "42P01"
+    || error.code === "PGRST205"
+    || (/organization_sop_rules/i.test(error.message ?? "") && /(not find|does not exist|schema cache)/i.test(error.message ?? ""));
+}
+
 function normalizeReference(value: unknown): string {
   return typeof value === "string"
     ? value.trim().toUpperCase().replace(/[\s-]+/g, "")
@@ -199,9 +206,10 @@ export default async function DraftReviewPage({
       .limit(150)
   ]);
   const sopRules = (sopRulesResult.data ?? []) as SopRule[];
+  const sopRulesUnavailable = sopRulesTableMissing(sopRulesResult.error);
   const reconciliationUnavailable = associationLookupFailed
     || Boolean(linkedDocumentsResult.error)
-    || Boolean(sopRulesResult.error);
+    || (Boolean(sopRulesResult.error) && !sopRulesUnavailable);
 
   const statusMessage = query.scan_review === "recorded"
     ? "Scan-page inspection was recorded in the audit log. Shipment approval remains a separate decision."
@@ -239,6 +247,7 @@ export default async function DraftReviewPage({
       associationAmbiguous={associationAmbiguous}
       reconciliationUnavailable={reconciliationUnavailable}
       sopRules={sopRules}
+      sopRulesUnavailable={sopRulesUnavailable}
       reviewMessage={statusMessage}
       errorMessage={errorMessage}
     />
