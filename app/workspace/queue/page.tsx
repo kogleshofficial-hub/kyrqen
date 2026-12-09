@@ -163,8 +163,8 @@ export default async function OperationalQueuePage({
   const rows: QueueRow[] = documents.map((document) => {
     const extraction = asRecord(document.extracted_data);
     const shipment = document.shipment_id ? shipmentById.get(document.shipment_id) : undefined;
-    const routeOrigin = shipment?.origin_port ?? String(extraction.origin_port ?? extraction.origin_unlocode ?? "—");
-    const routeDestination = shipment?.destination_port ?? String(extraction.destination_port ?? extraction.destination_unlocode ?? "—");
+    const routeOrigin = shipment?.origin_port ?? String(extraction.origin_port ?? extraction.origin_unlocode ?? "Not recorded");
+    const routeDestination = shipment?.destination_port ?? String(extraction.destination_port ?? extraction.destination_unlocode ?? "Not recorded");
     const containers = shipment?.container_numbers?.length ?? strings(extraction.container_numbers).length;
     const reference = shipment?.reference
       ?? shipment?.tracking_number
@@ -264,7 +264,7 @@ export default async function OperationalQueuePage({
           <div className="metric-card"><span>Awaiting review</span><strong>{(pendingResult.count ?? 0).toLocaleString("en-US")}</strong><small>All visible workspace documents</small></div>
           <div className="metric-card"><span>Critical mismatches</span><strong>{(criticalResult.count ?? 0).toLocaleString("en-US")}</strong><small>Open critical findings on linked shipments</small></div>
           <div className="metric-card"><span>Approved today</span><strong>{(approvedResult.count ?? 0).toLocaleString("en-US")}</strong><small>Today, Malaysia time</small></div>
-          <div className="metric-card"><span>Avg. time to approval</span><strong>{average === null ? "—" : average < 60 ? Math.round(average) + "s" : Math.floor(average / 60) + "m " + Math.round(average % 60) + "s"}</strong><small>Upload → approval duration · latest 100 approvals</small></div>
+          <div className="metric-card"><span>Avg. time to approval</span><strong>{average === null ? "Not recorded" : average < 60 ? Math.round(average) + "s" : Math.floor(average / 60) + "m " + Math.round(average % 60) + "s"}</strong><small>Upload → approval duration · latest 100 approvals</small></div>
         </div>
 
         <section className="panel queue-panel">
