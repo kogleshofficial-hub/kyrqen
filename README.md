@@ -56,7 +56,9 @@ Open `http://localhost:3000`.
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key; RLS remains mandatory | Browser-safe |
 | `NEXT_PUBLIC_APP_URL` | Exact public origin for same-origin checks and auth redirects | Browser-safe |
 
-The document intake route does not send extracted text to external structured extraction APIs. It uses local deterministic rules and source evidence.\n\nNever put provider keys or a Supabase secret/service-role key in a `NEXT_PUBLIC_` variable. Never commit `.env.local`, paste secrets into issues or send keys in chat.
+The document intake route does not send extracted text to external structured extraction APIs. It uses local deterministic rules and source evidence.
+
+Never place a Supabase secret or service-role key in a `NEXT_PUBLIC_` variable. Never commit `.env.local`, paste secrets into issues or send keys in chat.
 
 ## Deterministic document processing
 
