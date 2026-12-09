@@ -766,7 +766,7 @@ export default function DraftReviewWorkbench(props: Props) {
         ) : null}
         {isEdited ? (
           <button type="button" className="workbench-reset-field" onClick={() => resetField(field.key)}>
-            Reset to AI draft
+            Reset to extracted values
           </button>
         ) : null}
       </div>
@@ -1197,7 +1197,7 @@ export default function DraftReviewWorkbench(props: Props) {
               ))}
               {props.canOverride ? (
                 <label>
-                  Owner/admin override reason (10–2000 characters)
+                  Owner/admin override reason (10 to 2,000 characters)
                   <textarea value={overrideReason} onChange={(event) => setOverrideReason(event.target.value)} minLength={10} maxLength={2000} rows={2} placeholder="Explain how the physical container marking was verified." />
                 </label>
               ) : (
@@ -1271,7 +1271,7 @@ export default function DraftReviewWorkbench(props: Props) {
       </div>
 
       <footer className="workbench-shortcut-bar">
-        <span><kbd>1–3</kbd> Switch document</span>
+        <span><kbd>1 to 3</kbd> Switch document</span>
         <span><kbd>Alt</kbd> + <kbd>N</kbd> Next flagged field</span>
         <span><kbd>⌘</kbd> + <kbd>Enter</kbd> Approve shipment</span>
         <span className="workbench-shortcut-note">Draft edits are saved separately from the shipment approval transaction.</span>
@@ -1300,7 +1300,7 @@ export default function DraftReviewWorkbench(props: Props) {
                 required
                 placeholder="Explain what is incorrect, incomplete or unsupported by the source documents."
               />
-              <small>10–2000 characters. The reason is recorded in the document audit log.</small>
+              <small>10 to 2,000 characters. The reason is recorded in the document audit log.</small>
               <div className="workbench-modal-actions">
                 <button type="button" className="workbench-reject-cancel" onClick={() => setRejectionOpen(false)}>Cancel</button>
                 <button type="submit" className="workbench-reject-confirm" disabled={rejectionReason.trim().length < 10}>Confirm rejection</button>
