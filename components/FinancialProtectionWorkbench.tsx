@@ -218,7 +218,7 @@ export default function FinancialProtectionWorkbench(props: Props) {
   }
 
   async function deactivateRiskRule(ruleId: string) {
-    const reason = window.prompt("Record why this trade-risk source entry is being deactivated (10–1,000 characters).");
+    const reason = window.prompt("Record why this trade-risk source entry is being deactivated (10 to 1,000 characters).");
     if (!reason || reason.trim().length < 10) {
       setError("A deactivation reason of at least 10 characters is required.");
       return;
@@ -560,7 +560,7 @@ export default function FinancialProtectionWorkbench(props: Props) {
 
       <section className="protection-section" aria-labelledby="tariff-assistant-title">
         <div className="protection-heading">
-          <div><div className="eyebrow">04 / TARIFF-BOUND SUGGESTIONS</div><h2 id="tariff-assistant-title">HS classification assistant</h2></div>
+          <div><div className="eyebrow">04 / TARIFF-BOUND SUGGESTIONS</div><h2 id="tariff-assistant-title">HS tariff reference checker</h2></div>
           <span>{props.tariffEntries.length} catalogue sample row(s) visible</span>
         </div>
         <div className="protection-grid">
