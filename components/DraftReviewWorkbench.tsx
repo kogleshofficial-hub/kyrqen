@@ -929,7 +929,7 @@ export default function DraftReviewWorkbench(props: Props) {
   async function copyCorrectionDraftToClipboard() {
     if (!correctionDraft) return;
     try {
-      await navigator.clipboard.writeText("Subject: " + correctionDraft.subject + "\\n\\n" + correctionDraft.body);
+      await navigator.clipboard.writeText("Subject: " + correctionDraft.subject + "\n\n" + correctionDraft.body);
       setCorrectionCopyState("Correction request copied. Confirm the source documents and recipient before sending.");
     } catch {
       setCorrectionCopyState("Clipboard access is unavailable. Select the draft text and copy it manually.");
