@@ -37,6 +37,12 @@ export type SopFinding = {
   observed: Record<string, unknown>;
 };
 
+export function sopWarningsAcknowledgementFingerprint(findings: SopFinding[]): string {
+  return JSON.stringify(findings
+    .filter((finding) => finding.severity === "warning")
+    .map((finding) => ({ ruleId: finding.ruleId, observed: finding.observed })));
+}
+
 function normalized(value: unknown): string {
   return typeof value === "string"
     ? value.normalize("NFKC").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
