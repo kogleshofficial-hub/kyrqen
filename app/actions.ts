@@ -563,9 +563,24 @@ async function preflightClientSopRules(
     return "unavailable";
   }
 
+  const sourceExtraction = isJsonObject(sourceDocument.extracted_data) ? sourceDocument.extracted_data : {};
+  const matchingPacketDocuments = packetDocuments.filter((document) =>
+    document.id === documentId
+    || sharesSopPacketIdentity(
+      sourceExtraction,
+      isJsonObject(document.extracted_data) ? document.extracted_data : {}
+    )
+  );
+
+  // Do not let a caller add unrelated same-tenant documents to satisfy a client rule.
+  if (matchingPacketDocuments.length !== packetDocuments.length
+    || !matchingPacketDocuments.some((document) => document.id === documentId)) {
+    return "unavailable";
+  }
+
   const findings = evaluateSopRules(
     (rulesResult.data ?? []) as SopRule[],
-    packetDocuments.map((document) => ({
+    matchingPacketDocuments.map((document) => ({
       id: document.id,
       fileName: document.file_name,
       documentType: document.document_type,
