@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import SourcePdfViewer from "@/components/SourcePdfViewer";
 import {
   decideFieldCorrectionAction,
@@ -100,7 +100,7 @@ const GROUPS: Array<{ title: string; keys: string[] }> = [
   {
     title: "Equipment & cargo",
     keys: [
-      "container_numbers", "gross_weight", "weight_unit", "net_weight",
+      "container_numbers", "seal_numbers", "gross_weight", "weight_unit", "net_weight",
       "net_weight_unit", "package_count", "package_unit", "measurement_cbm",
       "cargo_description", "hs_codes"
     ]
@@ -147,6 +147,21 @@ function displayValue(value: unknown, key: string, data: Record<string, unknown>
     return value.toLocaleString("en-US");
   }
   return String(value);
+}
+
+function comparisonKey(value: unknown): string {
+  const values = Array.isArray(value) ? value : [value];
+  return values.map((item) => String(item ?? "")
+    .normalize("NFKD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9.]+/g, " ")
+    .trim()
+    .replace(/\\s+/g, " "))
+    .filter(Boolean)
+    .sort()
+    .join("|");
 }
 
 function jsonForCorrection(value: unknown): string {
@@ -226,6 +241,22 @@ export function ShipmentReviewWorkbench({
         finding.source_document_ids.includes(selectedDocument.id) || !finding.source_document_ids.length
       )
     : findings;
+
+  const matrixGroups = GROUPS.map((group) => ({
+    title: group.title,
+    fields: group.keys.filter((key) => documents.some((document) => {
+      const value = document.extracted_data?.[key];
+      return value !== null && value !== undefined && value !== "";
+    }))
+  })).filter((group) => group.fields.length > 0);
+
+  function selectMatrixCell(documentId: string, fieldKey: string) {
+    const document = documents.find((item) => item.id === documentId);
+    if (!document) return;
+    setSelectedDocumentId(document.id);
+    setSelectedField(fieldKey);
+    setProposedValue(jsonForCorrection(document.extracted_data?.[fieldKey]));
+  }
 
   function selectDocument(nextId: string) {
     setSelectedDocumentId(nextId);
@@ -340,6 +371,84 @@ export function ShipmentReviewWorkbench({
           <span className="review-keyboard-hint">J / K next finding · E correction draft</span>
         </div>
       </div>
+
+      {documents.length > 1 ? (
+        <section className="review-matrix-panel" aria-labelledby="review-matrix-title">
+          <div className="review-matrix-heading">
+            <div>
+              <span className="review-kicker">PACKET RECONCILIATION</span>
+              <h2 id="review-matrix-title">Cross-document matrix</h2>
+              <p>Compare extracted values across the linked source files. Select any populated cell to open its document and stored evidence anchor.</p>
+            </div>
+            <span className="review-source-count">{documents.length} SOURCES</span>
+          </div>
+          <div className="review-matrix-scroll" role="region" aria-label="Scrollable cross-document comparison" tabIndex={0}>
+            <table className="review-matrix-table">
+              <thead>
+                <tr>
+                  <th scope="col">FIELD</th>
+                  {documents.map((document) => (
+                    <th scope="col" key={document.id}>
+                      <span>{documentTypeLabel(document.document_type)}</span>
+                      <small title={document.file_name}>{document.file_name}</small>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {matrixGroups.map((group) => (
+                  <Fragment key={group.title}>
+                    <tr className="review-matrix-group-row">
+                      <th scope="rowgroup" colSpan={documents.length + 1}>{group.title}</th>
+                    </tr>
+                    {group.fields.map((fieldKey) => {
+                      const present = documents.map((document) => document.extracted_data?.[fieldKey])
+                        .filter((value) => value !== null && value !== undefined && value !== "");
+                      const hasVariance = new Set(present.map(comparisonKey)).size > 1;
+                      return (
+                        <tr key={fieldKey} className={hasVariance ? "review-matrix-row has-variance" : "review-matrix-row"}>
+                          <th scope="row">
+                            <span>{FIELD_LABELS[fieldKey] ?? readable(fieldKey)}</span>
+                            {hasVariance ? <small>VALUES DIFFER</small> : null}
+                          </th>
+                          {documents.map((document) => {
+                            const value = document.extracted_data?.[fieldKey];
+                            const missing = value === null || value === undefined || value === "";
+                            const fieldEvidence = document.field_evidence?.[fieldKey] as EvidenceRecord | undefined;
+                            const active = selectedDocumentId === document.id && selectedField === fieldKey;
+                            return (
+                              <td key={document.id}>
+                                {missing ? (
+                                  <span className="review-matrix-missing">Not present</span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className={active ? "review-matrix-cell is-selected" : "review-matrix-cell"}
+                                    onClick={() => selectMatrixCell(document.id, fieldKey)}
+                                    aria-label={"Inspect " + FIELD_LABELS[fieldKey] + " in " + document.file_name}
+                                  >
+                                    <strong>{displayValue(value, fieldKey, document.extracted_data ?? {})}</strong>
+                                    <small>{typeof fieldEvidence?.page_number === "number"
+                                      ? "Page " + fieldEvidence.page_number + (fieldEvidence.line_number ? " · line " + fieldEvidence.line_number : "")
+                                      : fieldEvidence?.line_number
+                                        ? "Source line " + fieldEvidence.line_number + " · page unresolved"
+                                        : "No stored page anchor"}</small>
+                                  </button>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="review-matrix-footnote">“Values differ” is a comparison signal, not a determination of which document is authoritative. Missing values are not treated as verified.</div>
+        </section>
+      ) : null}
 
       <div className="review-workbench-grid">
         <section className="review-source-panel">
