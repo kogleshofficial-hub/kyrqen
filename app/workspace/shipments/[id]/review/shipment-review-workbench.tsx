@@ -258,11 +258,15 @@ export function ShipmentReviewWorkbench({
       if (typeof payload.subject !== "string" || typeof payload.body !== "string") {
         throw new Error("The correction request response was incomplete.");
       }
+      const differences = Array.isArray(payload.differences) ? payload.differences : [];
+      if (!differences.length) {
+        throw new Error("No supported field differences were found across the stored source documents. Inspect the original PDFs and create a request manually if needed.");
+      }
       setAmendmentDraft({
         subject: payload.subject,
         body: payload.body,
         disclaimer: typeof payload.disclaimer === "string" ? payload.disclaimer : "Unsent draft. Verify the source documents and recipient before sending.",
-        differences: Array.isArray(payload.differences) ? payload.differences : []
+        differences
       });
     } catch (error) {
       setAmendmentError(error instanceof Error ? error.message : "The correction request draft could not be generated.");
