@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { dynamicTable } from "@/lib/supabase/dynamic";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -110,7 +111,7 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
-  const { data, error } = await admin.from("organization_sop_rules").insert({
+  const { data, error } = await dynamicTable(admin, "organization_sop_rules").insert({
     organization_id: input.organizationId,
     name: input.name,
     client_field: input.clientField,
@@ -141,13 +142,14 @@ export async function DELETE(request: Request) {
   if ("response" in auth) return auth.response;
 
   const admin = createAdminClient();
-  const { error, count } = await admin.from("organization_sop_rules")
-    .delete({ count: "exact" })
+  const { data, error } = await dynamicTable(admin, "organization_sop_rules")
+    .delete()
     .eq("organization_id", parsed.data.organizationId)
-    .eq("id", parsed.data.ruleId);
+    .eq("id", parsed.data.ruleId)
+    .select("id");
 
   if (error) return NextResponse.json({ error: "The SOP rule could not be deleted." }, { status: 500 });
-  if (count === 0) return NextResponse.json({ error: "The SOP rule was not found." }, { status: 404 });
+  if (!data?.length) return NextResponse.json({ error: "The SOP rule was not found." }, { status: 404 });
 
   return NextResponse.json({ deleted: true }, {
     headers: { "Cache-Control": "private, no-store" }
