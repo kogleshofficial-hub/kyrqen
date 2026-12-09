@@ -80,13 +80,7 @@ export default function CommandPalette() {
   }, [open]);
 
   useEffect(() => {
-    if (!open || query.trim().length < 2) {
-      setSearchResults([]);
-      setSearchError("");
-      setPartial(false);
-      setLoading(false);
-      return;
-    }
+    if (!open || query.trim().length < 2) return;
 
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
@@ -133,7 +127,15 @@ export default function CommandPalette() {
 
   return (
     <>
-      <button type="button" className={styles.trigger} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
+      <button type="button" className={styles.trigger} onClick={() => {
+        setQuery("");
+        setSearchResults([]);
+        setSearchError("");
+        setPartial(false);
+        setLoading(false);
+        setActiveIndex(0);
+        setOpen(true);
+      }} aria-haspopup="dialog" aria-expanded={open}>
         <span>Quick jump</span>
         <kbd>⌘K / Ctrl K</kbd>
       </button>
