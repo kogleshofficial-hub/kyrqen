@@ -58,7 +58,7 @@ export default function HomePage() {
 
       <section className="hero container">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="status-dot" /> FREIGHT DOCUMENT INTELLIGENCE</div>
+          <div className="eyebrow"><span className="status-dot" /> FREIGHT DOCUMENT CONTROL</div>
           <h1>Freight paperwork.<br /><span>Made operational.</span></h1>
           <p className="hero-lede">
             Turn freight documents into structured shipment drafts. Review the source, resolve discrepancies and keep the final shipment decision with an authorized operator.
@@ -82,7 +82,7 @@ export default function HomePage() {
 
       <section className="section container" id="workflow">
         <div className="section-heading">
-          <div><div className="eyebrow">FROM DOCUMENT TO DECISION</div><h2>Make freight information<br /><span>work like a system.</span></h2></div>
+          <div><div className="eyebrow">FROM DOCUMENT TO DECISION</div><h2>Put every shipment packet<br /><span>through one control path.</span></h2></div>
           <p>Trade operations run on documents. Kyrqen gives each packet a structured review path while keeping uncertain values visibly separate from approved operational data.</p>
         </div>
         <div className="capability-grid">
@@ -127,8 +127,8 @@ export default function HomePage() {
       </section>
 
       <section className="closing-cta container">
-        <div className="eyebrow">THE NEXT OPERATING LAYER FOR GLOBAL TRADE</div>
-        <h2>Start with the documents.<br /><span>Build toward intelligence.</span></h2>
+        <div className="eyebrow">DETERMINISTIC FREIGHT DOCUMENT VERIFICATION</div>
+        <h2>Start with the documents.<br /><span>Build on verified records.</span></h2>
         <Link className="button button-primary button-large" href="/signup">Create your Kyrqen workspace <span aria-hidden="true">↗</span></Link>
       </section>
 
