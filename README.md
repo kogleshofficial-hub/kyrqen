@@ -17,8 +17,6 @@ The long-term direction is an intelligence layer for global trade. The current a
 - Local PDF text extraction using `unpdf`, followed by deterministic freight-field parsing and page/line evidence.
 - Heading and file-name classification for Bills of Lading, Consignment Notes, Delivery Orders, Air Waybills, Commercial Invoices, Packing Lists and Customs Declarations.
 - Label-driven fields for credit notes, purchase orders, proforma invoices, certificates of origin, arrival notices, booking confirmations, shipping instructions and proof-of-delivery records.
-- AI-assisted commercial line-item candidates and document-specific fields when a compatible provider is configured.
-- Optional structured AI extraction through Groq or OpenRouter.
 - ISO 6346 container-number check-digit validation.
 - Cross-document discrepancy checks for mismatched parties and numeric fields.
 - Explicit human approval/rejection status for each extracted document.
