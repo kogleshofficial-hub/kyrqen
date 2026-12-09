@@ -13,7 +13,7 @@ export type SopRule = {
   target_document_type: string | null;
   target_field: string | null;
   expected_text: string | null;
-  max_variance_pct: number | null;
+  max_variance_pct: number | string | null;
   severity: "blocking" | "warning";
   active: boolean;
 };
@@ -152,7 +152,12 @@ export function evaluateSopRules(rules: SopRule[], documents: SopDocument[]): So
       continue;
     }
 
-    if (rule.rule_type === "weight_variance_max_percent" && typeof rule.max_variance_pct === "number") {
+    if (rule.rule_type === "weight_variance_max_percent") {
+      const allowedVariancePct = typeof rule.max_variance_pct === "number"
+        ? rule.max_variance_pct
+        : Number(rule.max_variance_pct);
+      if (!Number.isFinite(allowedVariancePct) || allowedVariancePct <= 0) continue;
+
       const weights = documents.flatMap((document) => {
         const value = kilograms(document.extractedData.gross_weight, document.extractedData.weight_unit);
         return value === null ? [] : [{
@@ -165,7 +170,7 @@ export function evaluateSopRules(rules: SopRule[], documents: SopDocument[]): So
       const minimum = Math.min(...weights.map((entry) => entry.grossWeightKg));
       const maximum = Math.max(...weights.map((entry) => entry.grossWeightKg));
       const variancePct = minimum > 0 ? ((maximum - minimum) / minimum) * 100 : 0;
-      if (variancePct > rule.max_variance_pct) {
+      if (variancePct > allowedVariancePct) {
         findings.push({
           ruleId: rule.id,
           ruleName: rule.name,
@@ -177,7 +182,7 @@ export function evaluateSopRules(rules: SopRule[], documents: SopDocument[]): So
           targetField: "gross_weight",
           observed: {
             maximumVariancePct: Number(variancePct.toFixed(4)),
-            allowedVariancePct: rule.max_variance_pct,
+            allowedVariancePct,
             weights
           }
         });
