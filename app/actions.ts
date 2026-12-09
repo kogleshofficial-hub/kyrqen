@@ -8,6 +8,8 @@ import { runShipmentDiscrepancyAudit } from "@/lib/compliance/discrepancyEngine"
 import { compareShipmentPacket, type ExtractedDoc } from "@/src/lib/freight-validation";
 import { validateIso6346Container } from "@/src/lib/freight-validation";
 import type { Json } from "@/types/database.types";
+import { dynamicTable } from "@/lib/supabase/dynamic";
+import { evaluateSopRules, sopWarningsAcknowledgementFingerprint, type SopRule } from "@/lib/compliance/sopRules";
 
 function makeSlug(name: string) {
   const base = name
@@ -456,6 +458,76 @@ async function persistDraftPacket(
   return { ok: true };
 }
 
+async function preflightClientSopRules(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  documentId: string,
+  packetDrafts: DraftPacketSaveInput[] | null,
+  warningAcknowledgement: string
+): Promise<"clear" | "blocked" | "unavailable"> {
+  const { data: sourceDocument, error: sourceError } = await supabase
+    .from("documents")
+    .select("id, organization_id")
+    .eq("id", documentId)
+    .maybeSingle();
+
+  if (sourceError || !sourceDocument) return "unavailable";
+
+  const rulesResult = await dynamicTable(supabase, "organization_sop_rules")
+    .select("id, name, client_field, client_value, rule_type, target_document_type, target_field, expected_text, max_variance_pct, severity, active")
+    .eq("organization_id", sourceDocument.organization_id)
+    .eq("active", true)
+    .order("created_at", { ascending: false })
+    .limit(150);
+
+  if (rulesResult.error) {
+    const code = String(rulesResult.error.code ?? "");
+    const message = String(rulesResult.error.message ?? "");
+    const ruleSchemaNotInstalled = code === "42P01"
+      || code === "PGRST205"
+      || (/organization_sop_rules/i.test(message) && /(not find|does not exist|schema cache)/i.test(message));
+    // Existing workspaces without the optional SOP migration have no stored SOP rules to bypass.
+    // Once the table exists, all database errors fail closed.
+    return ruleSchemaNotInstalled ? "clear" : "unavailable";
+  }
+
+  const documentIds = [...new Set([
+    documentId,
+    ...(packetDrafts ?? []).map((draft) => draft.documentId)
+  ])];
+
+  const { data: packetDocuments, error: packetError } = await supabase
+    .from("documents")
+    .select("id, file_name, document_type, extracted_data")
+    .eq("organization_id", sourceDocument.organization_id)
+    .in("id", documentIds);
+
+  if (packetError || !packetDocuments || packetDocuments.length !== documentIds.length) {
+    return "unavailable";
+  }
+
+  const findings = evaluateSopRules(
+    (rulesResult.data ?? []) as SopRule[],
+    packetDocuments.map((document) => ({
+      id: document.id,
+      fileName: document.file_name,
+      documentType: document.document_type,
+      extractedData: document.extracted_data && typeof document.extracted_data === "object" && !Array.isArray(document.extracted_data)
+        ? document.extracted_data as Record<string, unknown>
+        : {}
+    }))
+  );
+
+  if (findings.some((finding) => finding.severity === "blocking")) return "blocked";
+
+  const warnings = findings.filter((finding) => finding.severity === "warning");
+  if (warnings.length > 0
+    && warningAcknowledgement !== sopWarningsAcknowledgementFingerprint(warnings)) {
+    return "blocked";
+  }
+
+  return "clear";
+}
+
 export async function saveDraftDocumentAction(formData: FormData) {
   const documentId = String(formData.get("documentId") ?? "");
   const returnTo = reviewReturnPath(formData);
@@ -589,6 +661,15 @@ export async function reviewDocumentAction(formData: FormData) {
     const preflight = await preflightDraftApproval(supabase, documentId);
     if (preflight === "blocked") redirect(returnTo + "?review_error=not_ready");
     if (preflight === "unavailable") redirect(returnTo + "?review_error=failed");
+
+    const sopPreflight = await preflightClientSopRules(
+      supabase,
+      documentId,
+      packetDrafts,
+      String(formData.get("sopWarningAcknowledgement") ?? "")
+    );
+    if (sopPreflight === "blocked") redirect(returnTo + "?review_error=not_ready");
+    if (sopPreflight === "unavailable") redirect(returnTo + "?review_error=failed");
   }
 
   const overrideReason = String(formData.get("overrideReason") ?? "").trim();
