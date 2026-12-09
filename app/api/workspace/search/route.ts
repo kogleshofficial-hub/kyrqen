@@ -143,7 +143,6 @@ export async function GET(request: Request) {
   }
 
   for (const document of (documentResult.data ?? []) as DocumentRow[]) {
-    const linkedShipment = document.shipment_id ? shipmentById.get(document.shipment_id) : null;
     results.push({
       id: "document-" + document.id,
       label: document.file_name,
@@ -153,8 +152,8 @@ export async function GET(request: Request) {
         document.processing_status.replaceAll("_", " ")
       ].join(" · "),
       kind: "document",
-      href: linkedShipment
-        ? "/workspace/shipments/" + linkedShipment.id + "/review"
+      href: document.shipment_id
+        ? "/workspace/shipments/" + document.shipment_id + "/review"
         : "/workspace/review/" + document.id
     });
   }
