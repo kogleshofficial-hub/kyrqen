@@ -86,11 +86,12 @@ function appliesToClient(rule: SopRule, documents: SopDocument[]): boolean {
  * Rules are deterministic client controls, not statutory or customs rules.
  */
 export function evaluateSopRules(rules: SopRule[], documents: SopDocument[]): SopFinding[] {
-  const activeRules = rules.filter((rule) => rule.active && appliesToClient(rule, documents));
+  const stableDocuments = [...documents].sort((left, right) => left.id.localeCompare(right.id));
+  const activeRules = rules.filter((rule) => rule.active && appliesToClient(rule, stableDocuments));
   const findings: SopFinding[] = [];
 
   for (const rule of activeRules) {
-    const matchingDocuments = documents.filter((document) =>
+    const matchingDocuments = stableDocuments.filter((document) =>
       !rule.target_document_type || document.documentType === rule.target_document_type
     );
 
@@ -164,7 +165,7 @@ export function evaluateSopRules(rules: SopRule[], documents: SopDocument[]): So
         : Number(rule.max_variance_pct);
       if (!Number.isFinite(allowedVariancePct) || allowedVariancePct <= 0) continue;
 
-      const weights = documents.flatMap((document) => {
+      const weights = stableDocuments.flatMap((document) => {
         const value = kilograms(document.extractedData.gross_weight, document.extractedData.weight_unit);
         return value === null ? [] : [{
           fileName: document.fileName,
