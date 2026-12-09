@@ -34,6 +34,25 @@ const ResendAttachmentListSchema = z.object({
   }).passthrough()).max(MAX_INBOUND_ATTACHMENTS)
 }).passthrough();
 
+function readHeader(
+  headers: Array<{ Name?: string; Value?: string; name?: string; value?: string }> | undefined,
+  name: string
+): string | null {
+  const target = name.toLowerCase();
+  const match = (headers ?? []).find((header) =>
+    String(header.Name ?? header.name ?? "").trim().toLowerCase() === target
+  );
+  const value = String(match?.Value ?? match?.value ?? "").trim();
+  return value ? value.slice(0, 2000) : null;
+}
+
+function parseReferencesHeader(value: string | null): string[] {
+  if (!value) return [];
+  const parts = value.match(/<[^<>]+>|[^\\s,]+/g) ?? [];
+  return [...new Set(parts.map((part) => part.replace(/^<|>$/g, "").trim().toLowerCase())
+    .filter((part) => part.length > 2 && part.length <= 998 && !/[\\r\\n<>]/.test(part)))].slice(0, 50);
+}
+
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, {
     status,
@@ -244,6 +263,10 @@ export async function POST(request: NextRequest) {
       provider: "resend",
       providerMessageId: providerMessageId(event.data.message_id, event.data.email_id),
       messageIdHeader: event.data.message_id ?? event.data.email_id,
+      internetMessageId: readHeader(event.data.headers, "message-id") ?? event.data.message_id ?? null,
+      inReplyTo: readHeader(event.data.headers, "in-reply-to"),
+      references: parseReferencesHeader(readHeader(event.data.headers, "references")),
+      textBody: event.data.text ?? null,
       sender: event.data.from?.slice(0, 254) ?? null,
       recipients: extractResendRecipientEmails(event),
       subject: event.data.subject?.slice(0, 998) ?? null,
@@ -310,6 +333,10 @@ export async function POST(request: NextRequest) {
     provider: "postmark",
     providerMessageId: providerMessageId(postmark.MessageID, "postmark-message"),
     messageIdHeader: postmark.MessageID,
+    internetMessageId: readHeader(postmark.Headers, "message-id"),
+    inReplyTo: readHeader(postmark.Headers, "in-reply-to"),
+    references: parseReferencesHeader(readHeader(postmark.Headers, "references")),
+    textBody: postmark.TextBody ?? null,
     sender: getPostmarkSender(postmark),
     recipients: extractPostmarkRecipientEmails(postmark),
     subject: postmark.Subject?.slice(0, 998) ?? null,
