@@ -16,6 +16,7 @@ import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
 import { buildDiscrepancyEmailDraft } from "@/lib/intelligence/financial-protection";
 import { buildTradeValidationInput } from "@/lib/compliance/tradeValidationAdapter";
 import { validateTradeRecord } from "@/lib/compliance/tradeValidator";
+import { evaluateSopRules, type SopRule } from "@/lib/compliance/sopRules";
 
 export type DraftEvidence = {
   source_line?: string;
@@ -59,6 +60,7 @@ type Props = {
   reconciliationUnavailable: boolean;
   reviewMessage: string | null;
   errorMessage: string | null;
+  sopRules: SopRule[];
 };
 
 type FieldDefinition = {
@@ -410,6 +412,13 @@ export default function DraftReviewWorkbench(props: Props) {
     observed: finding.observed_values,
     sourceDocumentIds: finding.source_document_ids
   }));
+
+  const sopFindings = evaluateSopRules(props.sopRules, props.documents.map((document) => ({
+    id: document.id,
+    fileName: document.fileName,
+    documentType: document.documentType,
+    extractedData: valuesByDocument[document.id] ?? document.extractedData
+  })));
   const containerNumbers = Array.isArray(activeValues.container_numbers)
     ? activeValues.container_numbers.filter((value): value is string => typeof value === "string")
     : [];
@@ -447,6 +456,7 @@ export default function DraftReviewWorkbench(props: Props) {
     ...currentMissingFields.map((field) => "Missing required field: " + field.replaceAll("_", " ")),
     ...criticalSignals.map((signal) => signal.title + ": " + signal.message),
     ...tradeBlockingFindings.map((finding) => "Trade validation · " + finding.field + ": " + finding.message),
+    ...sopFindings.filter((finding) => finding.severity === "blocking").map((finding) => "Client SOP · " + finding.ruleName + ": " + finding.message),
     ...(props.associationAmbiguous ? ["Shipment association is ambiguous."] : []),
     ...(props.reconciliationUnavailable ? ["Cross-document review data could not be loaded."] : []),
     ...(!props.canReview ? ["Your workspace role is read-only."] : []),
@@ -470,6 +480,7 @@ export default function DraftReviewWorkbench(props: Props) {
     && warningSignals.length === 0
     && tradeValidation.valid
     && tradeWarningFindings.length === 0
+    && sopFindings.length === 0
     && unreviewedScanDocuments.length === 0
     && siblingInvalidContainers.length === 0
     && !props.associationAmbiguous
@@ -483,7 +494,7 @@ export default function DraftReviewWorkbench(props: Props) {
       ? "BLOCKED"
       : activeDraftDirty || activePreflightState?.is_current !== true
         ? "PREFLIGHT REQUIRED"
-        : warningSignals.length > 0 || tradeWarningFindings.length > 0
+        : warningSignals.length > 0 || tradeWarningFindings.length > 0 || sopFindings.length > 0
           ? "NEEDS REVIEW"
           : "READY TO APPROVE";
   useEffect(() => {
@@ -1232,6 +1243,31 @@ export default function DraftReviewWorkbench(props: Props) {
             )) : <p>No deterministic pre-flight issues were detected in the available fields. Human verification is still required.</p>}
             <small>{customsPreflight.disclaimer}</small>
           </section>
+
+          {sopFindings.length ? (
+            <section className="workbench-discrepancy-section">
+              <div className="workbench-section-heading">
+                <h2>Client-specific SOP checks</h2>
+                <span>{sopFindings.length} RULE FINDING{ sopFindings.length === 1 ? "" : "S"}</span>
+              </div>
+              {sopFindings.map((finding) => (
+                <article className={"workbench-discrepancy" + (finding.severity === "blocking" ? " is-critical" : "")} key={finding.ruleId}>
+                  <div className="workbench-discrepancy-heading">
+                    <div><span>{finding.severity === "blocking" ? "CLIENT SOP BLOCKER" : "CLIENT SOP WARNING"}</span><h3>{finding.ruleName}</h3></div>
+                    <span>{finding.severity.toUpperCase()}</span>
+                  </div>
+                  <p>{finding.message}</p>
+                  <div className="workbench-observed-values">
+                    <div><span>CLIENT</span><strong>{finding.clientValue}</strong></div>
+                    {finding.targetDocumentType ? <div><span>DOCUMENT TYPE</span><strong>{finding.targetDocumentType.replaceAll("_", " ")}</strong></div> : null}
+                    {finding.targetField ? <div><span>FIELD</span><strong>{finding.targetField.replaceAll("_", " ")}</strong></div> : null}
+                    <div><span>OBSERVED</span><strong>{displayValue(finding.observed)}</strong></div>
+                  </div>
+                </article>
+              ))}
+              <p className="workbench-comparison-note">These checks are workspace-authored client requirements. They are not statutory customs or carrier regulations.</p>
+            </section>
+          ) : null}
 
           {warningSignals.length || discrepancySignals.length ? (
             <section className="workbench-discrepancy-section">
