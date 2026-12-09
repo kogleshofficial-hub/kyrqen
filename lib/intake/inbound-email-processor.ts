@@ -4,7 +4,6 @@ import { dynamicRpc, dynamicTable } from "@/lib/supabase/dynamic";
 import { parseFreightPdfDeterministically } from "@/lib/extraction/pdfFreightParser";
 import { extractInboundPdfZip } from "./safe-zip";
 import {
-  classifyShipmentMatch,
   extractInboxAliasCandidates,
   extractTenantSlugCandidates,
   parseExplicitShipmentReferences,
