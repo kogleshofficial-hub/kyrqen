@@ -13,6 +13,7 @@ import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
 import SourcePdfViewer from "@/components/SourcePdfViewer";
 import ShipmentComparisonMatrix from "@/components/ShipmentComparisonMatrix";
 import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
+import { buildDiscrepancyEmailDraft } from "@/lib/intelligence/financial-protection";
 import { buildTradeValidationInput } from "@/lib/compliance/tradeValidationAdapter";
 import { validateTradeRecord } from "@/lib/compliance/tradeValidator";
 
@@ -341,6 +342,8 @@ export default function DraftReviewWorkbench(props: Props) {
   }>>({});
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
+  const [correctionDraft, setCorrectionDraft] = useState<ReturnType<typeof buildDiscrepancyEmailDraft> | null>(null);
+  const [correctionCopyState, setCorrectionCopyState] = useState("");
   const commandInputRef = useRef<HTMLInputElement>(null);
   const approvalForm = useRef<HTMLFormElement>(null);
 
@@ -597,6 +600,32 @@ export default function DraftReviewWorkbench(props: Props) {
 
       if (editing) return;
 
+      if (!event.altKey && !event.ctrlKey && !event.metaKey
+        && event.key.toLowerCase() === "e" && discrepancySignals.length > 0) {
+        event.preventDefault();
+        const emailDocuments = props.documents.map((document) => ({
+          id: document.id,
+          fileName: document.fileName,
+          documentType: document.documentType,
+          extractedData: valuesByDocument[document.id] ?? document.extractedData,
+          fieldEvidence: document.fieldEvidence as Record<string, unknown>
+        }));
+        const referenceKeys = [
+          "primary_reference_number", "shipment_reference", "bill_of_lading_number",
+          "booking_reference", "tracking_number"
+        ];
+        const reference = props.documents
+          .map((document) => valuesByDocument[document.id] ?? document.extractedData)
+          .flatMap((values) => referenceKeys.map((key) => values[key]))
+          .find((value) => typeof value === "string" && value.trim()) as string | undefined;
+        setCorrectionDraft(buildDiscrepancyEmailDraft({
+          shipmentReference: reference ?? "reference to be confirmed",
+          documents: emailDocuments
+        }));
+        setCorrectionCopyState("");
+        return;
+      }
+
       if (event.shiftKey && event.key === "Enter") {
         event.preventDefault();
         if (canApprove) approvalForm.current?.requestSubmit();
@@ -670,7 +699,7 @@ export default function DraftReviewWorkbench(props: Props) {
 
     window.addEventListener("keydown", handleKeyboard);
     return () => window.removeEventListener("keydown", handleKeyboard);
-  }, [canApprove, commandOpen, currentMissingFields, discrepancySignals, invalidContainers, activeField, activeDocument, props.documents]);
+  }, [canApprove, commandOpen, currentMissingFields, discrepancySignals, invalidContainers, activeField, activeDocument, props.documents, valuesByDocument]);
 
   async function recordCustomsPreflight() {
     if (activeDraftDirty) {
@@ -897,6 +926,16 @@ export default function DraftReviewWorkbench(props: Props) {
   const serializedValues = JSON.stringify(activeValues);
   const serializedMissing = JSON.stringify(currentMissingFields);
 
+  async function copyCorrectionDraftToClipboard() {
+    if (!correctionDraft) return;
+    try {
+      await navigator.clipboard.writeText("Subject: " + correctionDraft.subject + "\\n\\n" + correctionDraft.body);
+      setCorrectionCopyState("Correction request copied. Confirm the source documents and recipient before sending.");
+    } catch {
+      setCorrectionCopyState("Clipboard access is unavailable. Select the draft text and copy it manually.");
+    }
+  }
+
   return (
     <main className="full-workbench-shell">
       {commandOpen ? (
@@ -984,7 +1023,7 @@ export default function DraftReviewWorkbench(props: Props) {
       </header>
 
       <div className="workbench-shortcut-hint" role="note">
-        <span>KEYBOARD</span> <kbd>J</kbd>/<kbd>K</kbd> flagged fields <span>·</span> <kbd>A</kbd> approve when ready <span>·</span> <kbd>⌘ K</kbd> search packet
+        <span>KEYBOARD</span> <kbd>J</kbd>/<kbd>K</kbd> flagged fields <span>·</span> <kbd>E</kbd> draft correction <span>·</span> <kbd>A</kbd> approve when ready <span>·</span> <kbd>⌘ K</kbd> search packet
       </div>
       {props.reviewMessage ? <div className="workbench-message workbench-message-success" role="status">{props.reviewMessage}</div> : null}
       {props.errorMessage ? <div className="workbench-message workbench-message-error" role="alert">{props.errorMessage}</div> : null}
@@ -1292,6 +1331,26 @@ export default function DraftReviewWorkbench(props: Props) {
         <span className="workbench-shortcut-note">Draft edits are saved separately from the shipment approval transaction.</span>
       </footer>
 
+      {correctionDraft ? (
+        <div className="workbench-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCorrectionDraft(null); }}>
+          <section className="workbench-reject-modal" role="dialog" aria-modal="true" aria-labelledby="correction-draft-title">
+            <button type="button" className="workbench-modal-close" aria-label="Close correction draft" onClick={() => setCorrectionDraft(null)}>×</button>
+            <span>UNSENT AMENDMENT REQUEST</span>
+            <h2 id="correction-draft-title">Draft correction request</h2>
+            <p>This message is generated from the current packet values and stored source evidence. It is not sent automatically and does not change any shipment record.</p>
+            <label htmlFor="correction-draft-subject">Subject</label>
+            <input id="correction-draft-subject" value={correctionDraft.subject} readOnly />
+            <label htmlFor="correction-draft-body">Email / messaging text</label>
+            <textarea id="correction-draft-body" value={correctionDraft.body} readOnly rows={11} />
+            <small>{correctionDraft.differences.length} comparable field difference(s). Confirm the legally correct value, responsible party, recipient and applicable cutoff from the source records before sending.</small>
+            {correctionCopyState ? <p role="status">{correctionCopyState}</p> : null}
+            <div className="workbench-modal-actions">
+              <button type="button" className="workbench-reject-cancel" onClick={() => setCorrectionDraft(null)}>Close</button>
+              <button type="button" className="workbench-reject-confirm" onClick={() => void copyCorrectionDraftToClipboard()}>Copy correction request</button>
+            </div>
+          </section>
+        </div>
+      ) : null}
       {rejectionOpen ? (
         <div className="workbench-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setRejectionOpen(false); }}>
           <section className="workbench-reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-draft-title">
