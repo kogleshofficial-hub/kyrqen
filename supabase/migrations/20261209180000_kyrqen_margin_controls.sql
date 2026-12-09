@@ -32,7 +32,7 @@ create table if not exists public.shipment_financial_charge_items (
     references public.shipments (organization_id, id) on delete cascade,
   constraint shipment_financial_charge_items_document_fk
     foreign key (organization_id, source_document_id)
-    references public.documents (organization_id, id) on delete set null
+    references public.documents (organization_id, id) on delete set null (source_document_id)
 );
 
 create index if not exists idx_financial_charge_items_shipment
@@ -129,7 +129,7 @@ create table if not exists public.shipment_financial_release_decisions (
     references public.shipments (organization_id, id) on delete cascade,
   constraint shipment_financial_release_decisions_credit_fk
     foreign key (organization_id, credit_account_id)
-    references public.organization_customer_credit_accounts (organization_id, id) on delete set null
+    references public.organization_customer_credit_accounts (organization_id, id) on delete set null (credit_account_id)
 );
 
 create index if not exists idx_financial_release_decisions_shipment
