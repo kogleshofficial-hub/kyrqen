@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import SourcePdfViewer from "@/components/SourcePdfViewer";
 import {
   decideFieldCorrectionAction,
@@ -35,6 +35,16 @@ type EvidenceRecord = {
   bounding_box_scope?: "source_line" | null;
   confidence_score?: number | null;
   source_document_id?: string;
+};
+
+type AmendmentDraft = {
+  subject: string;
+  body: string;
+  disclaimer: string;
+  differences: Array<{
+    label: string;
+    documents: Array<{ fileName: string; value: string }>;
+  }>;
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -198,6 +208,10 @@ export function ShipmentReviewWorkbench({
   const extraction = useMemo(() => selectedDocument?.extracted_data ?? {}, [selectedDocument]);
   const [selectedField, setSelectedField] = useState(initialField);
   const [proposedValue, setProposedValue] = useState(() => jsonForCorrection(firstDocument?.extracted_data?.[initialField]));
+  const [amendmentDraft, setAmendmentDraft] = useState<AmendmentDraft | null>(null);
+  const [amendmentBusy, setAmendmentBusy] = useState(false);
+  const [amendmentError, setAmendmentError] = useState("");
+  const [copyStatus, setCopyStatus] = useState("");
   const evidence = selectedDocument?.field_evidence?.[selectedField] as EvidenceRecord | undefined;
 
   const availableFields = useMemo(() => {
@@ -227,6 +241,87 @@ export function ShipmentReviewWorkbench({
     setProposedValue(jsonForCorrection(extraction[key]));
   }
 
+  async function createAmendmentDraft() {
+    if (documents.length < 2 || amendmentBusy) return;
+    setAmendmentBusy(true);
+    setAmendmentError("");
+    setCopyStatus("");
+    try {
+      const response = await fetch("/api/intelligence/discrepancy-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ shipmentId })
+      });
+      const payload = await response.json() as Partial<AmendmentDraft> & { error?: string };
+      if (!response.ok) throw new Error(payload.error || "The correction request draft could not be generated.");
+      if (typeof payload.subject !== "string" || typeof payload.body !== "string") {
+        throw new Error("The correction request response was incomplete.");
+      }
+      setAmendmentDraft({
+        subject: payload.subject,
+        body: payload.body,
+        disclaimer: typeof payload.disclaimer === "string" ? payload.disclaimer : "Unsent draft. Verify the source documents and recipient before sending.",
+        differences: Array.isArray(payload.differences) ? payload.differences : []
+      });
+    } catch (error) {
+      setAmendmentError(error instanceof Error ? error.message : "The correction request draft could not be generated.");
+    } finally {
+      setAmendmentBusy(false);
+    }
+  }
+
+  async function copyAmendmentDraft(kind: "email" | "message") {
+    if (!amendmentDraft) return;
+    const content = kind === "email"
+      ? "Subject: " + amendmentDraft.subject + "\n\n" + amendmentDraft.body
+      : amendmentDraft.body;
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopyStatus(kind === "email" ? "Email draft copied." : "Message copied.");
+    } catch {
+      setCopyStatus("Clipboard access was blocked. Select and copy the draft text manually.");
+    }
+  }
+
+  useEffect(() => {
+    function handleReviewShortcuts(event: KeyboardEvent) {
+      const target = event.target;
+      const editing = target instanceof HTMLElement && (
+        target.isContentEditable
+        || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+      );
+      if (editing || event.altKey || event.ctrlKey || event.metaKey) return;
+
+      const key = event.key.toLowerCase();
+      if (key === "j" || key === "k") {
+        const candidates = openFindings.filter((finding) => Boolean(FIELD_LABELS[finding.field_key]));
+        if (!candidates.length) return;
+        event.preventDefault();
+
+        const currentIndex = candidates.findIndex((finding) =>
+          finding.field_key === selectedField && finding.source_document_ids.includes(selectedDocumentId)
+        );
+        const nextIndex = currentIndex === -1
+          ? key === "j" ? 0 : candidates.length - 1
+          : (currentIndex + (key === "j" ? 1 : -1) + candidates.length) % candidates.length;
+        const nextFinding = candidates[nextIndex];
+        const nextDocument = documents.find((document) => nextFinding.source_document_ids.includes(document.id))
+          ?? selectedDocument;
+        if (!nextDocument) return;
+        setSelectedDocumentId(nextDocument.id);
+        setSelectedField(nextFinding.field_key);
+        setProposedValue(jsonForCorrection(nextDocument.extracted_data?.[nextFinding.field_key]));
+      } else if (key === "e") {
+        event.preventDefault();
+        void createAmendmentDraft();
+      }
+    }
+
+    window.addEventListener("keydown", handleReviewShortcuts);
+    return () => window.removeEventListener("keydown", handleReviewShortcuts);
+  }, [openFindings, selectedField, selectedDocumentId, documents, selectedDocument, shipmentId, amendmentBusy]);
+
   return (
     <div className="review-workbench">
       <div className="review-workbench-topline">
@@ -238,6 +333,7 @@ export function ShipmentReviewWorkbench({
           <span>{openFindings.length} open finding{openFindings.length === 1 ? "" : "s"}</span>
           <span>{currentPendingCorrections.length} pending correction{currentPendingCorrections.length === 1 ? "" : "s"}</span>
           <span>Role: {readable(role)}</span>
+          <span className="review-keyboard-hint">J / K next finding · E correction draft</span>
         </div>
       </div>
 
@@ -451,7 +547,18 @@ export function ShipmentReviewWorkbench({
               <span className="review-kicker">03 / RECONCILIATION</span>
               <h2>Shipment findings</h2>
             </div>
-            <span className="review-source-count">{openFindings.length} OPEN</span>
+            <div className="review-finding-tools">
+              <span className="review-source-count">{openFindings.length} OPEN</span>
+              <button
+                type="button"
+                className="button button-secondary review-email-launch"
+                onClick={() => void createAmendmentDraft()}
+                disabled={amendmentBusy || documents.length < 2}
+                title="Generate an unsent correction request from stored document values and source evidence."
+              >
+                {amendmentBusy ? "Preparing…" : "Draft correction request · E"}
+              </button>
+            </div>
           </div>
           {selectedDocumentFindings.length ? (
             <div className="review-finding-list">
@@ -609,6 +716,34 @@ export function ShipmentReviewWorkbench({
           Review events are append-only at the database layer. The original source PDF, original extraction and each correction proposal are retained as separate records.
         </div>
       </section>
+
+      {amendmentDraft ? (
+        <div className="review-email-overlay" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setAmendmentDraft(null);
+        }}>
+          <section className="review-email-dialog" role="dialog" aria-modal="true" aria-labelledby="review-email-title">
+            <div className="review-email-heading">
+              <div>
+                <span className="review-kicker">UNSENT AMENDMENT DRAFT</span>
+                <h2 id="review-email-title">Correction request</h2>
+              </div>
+              <button type="button" className="button button-secondary" onClick={() => setAmendmentDraft(null)}>Close</button>
+            </div>
+            <p>{amendmentDraft.disclaimer}</p>
+            <label htmlFor="review-email-subject">Subject</label>
+            <input id="review-email-subject" value={amendmentDraft.subject} readOnly />
+            <label htmlFor="review-email-body">Email body</label>
+            <textarea id="review-email-body" value={amendmentDraft.body} readOnly rows={12} />
+            <div className="review-email-actions">
+              <button type="button" className="button button-primary" onClick={() => void copyAmendmentDraft("email")}>Copy email</button>
+              <button type="button" className="button button-secondary" onClick={() => void copyAmendmentDraft("message")}>Copy WhatsApp / WeChat message</button>
+              <span role="status">{copyStatus}</span>
+            </div>
+            <small>Nothing is sent automatically. Confirm the recipient, correct value and applicable document amendment before sending.</small>
+          </section>
+        </div>
+      ) : null}
+      {amendmentError ? <div className="review-email-error" role="alert">{amendmentError}</div> : null}
     </div>
   );
 }
