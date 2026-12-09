@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { dynamicTable } from "@/lib/supabase/dynamic";
+import type { SopRule } from "@/lib/compliance/sopRules";
 import DraftReviewWorkbench, { type DraftEvidence, type DraftPacketDocument } from "@/components/DraftReviewWorkbench";
 
 export const metadata: Metadata = { title: "Shipment draft review" };
@@ -181,14 +183,25 @@ export default async function DraftReviewPage({
   const associationAmbiguous = candidateShipmentIds.size > 1;
   const matchedShipmentId = candidateShipmentIds.size === 1 ? [...candidateShipmentIds][0] : null;
 
-  const linkedDocumentsResult = matchedShipmentId
-    ? await supabase.from("documents")
-        .select("id, document_type, extracted_data")
-        .eq("organization_id", document.organization_id)
-        .eq("shipment_id", matchedShipmentId)
-        .neq("id", document.id)
-    : { data: [], error: null };
-  const reconciliationUnavailable = associationLookupFailed || Boolean(linkedDocumentsResult.error);
+  const [linkedDocumentsResult, sopRulesResult] = await Promise.all([
+    matchedShipmentId
+      ? supabase.from("documents")
+          .select("id, document_type, extracted_data")
+          .eq("organization_id", document.organization_id)
+          .eq("shipment_id", matchedShipmentId)
+          .neq("id", document.id)
+      : Promise.resolve({ data: [], error: null }),
+    dynamicTable(supabase, "organization_sop_rules")
+      .select("id, name, client_field, client_value, rule_type, target_document_type, target_field, expected_text, max_variance_pct, severity, active")
+      .eq("organization_id", document.organization_id)
+      .eq("active", true)
+      .order("created_at", { ascending: false })
+      .limit(150)
+  ]);
+  const sopRules = (sopRulesResult.data ?? []) as SopRule[];
+  const reconciliationUnavailable = associationLookupFailed
+    || Boolean(linkedDocumentsResult.error)
+    || Boolean(sopRulesResult.error);
 
   const statusMessage = query.scan_review === "recorded"
     ? "Scan-page inspection was recorded in the audit log. Shipment approval remains a separate decision."
@@ -225,6 +238,7 @@ export default async function DraftReviewPage({
       canOverride={["owner", "admin"].includes(String(membership.role))}
       associationAmbiguous={associationAmbiguous}
       reconciliationUnavailable={reconciliationUnavailable}
+      sopRules={sopRules}
       reviewMessage={statusMessage}
       errorMessage={errorMessage}
     />
