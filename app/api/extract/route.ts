@@ -321,7 +321,7 @@ function cleanExtractedValue(value: string | null): string | null {
   const cleaned = cleanText(value);
   if (!cleaned) return null;
   const normalized = cleaned
-    .replace(/^[\\[({]+|[\\])}]+$/g, "")
+    .replace(/^[\[{(]+|[\]})]+$/g, "")
     .trim()
     .toLowerCase();
   if (new Set([
