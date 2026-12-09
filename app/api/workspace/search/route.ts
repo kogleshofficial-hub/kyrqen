@@ -113,7 +113,6 @@ export async function GET(request: Request) {
   }
 
   const allShipments = [...directShipments, ...containerShipments];
-  const shipmentById = new Map(allShipments.map((item) => [item.id, item]));
   const results: Array<{
     id: string;
     label: string;
