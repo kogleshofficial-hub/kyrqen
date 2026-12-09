@@ -28,7 +28,7 @@ function record(value: unknown): Row {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Row : {};
 }
 
-function text(value: unknown, fallback = "—"): string {
+function text(value: unknown, fallback = " | "): string {
   return typeof value === "string" && value.trim() ? value : fallback;
 }
 
@@ -355,7 +355,7 @@ export default function FinancialProtectionWorkbench(props: Props) {
       <section className="protection-intro panel">
         <div className="eyebrow">KYRQEN PRO / FINANCIAL PROTECTION</div>
         <h1>Prevent avoidable freight losses.</h1>
-        <p>Freight paperwork. Made operational. — Draft first. Verify next. Commit last. Zero customs surprises.</p>
+        <p>Freight paperwork. Made operational. Draft first. Verify next. Commit last.</p>
         <small>Risk indicators help teams investigate early. They do not replace customs brokers, sanctions counsel, carrier tariffs or destination-country rules.</small>
       </section>
 
