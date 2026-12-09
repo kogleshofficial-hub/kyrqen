@@ -16,7 +16,7 @@ import { runCustomsPreflight } from "@/lib/intelligence/customs-preflight";
 import { buildDiscrepancyEmailDraft } from "@/lib/intelligence/financial-protection";
 import { buildTradeValidationInput } from "@/lib/compliance/tradeValidationAdapter";
 import { validateTradeRecord } from "@/lib/compliance/tradeValidator";
-import { evaluateSopRules, type SopRule } from "@/lib/compliance/sopRules";
+import { evaluateSopRules, sopWarningsAcknowledgementFingerprint, type SopRule } from "@/lib/compliance/sopRules";
 
 export type DraftEvidence = {
   source_line?: string;
@@ -422,10 +422,7 @@ export default function DraftReviewWorkbench(props: Props) {
   })));
 
   const sopWarningFindings = sopFindings.filter((finding) => finding.severity === "warning");
-  const sopWarningFingerprint = JSON.stringify(sopWarningFindings.map((finding) => ({
-    ruleId: finding.ruleId,
-    observed: finding.observed
-  })));
+  const sopWarningFingerprint = sopWarningsAcknowledgementFingerprint(sopWarningFindings);
   const sopWarningsAcknowledged = sopWarningFindings.length === 0
     || acknowledgedSopWarningFingerprint === sopWarningFingerprint;
   const containerNumbers = Array.isArray(activeValues.container_numbers)
@@ -466,6 +463,7 @@ export default function DraftReviewWorkbench(props: Props) {
     ...criticalSignals.map((signal) => signal.title + ": " + signal.message),
     ...tradeBlockingFindings.map((finding) => "Trade validation · " + finding.field + ": " + finding.message),
     ...sopFindings.filter((finding) => finding.severity === "blocking").map((finding) => "Client SOP · " + finding.ruleName + ": " + finding.message),
+    ...(sopWarningFindings.length > 0 && !sopWarningsAcknowledged ? ["Client SOP warnings must be acknowledged before approval."] : []),
     ...(props.associationAmbiguous ? ["Shipment association is ambiguous."] : []),
     ...(props.reconciliationUnavailable ? ["Cross-document review data could not be loaded."] : []),
     ...(!props.canReview ? ["Your workspace role is read-only."] : []),
@@ -1036,6 +1034,7 @@ export default function DraftReviewWorkbench(props: Props) {
             <input type="hidden" name="missingFields" value={serializedMissing} />
             <input type="hidden" name="packetDrafts" value={serializedPacketDrafts} />
             <input type="hidden" name="overrideReason" value={overrideReason} />
+            <input type="hidden" name="sopWarningAcknowledgement" value={sopWarningFindings.length > 0 && sopWarningsAcknowledged ? sopWarningFingerprint : ""} />
             <span className="workbench-approve-wrap" title={canApprove ? "Approve this source document and create or link the shipment." : hardBlockers.join(" ")}>
               <button className="workbench-approve-button" type="submit" disabled={!canApprove}>Approve &amp; Commit Shipment</button>
             </span>
