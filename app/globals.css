@@ -2338,3 +2338,38 @@ main[class*="shell"]{background-color:#f5f7fa;color:#152235}
   .record-revision-heading { grid-template-columns: minmax(0,1fr); }
   .record-revision-arrow { display: none; }
 }
+
+
+/* Workspace-authored client SOP rule builder */
+.sop-rules-workbench { display: grid; gap: 14px; }
+.sop-rules-intro > p { margin: 0; padding: 0 15px 15px; color: var(--muted); font-size: 11px; line-height: 1.7; }
+.sop-org-select { display: grid; gap: 6px; max-width: 340px; padding: 0 15px 15px; color: #9eacbd; font-size: 9px; font-weight: 750; }
+.sop-org-select select, .sop-rules-builder select, .sop-rules-builder input {
+  width: 100%; min-height: 38px; padding: 0 10px; border: 1px solid var(--line, rgba(148,163,184,.2));
+  border-radius: 5px; color: #e1e8f0; background: #0a1119; font-size: 10px;
+}
+.sop-rule-cards { display: grid; gap: 8px; padding: 12px; }
+.sop-rule-card { padding: 12px; border: 1px solid rgba(148,163,184,.13); border-radius: 6px; background: rgba(255,255,255,.012); }
+.sop-rule-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.sop-rule-head > div { display: grid; gap: 5px; min-width: 0; }
+.sop-rule-head strong { overflow-wrap: anywhere; color: #e5ecf4; font-size: 10px; }
+.sop-rule-head small { color: #8a9aae; font-size: 8px; }
+.sop-rule-blocking, .sop-rule-warning { flex: 0 0 auto; padding: 4px 7px; border: 1px solid; border-radius: 20px; font-size: 7px; font-weight: 850; letter-spacing: .45px; }
+.sop-rule-blocking { color: #e7a098; border-color: rgba(220,80,80,.28); background: rgba(220,80,80,.05); }
+.sop-rule-warning { color: #dfc28e; border-color: rgba(217,175,100,.28); background: rgba(217,175,100,.05); }
+.sop-rule-card p { margin: 9px 0; color: #aab7c6; font-size: 9px; line-height: 1.6; }
+.sop-rule-card button { padding: 5px 8px; border: 1px solid rgba(220,80,80,.2); border-radius: 4px; color: #d99b93; background: transparent; font-size: 8px; cursor: pointer; }
+.sop-rule-card button:disabled { opacity: .5; cursor: not-allowed; }
+.sop-rules-empty { padding: 15px; color: #8d9caf; font-size: 10px; line-height: 1.6; }
+.sop-rules-builder form { display: grid; gap: 11px; padding: 14px; }
+.sop-rules-builder form > label, .sop-form-two label { display: grid; gap: 6px; color: #aebbc9; font-size: 9px; font-weight: 750; }
+.sop-form-two { display: grid; grid-template-columns: minmax(0,.8fr) minmax(0,1.2fr); gap: 10px; }
+.sop-rules-builder form > button { justify-self: start; }
+.sop-form-error, .sop-form-success { margin: 0; padding: 9px; border-radius: 4px; font-size: 9px; line-height: 1.5; }
+.sop-form-error { color: #efaaa2; background: rgba(220,80,80,.07); }
+.sop-form-success { color: #a5d2b7; background: rgba(77,168,125,.07); }
+.sop-warning-acknowledgement { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; padding: 10px; border: 1px solid rgba(217,175,100,.24); border-radius: 5px; color: #d8c294; background: rgba(217,175,100,.045); font-size: 9px; line-height: 1.6; cursor: pointer; }
+.sop-warning-acknowledgement input { margin-top: 2px; accent-color: #c99e5b; }
+@media (max-width: 640px) {
+  .sop-form-two { grid-template-columns: 1fr; }
+}
