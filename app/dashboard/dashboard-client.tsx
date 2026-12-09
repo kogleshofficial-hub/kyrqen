@@ -86,7 +86,7 @@ type ExtractionResult = {
   shipment?: { id: string; tracking_number: string | null; reference: string | null } | null;
   extraction?: ExtractionData;
   field_evidence?: Record<string, FieldEvidence>;
-  extraction_method?: "groq_api" | "openrouter_api" | "deterministic_pdf_text";
+  extraction_method?: "deterministic_pdf_text";
   extraction_warnings?: string[];
   invalid_container_numbers?: Array<{
     containerNumber: string;
@@ -187,7 +187,7 @@ function documentTypeLabel(value: unknown, extraction?: Record<string, unknown> 
 function classificationLabel(value: unknown) {
   if (value === "document_heading") return "Identified from document heading";
   if (value === "file_name") return "Suggested from file name .  verify heading";
-  if (value === "ai_model") return "Provider-suggested classification. Verify against source.";
+  if (value === "ai_model") return "Legacy external classification. Verify against the source.";
   return "Classification not confirmed";
 }
 
@@ -395,7 +395,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               <option value="eng+spa">English + Spanish</option>
             </select>
             <div className="upload-actions">
-              <span className="upload-note">Private PDF intake. Scanned pages are rendered and OCR-processed in this browser. Only text candidates and page coordinates accompany the upload. A configured third-party extraction provider may receive extracted text for structured fields. Every low-text page still requires an operator&apos;s visual inspection and recorded review before shipment approval.</span>
+              <span className="upload-note">Private PDF intake. Scanned pages are rendered and OCR-processed in this browser. Only text candidates and page coordinates accompany the upload. Document fields are parsed with deterministic local rules. Every low-text page still requires an operator&apos;s visual inspection and recorded review before shipment approval.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
@@ -415,7 +415,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 </div>
                 <div className="extraction-meta">
                   <span>{result.document?.file_name ?? "Uploaded PDF"}</span>
-                  <span>{result.extraction_method === "groq_api" ? "Groq API · GPT-OSS 120B" : result.extraction_method === "openrouter_api" ? "OpenRouter · free model router" : "Local deterministic text rules"}</span>
+                  <span>Local deterministic PDF rules</span>
                   {result.extraction?.ocr_status && result.extraction.ocr_status !== "not_assessed"
                     ? <span>Browser OCR: {result.extraction.ocr_status.replaceAll("_", " ")} · {result.extraction.scanned_page_numbers?.length ?? 0} page(s)</span>
                     : null}
@@ -456,7 +456,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                                 {evidence ? (
                                   <small>Source line {evidence.line_number} · {evidence.matched_label}: {evidence.source_line}</small>
                                 ) : value !== null && value !== undefined && value !== "" ? (
-                                  <small>AI-extracted value · verify against the source</small>
+                                  <small>Extracted candidate · verify against the source</small>
                                 ) : null}
                               </div>
                             );
@@ -481,7 +481,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                                   {evidence ? (
                                     <small>{evidence.method === "file_name" ? "Filename hint: " + evidence.source_line : "Source line " + evidence.line_number + " · " + evidence.matched_label + ": " + evidence.source_line}</small>
                                   ) : (
-                                    <small>AI-extracted value · verify against the original</small>
+                                    <small>Extracted candidate · verify against the original</small>
                                   )}
                                 </div>
                               );
@@ -509,7 +509,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                             </tbody>
                           </table>
                         </div>
-                        <small>Line items are model-extracted candidates. Reconcile quantities, unit prices, taxes and totals against the source before approval.</small>
+                        <small>Line items are extracted candidates. Reconcile quantities, unit prices, taxes and totals against the source before approval.</small>
                       </section>
                     ) : null}
                   </div>
