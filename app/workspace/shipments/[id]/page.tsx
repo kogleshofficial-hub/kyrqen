@@ -139,11 +139,18 @@ export default async function ShipmentRecordPage({
         </div>
 
         <section className="record-export-panel">
-          <div><span className="review-kicker">EXPORT HUB</span><strong>Operational data exports</strong><small>These exports reflect the currently approved shipment record and linked source metadata.</small></div>
+          <div>
+            <span className="review-kicker">EXPORT HUB</span>
+            <strong>Approved shipment data</strong>
+            <small>Downloads include the approved shipment record, linked source metadata and review events.</small>
+            <small className="record-export-caveat">EDIFACT is a generic IFTMIN D.96A candidate. Map identifiers, code lists and required segments to the receiving partner's implementation guide before live exchange. These downloads do not file customs declarations or connect directly to an ERP.</small>
+          </div>
           <div className="record-export-actions">
-            <a className="button button-secondary" href={exportBase + "?format=json"}>Download JSON ↧</a>
-            <a className="button button-secondary" href={exportBase + "?format=csv"}>Download CSV ↧</a>
-            <Link className="button button-primary" href={"/workspace/shipments/" + shipment.id + "/review"}>Open evidence workbench ↗</Link>
+            <a className="button button-secondary" href={exportBase + "?format=json"}>JSON ↧</a>
+            <a className="button button-secondary" href={exportBase + "?format=csv"}>CSV ↧</a>
+            <a className="button button-secondary" href={exportBase + "?format=xml"}>XML ↧</a>
+            <a className="button button-secondary" href={exportBase + "?format=edifact"}>EDIFACT candidate ↧</a>
+            <Link className="button button-primary" href={"/workspace/shipments/" + shipment.id + "/review"}>Evidence workbench ↗</Link>
           </div>
         </section>
 
