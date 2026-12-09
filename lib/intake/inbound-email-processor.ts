@@ -192,20 +192,27 @@ async function claimInboundEvent(
   admin: ReturnType<typeof createAdminClient>,
   message: InboundMessage,
   organization: OrganizationRow,
-  matchedShipmentId: string | null,
-  matchStatus: InboundMatchStatus
+  match: ResolvedShipmentMatch
 ): Promise<{ event: EventRow | null; duplicateStatus: "duplicate" | "in_progress" | null }> {
   const providerMessageId = providerEventKey(message.providerMessageId, organization.id);
   const receivedAt = normalizeReceivedAt(message.receivedAt);
+  const thread = inboundThreadMetadata(message);
+  const eventTable = dynamicTable(admin, "inbound_email_events");
 
-  const { data: existing, error: readError } = await admin
-    .from("inbound_email_events")
+  const { data: existing, error: readError } = await eventTable
     .select("id, processing_status, processing_started_at, processing_attempts")
     .eq("provider", message.provider)
     .eq("provider_message_id", providerMessageId)
     .maybeSingle();
 
   if (readError) throw new Error("inbound_event_lookup_failed");
+
+  const eventMetadata = {
+    matched_shipment_id: match.shipmentId,
+    match_status: match.status,
+    match_source: match.source,
+    ...thread
+  };
 
   if (existing) {
     if (existing.processing_status === "processed") {
@@ -220,20 +227,18 @@ async function claimInboundEvent(
       return { event: null, duplicateStatus: "in_progress" };
     }
 
-    let reclaimQuery = admin
-      .from("inbound_email_events")
+    let reclaimQuery = eventTable
       .update({
         processing_status: "processing",
         processing_started_at: new Date().toISOString(),
         processing_attempts: (existing.processing_attempts ?? 0) + 1,
         processing_error: null,
         processed_at: null,
-        matched_shipment_id: matchedShipmentId,
-        match_status: matchStatus,
         attachments_count: message.attachmentCount,
         sender: message.sender,
         subject: message.subject,
-        received_at: receivedAt
+        received_at: receivedAt,
+        ...eventMetadata
       })
       .eq("id", existing.id)
       .eq("processing_status", existing.processing_status);
@@ -251,8 +256,7 @@ async function claimInboundEvent(
     return { event: reclaimed as EventRow, duplicateStatus: null };
   }
 
-  const { data: inserted, error: insertError } = await admin
-    .from("inbound_email_events")
+  const { data: inserted, error: insertError } = await eventTable
     .insert({
       organization_id: organization.id,
       provider: message.provider,
@@ -265,16 +269,14 @@ async function claimInboundEvent(
       processing_attempts: 1,
       processing_error: null,
       received_at: receivedAt,
-      match_status: matchStatus,
-      matched_shipment_id: matchedShipmentId
+      ...eventMetadata
     })
     .select("id, processing_status, processing_started_at, processing_attempts")
     .single();
 
   if (insertError || !inserted) {
     if (errorCode(insertError) === "23505") {
-      const { data: raceWinner } = await admin
-        .from("inbound_email_events")
+      const { data: raceWinner } = await eventTable
         .select("id, processing_status, processing_started_at, processing_attempts")
         .eq("provider", message.provider)
         .eq("provider_message_id", providerMessageId)
@@ -542,8 +544,8 @@ async function processOrganizationMessage(
   organization: OrganizationRow,
   message: InboundMessage
 ): Promise<OrganizationIngestionResult> {
-  const match = await resolveMatchedShipment(admin, organization.id, message.subject);
-  const claim = await claimInboundEvent(admin, message, organization, match.shipmentId, match.status);
+  const match = await resolveMatchedShipment(admin, organization.id, message);
+  const claim = await claimInboundEvent(admin, message, organization, match);
   if (!claim.event) {
     return {
       organizationId: organization.id, eventId: null,
