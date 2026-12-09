@@ -186,8 +186,8 @@ function documentTypeLabel(value: unknown, extraction?: Record<string, unknown> 
 
 function classificationLabel(value: unknown) {
   if (value === "document_heading") return "Identified from document heading";
-  if (value === "file_name") return "Suggested from file name — verify heading";
-  if (value === "ai_model") return "AI-assisted classification — verify against source";
+  if (value === "file_name") return "Suggested from file name .  verify heading";
+  if (value === "ai_model") return "Provider-suggested classification. Verify against source.";
   return "Classification not confirmed";
 }
 
@@ -208,7 +208,7 @@ function formatValue(value: unknown, key: string, extraction: ExtractionData): s
 function formatSavedValue(value: unknown): string {
   if (value === null || value === undefined || value === "") return "Not found";
   if (Array.isArray(value)) return value.map((item) => formatSavedValue(item)).join(" · ");
-  if (typeof value === "object") return JSON.stringify(value) ?? "—";
+  if (typeof value === "object") return JSON.stringify(value) ?? ". ";
   return String(value);
 }
 
@@ -335,9 +335,9 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 ) : shipments.map((shipment) => (
                   <tr key={shipment.id}>
                     <td><Link className="shipment-review-link" href={"/workspace/shipments/" + shipment.id + "/review"}>{shipment.reference ?? shipment.tracking_number ?? "Open evidence review"} ↗</Link></td>
-                    <td>{shipment.tracking_number ?? "—"}</td>
-                    <td>{shipment.carrier ?? "—"}</td>
-                    <td>{shipment.origin_port ?? "—"} → {shipment.destination_port ?? "—"}</td>
+                    <td>{shipment.tracking_number ?? ". "}</td>
+                    <td>{shipment.carrier ?? ". "}</td>
+                    <td>{shipment.origin_port ?? ". "} → {shipment.destination_port ?? ". "}</td>
                     <td><span className="status-tag">{readableStatus(shipment.status)}</span></td>
                   </tr>
                 ))}
@@ -395,7 +395,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               <option value="eng+spa">English + Spanish</option>
             </select>
             <div className="upload-actions">
-              <span className="upload-note">Private PDF intake. Scanned pages are rendered and OCR-processed in this browser. Only text candidates and page coordinates accompany the upload. Configured AI providers may receive extracted text for structured fields. Every low-text page still requires an operator&apos;s visual inspection and recorded review before shipment approval.</span>
+              <span className="upload-note">Private PDF intake. Scanned pages are rendered and OCR-processed in this browser. Only text candidates and page coordinates accompany the upload. A configured third-party extraction provider may receive extracted text for structured fields. Every low-text page still requires an operator&apos;s visual inspection and recorded review before shipment approval.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
@@ -499,11 +499,11 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                               {result.extraction.line_items.map((item, index) => (
                                 <tr key={index}>
                                   <td>{item.description}</td>
-                                  <td>{item.quantity === null ? "—" : String(item.quantity) + (item.unit ? " " + item.unit : "")}</td>
-                                  <td>{item.unit_price === null ? "—" : item.unit_price.toLocaleString("en-US")}</td>
-                                  <td>{item.amount === null ? "—" : item.amount.toLocaleString("en-US")}</td>
-                                  <td>{item.tax_rate === null ? "—" : String(item.tax_rate) + "%"}</td>
-                                  <td>{item.hs_code ?? "—"}</td>
+                                  <td>{item.quantity === null ? ". " : String(item.quantity) + (item.unit ? " " + item.unit : "")}</td>
+                                  <td>{item.unit_price === null ? ". " : item.unit_price.toLocaleString("en-US")}</td>
+                                  <td>{item.amount === null ? ". " : item.amount.toLocaleString("en-US")}</td>
+                                  <td>{item.tax_rate === null ? ". " : String(item.tax_rate) + "%"}</td>
+                                  <td>{item.hs_code ?? ". "}</td>
                                 </tr>
                               ))}
                             </tbody>
