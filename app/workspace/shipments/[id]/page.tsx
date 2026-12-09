@@ -143,7 +143,7 @@ export default async function ShipmentRecordPage({
             <span className="review-kicker">EXPORT HUB</span>
             <strong>Approved shipment data</strong>
             <small>Downloads include the approved shipment record, linked source metadata and review events.</small>
-            <small className="record-export-caveat">EDIFACT is a generic IFTMIN D.96A candidate. Map identifiers, code lists and required segments to the receiving partner's implementation guide before live exchange. These downloads do not file customs declarations or connect directly to an ERP.</small>
+            <small className="record-export-caveat">EDIFACT is a generic IFTMIN D.96A candidate. Map identifiers, code lists and required segments to the receiving partner&apos;s implementation guide before live exchange. These downloads do not file customs declarations or connect directly to an ERP.</small>
           </div>
           <div className="record-export-actions">
             <a className="button button-secondary" href={exportBase + "?format=json"}>JSON ↧</a>
