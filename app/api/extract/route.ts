@@ -539,7 +539,7 @@ export async function POST(request: Request) {
     }
 
     let rawExtraction: ShipmentExtraction;
-    let extractionMethod: "deterministic_pdf_text" = "deterministic_pdf_text";
+    let extractionMethod = "deterministic_pdf_text" as const;
     let extractionWarnings: string[] = [];
     let fieldEvidence: Record<string, unknown> = {};
     let invalidContainerNumbers: Array<{
