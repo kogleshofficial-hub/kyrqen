@@ -65,6 +65,7 @@ const FIELD_LABELS: Record<string, string> = {
   destination_port: "Port of discharge / destination",
   destination_unlocode: "Destination UN/LOCODE",
   container_numbers: "Container numbers",
+  seal_numbers: "Seal numbers",
   gross_weight: "Gross weight",
   weight_unit: "Gross weight unit",
   net_weight: "Net weight",
@@ -153,12 +154,12 @@ function comparisonKey(value: unknown): string {
   const values = Array.isArray(value) ? value : [value];
   return values.map((item) => String(item ?? "")
     .normalize("NFKD")
-    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9.]+/g, " ")
     .trim()
-    .replace(/\\s+/g, " "))
+    .replace(/\s+/g, " "))
     .filter(Boolean)
     .sort()
     .join("|");
