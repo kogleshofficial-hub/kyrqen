@@ -68,6 +68,18 @@ function errorCode(error: { code?: string } | null | undefined): string {
 }
 
 type ShipmentMatchSource = "explicit_reference" | "reply_thread" | "none" | "ambiguous";
+
+type ShipmentMatchRow = { id?: unknown };
+type PriorInboundMatchRow = {
+  matched_shipment_id?: unknown;
+  match_status?: unknown;
+};
+type InboundProcessingEventRow = {
+  id: string;
+  processing_status: string;
+  processing_started_at: string | null;
+  processing_attempts: number | null;
+};
 type ResolvedShipmentMatch = {
   shipmentId: string | null;
   status: InboundMatchStatus;
@@ -113,7 +125,8 @@ async function resolveMatchedShipment(
 
     const shipmentIds = new Set<string>();
     for (const result of results) {
-      for (const shipment of result.data ?? []) {
+      const rows = Array.isArray(result.data) ? result.data as ShipmentMatchRow[] : [];
+      for (const shipment of rows) {
         if (typeof shipment.id === "string") shipmentIds.add(shipment.id);
       }
     }
@@ -145,7 +158,8 @@ async function resolveMatchedShipment(
 
   const matchedShipmentIds = new Set<string>();
   let priorAmbiguous = false;
-  for (const event of priorEvents.data ?? []) {
+  const priorRows = Array.isArray(priorEvents.data) ? priorEvents.data as PriorInboundMatchRow[] : [];
+  for (const event of priorRows) {
     if (event.match_status === "ambiguous") priorAmbiguous = true;
     if (event.match_status === "matched" && typeof event.matched_shipment_id === "string") {
       matchedShipmentIds.add(event.matched_shipment_id);
@@ -198,13 +212,16 @@ async function claimInboundEvent(
   const thread = inboundThreadMetadata(message);
   const eventTable = dynamicTable(admin, "inbound_email_events");
 
-  const { data: existing, error: readError } = await eventTable
+  const { data: existingData, error: readError } = await eventTable
     .select("id, processing_status, processing_started_at, processing_attempts")
     .eq("provider", message.provider)
     .eq("provider_message_id", providerMessageId)
     .maybeSingle();
 
   if (readError) throw new Error("inbound_event_lookup_failed");
+  const existing = existingData && typeof existingData === "object"
+    ? existingData as InboundProcessingEventRow
+    : null;
 
   const eventMetadata = {
     matched_shipment_id: match.shipmentId,
@@ -246,16 +263,19 @@ async function claimInboundEvent(
       ? reclaimQuery.eq("processing_started_at", existing.processing_started_at)
       : reclaimQuery.is("processing_started_at", null);
 
-    const { data: reclaimed, error: reclaimError } = await reclaimQuery
+    const { data: reclaimedData, error: reclaimError } = await reclaimQuery
       .select("id, processing_status, processing_started_at, processing_attempts")
       .maybeSingle();
 
     if (reclaimError) throw new Error("inbound_event_reclaim_failed");
-    if (!reclaimed) return { event: null, duplicateStatus: "in_progress" };
+    if (!reclaimedData || typeof reclaimedData !== "object") {
+      return { event: null, duplicateStatus: "in_progress" };
+    }
+    const reclaimed = reclaimedData as InboundProcessingEventRow;
     return { event: reclaimed as EventRow, duplicateStatus: null };
   }
 
-  const { data: inserted, error: insertError } = await eventTable
+  const { data: insertedData, error: insertError } = await eventTable
     .insert({
       organization_id: organization.id,
       provider: message.provider,
@@ -273,13 +293,20 @@ async function claimInboundEvent(
     .select("id, processing_status, processing_started_at, processing_attempts")
     .single();
 
+  const inserted = insertedData && typeof insertedData === "object"
+    ? insertedData as InboundProcessingEventRow
+    : null;
+
   if (insertError || !inserted) {
     if (errorCode(insertError) === "23505") {
-      const { data: raceWinner } = await eventTable
+      const { data: raceWinnerData } = await eventTable
         .select("id, processing_status, processing_started_at, processing_attempts")
         .eq("provider", message.provider)
         .eq("provider_message_id", providerMessageId)
         .maybeSingle();
+      const raceWinner = raceWinnerData && typeof raceWinnerData === "object"
+        ? raceWinnerData as InboundProcessingEventRow
+        : null;
       if (raceWinner?.processing_status === "processed") {
         return { event: null, duplicateStatus: "duplicate" };
       }
