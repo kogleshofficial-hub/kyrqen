@@ -107,7 +107,7 @@ export function evaluateSopRules(rules: SopRule[], documents: SopDocument[]): So
           message: "Required document type is missing for this client.",
           targetDocumentType: rule.target_document_type,
           targetField: null,
-          observed: { available_document_types: documents.map((document) => document.documentType) }
+          observed: { available_document_types: stableDocuments.map((document) => document.documentType) }
         });
       }
       continue;
