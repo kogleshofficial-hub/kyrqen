@@ -346,7 +346,6 @@ export default function DraftReviewWorkbench(props: Props) {
 
   useEffect(() => {
     if (commandOpen) commandInputRef.current?.focus();
-    else setCommandQuery("");
   }, [commandOpen]);
 
   const activeIndex = Math.max(0, props.documents.findIndex((document) => document.id === activeDocumentId));
@@ -581,7 +580,12 @@ export default function DraftReviewWorkbench(props: Props) {
 
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setCommandOpen((current) => !current);
+        if (commandOpen) {
+          setCommandOpen(false);
+        } else {
+          setCommandQuery("");
+          setCommandOpen(true);
+        }
         return;
       }
 
@@ -607,8 +611,8 @@ export default function DraftReviewWorkbench(props: Props) {
         ])];
         if (!flaggedFields.length) return;
         event.preventDefault();
-        const current = activeField ? flaggedFields.indexOf(activeField) : -1;
         const direction = event.key.toLowerCase() === "j" ? 1 : -1;
+        const current = activeField ? flaggedFields.indexOf(activeField) : (direction > 0 ? -1 : 0);
         const nextIndex = (current + direction + flaggedFields.length) % flaggedFields.length;
         const next = flaggedFields[nextIndex];
         const evidenceDocument = props.documents.find((document) =>
@@ -658,7 +662,7 @@ export default function DraftReviewWorkbench(props: Props) {
 
     window.addEventListener("keydown", handleKeyboard);
     return () => window.removeEventListener("keydown", handleKeyboard);
-  }, [canApprove, currentMissingFields, discrepancySignals, invalidContainers, activeField, activeDocument, props.documents]);
+  }, [canApprove, commandOpen, currentMissingFields, discrepancySignals, invalidContainers, activeField, activeDocument, props.documents]);
 
   async function recordCustomsPreflight() {
     if (activeDraftDirty) {
