@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import { getISO6346CheckDigitBreakdown, validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 
 export type InteractiveSourceField = {
   label: string;
@@ -42,6 +42,9 @@ export default function InteractiveSourceXray({ selected, scanSequence }: Props)
   const containerField = selected.fields.find((field) => field.label === "CONTAINER");
   const containerValidation = containerField
     ? validateISO6346ContainerNumber(containerField.value.trim())
+    : null;
+  const calculation = containerValidation?.formatValid
+    ? getISO6346CheckDigitBreakdown(containerValidation.normalized.slice(0, 10))
     : null;
   const showMath = mathOpen && activeField?.label === "CONTAINER" && containerValidation?.formatValid;
 
@@ -177,6 +180,20 @@ export default function InteractiveSourceXray({ selected, scanSequence }: Props)
               <div><small>PROVIDED CHECK DIGIT</small><strong className="telemetry is-invalid">{containerValidation.suppliedCheckDigit} · INVALID</strong></div>
               <div><small>CALCULATED CHECK DIGIT</small><strong className="telemetry is-valid">{containerValidation.calculatedCheckDigit} · EXPECTED</strong></div>
             </div>
+            {calculation ? (
+              <>
+                <div className="iso-math-terms" aria-label="Weighted character values">
+                  {calculation.terms.map((term) => (
+                    <span key={term.position} className="telemetry">
+                      {term.character} × {term.weight} = {term.product}
+                    </span>
+                  ))}
+                </div>
+                <div className="iso-math-result telemetry">
+                  SUM {calculation.weightedSum} → MOD 11 = {calculation.remainder} → CHECK DIGIT {calculation.calculatedCheckDigit}
+                </div>
+              </>
+            ) : null}
             <p>
               Letter values skip multiples of 11. The first ten characters are multiplied by successive
               powers of 2, summed, then reduced modulo 11 (a remainder of 10 maps to 0).
