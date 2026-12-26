@@ -40,10 +40,12 @@
 .hero-aside { padding:20px 0 0 28px; border-left:1px solid var(--line); }
 .hero-aside-rule { width:38px; height:3px; margin-bottom:20px; border-radius:4px; background:#0f172a; }
 .hero-aside-label { margin:0 0 22px; color:var(--muted); font-size:11px; }
-.hero-aside-row { display:grid; grid-template-columns:28px 1fr; gap:10px; align-items:center; padding:15px 0; border-top:1px solid var(--line); }
-.hero-aside-row span,.step-number,.safeguard-index { color:#94a3b8; font-family:"JetBrains Mono",monospace; font-size:11px; }
-.hero-aside-row strong { color:#1e293b; font-size:13px; font-weight:600; }
-.hero-aside-row small { grid-column:2; color:#94a3b8; font-size:11px; margin-top:-6px; }
+.hero-aside-row { display:grid; grid-template-columns:28px minmax(0,1fr); gap:10px; align-items:center; padding:15px 0; border-top:1px solid var(--line); }
+.hero-aside-row > span,.step-number,.safeguard-index { color:#94a3b8; font-family:"JetBrains Mono",monospace; font-size:11px; }
+.hero-aside-row-content { display:flex; min-width:0; align-items:baseline; flex-wrap:wrap; gap:9px; }
+.hero-aside-row-content strong { color:#1e293b; font-size:13px; font-weight:600; }
+.hero-aside-row-content small { color:#94a3b8; font-size:11px; margin:0; }
+.hero-aside-row-content small span { margin-right:6px; color:#cbd5e1; }
 .hero-aside-note { margin:20px 0 0; color:#64748b; font-size:11px; line-height:1.7; }
 .section { padding-block:88px; }
 .product-section { background:#fbfcfe; border-bottom:1px solid var(--line); }
@@ -116,8 +118,21 @@
 .safeguard-card { min-height:175px; padding:22px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
 .safeguard-card h3 { margin:22px 0 8px; font-size:13px; }.safeguard-card p { margin:0; color:#64748b; font-size:11px; line-height:1.7; }
 .security-disclosure { margin:22px 0 0; color:#94a3b8; font-size:10px; line-height:1.7; }
-.closing-section { padding-top:20px; }.closing-panel { display:flex; align-items:center; justify-content:space-between; gap:32px; padding:38px 42px; border:1px solid var(--line); border-radius:14px; background:#f8fafc; }
-.closing-panel h2 { max-width:600px; font-size:30px; }.closing-panel p:not(.eyebrow) { max-width:580px; color:#64748b; font-size:12px; line-height:1.7; }
+.proof-strip-section { padding-block:34px 10px; background:#fff; }
+.proof-strip { display:grid; grid-template-columns:1.2fr .8fr; gap:48px; align-items:center; padding:26px 30px; border:1px solid var(--line); border-radius:12px; background:#f8fafc; }
+.proof-strip-copy .eyebrow { margin-bottom:11px; }
+.proof-strip-copy h2 { max-width:620px; margin:0; color:#0f172a; font-size:21px; font-weight:620; letter-spacing:-.035em; line-height:1.25; }
+.proof-strip-copy > p:last-child { max-width:690px; margin:10px 0 0; color:#64748b; font-size:12px; line-height:1.7; }
+.proof-points { display:grid; grid-template-columns:1fr; border-top:1px solid var(--line); }
+.proof-point { display:flex; align-items:baseline; gap:9px; padding:11px 0; border-bottom:1px solid var(--line); }
+.proof-point strong { flex:0 0 auto; color:#0f172a; font-size:12px; font-weight:650; }
+.proof-point span { color:#64748b; font-size:11px; }
+.closing-section { padding-top:24px; }
+.closing-panel { display:flex; align-items:center; justify-content:space-between; gap:32px; padding:38px 42px; border:1px solid var(--line); border-radius:14px; background:#f8fafc; }
+.closing-panel h2 { max-width:600px; font-size:30px; }
+.closing-panel > div:first-child > p:not(.eyebrow) { max-width:580px; color:#64748b; font-size:12px; line-height:1.7; }
+.closing-actions { display:grid; justify-items:end; gap:9px; flex:0 0 auto; }
+.closing-microcopy { max-width:290px; margin:0; color:#64748b; font-size:10px; line-height:1.6; text-align:right; }
 .site-footer { border-top:1px solid var(--line); background:#fff; }.footer-inner { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:20px; padding-block:23px; }
 .footer-brand { display:flex; align-items:center; gap:14px; }.footer-brand>span,.footer-copyright { color:#94a3b8; font-size:10px; }
 .footer-links { display:flex; flex-wrap:wrap; gap:13px; color:#64748b; font-size:10px; }

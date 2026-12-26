@@ -79,9 +79,9 @@ export default function HomePage() {
           <div className="hero-aside" aria-label="Product summary">
             <div className="hero-aside-rule" />
             <p className="hero-aside-label">A controlled review path</p>
-            <div className="hero-aside-row"><span>01</span><strong>Source documents</strong><small>PDF intake</small></div>
-            <div className="hero-aside-row"><span>02</span><strong>Field evidence</strong><small>Page and line</small></div>
-            <div className="hero-aside-row"><span>03</span><strong>Operator decision</strong><small>Approve or reject</small></div>
+            <div className="hero-aside-row"><span>01</span><div className="hero-aside-row-content"><strong>Source documents</strong><small><span aria-hidden="true">·</span> PDF intake</small></div></div>
+            <div className="hero-aside-row"><span>02</span><div className="hero-aside-row-content"><strong>Field evidence</strong><small><span aria-hidden="true">·</span> Page and line</small></div></div>
+            <div className="hero-aside-row"><span>03</span><div className="hero-aside-row-content"><strong>Operator decision</strong><small><span aria-hidden="true">·</span> Approve or reject</small></div></div>
             <p className="hero-aside-note">Extraction creates a reviewable draft. It does not create a shipment by itself.</p>
           </div>
         </div>
@@ -117,7 +117,7 @@ export default function HomePage() {
         <div className="container">
           <div className="section-heading">
             <div><p className="eyebrow">Operational utilities</p><h2>Check a container. Estimate review effort.</h2></div>
-            <p>One compact utility panel instead of several competing calculators.</p>
+            <p>Validate a container number on the spot or estimate your team&apos;s monthly manual review hours.</p>
           </div>
           <PublicUtilities />
         </div>
@@ -148,6 +148,21 @@ export default function HomePage() {
         </div>
       </section>
 
+      <section className="proof-strip-section" aria-label="Freight workflow credibility">
+        <div className="container proof-strip">
+          <div className="proof-strip-copy">
+            <p className="eyebrow">Built for freight operators</p>
+            <h2>Designed around ASEAN and global FCL/Air documentation workflows.</h2>
+            <p>Container check-digit validation and Bill of Lading-to-Packing List weight comparisons surface discrepancies for operator review ahead of carrier cut-off.</p>
+          </div>
+          <div className="proof-points" aria-label="Product principles">
+            <div className="proof-point"><strong>Zero</strong><span>automated ledger writes</span></div>
+            <div className="proof-point"><strong>Source-line</strong><span>PDF evidence where matched</span></div>
+            <div className="proof-point"><strong>Free beta</strong><span>workspace evaluation</span></div>
+          </div>
+        </div>
+      </section>
+
       <section className="section closing-section">
         <div className="container closing-panel">
           <div>
@@ -155,7 +170,7 @@ export default function HomePage() {
             <h2>Eliminate manual cross-checking on your next shipment.</h2>
             <p>Start with a sample packet, inspect the evidence and keep the final decision with your operations team.</p>
           </div>
-          <Link className="button button-dark button-large" href="/signup">Open free workspace</Link>
+          <div className="closing-actions"><Link className="button button-dark button-large" href="/signup">Start free workspace <span aria-hidden="true">→</span></Link><p className="closing-microcopy">No credit card required · Test with sample packets in 30 seconds</p></div>
         </div>
       </section>
 
