@@ -135,3 +135,19 @@
 @media(max-width:940px){.hero{grid-template-columns:1fr;gap:35px;min-height:0;padding-block:76px}.hero-aside{max-width:620px}.packet-columns{grid-template-columns:1fr 1fr}.packet-exceptions{grid-column:1/-1;border-top:1px solid var(--line);border-left:0!important}.security-layout{grid-template-columns:1fr;gap:30px}}
 @media(max-width:700px){.site-header-inner{width:calc(100% - 32px);gap:12px}.site-nav{display:none}.header-actions{gap:12px}.marketing-shell .container,.public-page-shell .container{width:calc(100% - 32px)}.hero{padding-block:68px 60px}.hero h1{font-size:clamp(39px,11vw,52px)}.hero-lede{font-size:15px}.trust-line{font-size:10px}.section{padding-block:64px}.section-heading{display:block}.section-heading>p{margin-top:14px}.packet-stage{padding:8px;border-radius:12px}.packet-window-top{display:block}.packet-reference{display:block;padding:0 0 12px}.scenario-tabs{gap:17px}.packet-columns{grid-template-columns:1fr}.packet-pane+.packet-pane{border-top:1px solid var(--line);border-left:0}.packet-exceptions{grid-column:auto}.utility-content{grid-template-columns:1fr;gap:22px;padding:20px}.safeguard-grid,.workflow-grid,.public-page-content .page-card-grid{grid-template-columns:1fr}.workflow-grid{gap:0}.workflow-item{padding-block:20px;border-bottom:1px solid var(--line)}.closing-panel{display:block;padding:25px 22px}.closing-panel .button{margin-top:12px}.footer-inner{align-items:start;flex-direction:column}.footer-brand{flex-wrap:wrap}.footer-links{gap:11px 14px}.public-page-hero{padding-block:60px 34px}}
 @media(prefers-reduced-motion:reduce){.marketing-shell *,.public-page-shell *{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+
+
+/* Keep a direct pricing route visible when the public nav collapses on mobile. */
+.header-pricing {
+  display: none;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .header-pricing { display: inline-flex; align-items: center; }
+  .header-actions { gap: 12px; }
+}
+@media (max-width: 390px) {
+  .header-pricing { font-size: 11px; }
+}

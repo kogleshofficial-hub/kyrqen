@@ -55,6 +55,7 @@ export default function HomePage() {
             <Link href="/pricing">Pricing</Link>
           </nav>
           <div className="header-actions">
+            <Link className="header-pricing" href="/pricing">Pricing</Link>
             <Link className="header-signin" href="/login">Sign in</Link>
             <Link className="button button-dark button-small" href="/signup">Open workspace</Link>
           </div>
