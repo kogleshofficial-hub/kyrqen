@@ -53,25 +53,26 @@ export default function InteractiveSourceXray({ selected, scanSequence }: Props)
     const field = fieldRefs.current[activeFieldLabel];
     const source = sourceValueRef.current;
 
-    if (!root || !field || !source) {
-      setTether(null);
-      return;
-    }
+    if (!root || !field || !source) return;
 
+    let animationFrame = 0;
     const updateTether = () => {
-      const rootBounds = root.getBoundingClientRect();
-      const fieldBounds = field.getBoundingClientRect();
-      const sourceBounds = source.getBoundingClientRect();
-      const x1 = fieldBounds.left - rootBounds.left + fieldBounds.width / 2;
-      const y1 = fieldBounds.top - rootBounds.top + fieldBounds.height / 2;
-      const x2 = sourceBounds.left - rootBounds.left + sourceBounds.width / 2;
-      const y2 = sourceBounds.top - rootBounds.top + sourceBounds.height / 2;
-      const bendY = y1 + (y2 - y1) * 0.48;
+      window.cancelAnimationFrame(animationFrame);
+      animationFrame = window.requestAnimationFrame(() => {
+        const rootBounds = root.getBoundingClientRect();
+        const fieldBounds = field.getBoundingClientRect();
+        const sourceBounds = source.getBoundingClientRect();
+        const x1 = fieldBounds.left - rootBounds.left + fieldBounds.width / 2;
+        const y1 = fieldBounds.top - rootBounds.top + fieldBounds.height / 2;
+        const x2 = sourceBounds.left - rootBounds.left + sourceBounds.width / 2;
+        const y2 = sourceBounds.top - rootBounds.top + sourceBounds.height / 2;
+        const bendY = y1 + (y2 - y1) * 0.48;
 
-      setTether({
-        width: Math.max(rootBounds.width, 1),
-        height: Math.max(rootBounds.height, 1),
-        path: `M ${x1} ${y1} C ${x1} ${bendY}, ${x2} ${bendY}, ${x2} ${y2}`
+        setTether({
+          width: Math.max(rootBounds.width, 1),
+          height: Math.max(rootBounds.height, 1),
+          path: `M ${x1} ${y1} C ${x1} ${bendY}, ${x2} ${bendY}, ${x2} ${y2}`
+        });
       });
     };
 
@@ -83,6 +84,7 @@ export default function InteractiveSourceXray({ selected, scanSequence }: Props)
     resizeObserver?.observe(source);
 
     return () => {
+      window.cancelAnimationFrame(animationFrame);
       window.removeEventListener("resize", updateTether);
       resizeObserver?.disconnect();
     };
