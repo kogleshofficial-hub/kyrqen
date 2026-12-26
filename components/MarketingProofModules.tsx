@@ -221,6 +221,13 @@ export default function MarketingProofModules() {
               <span className="landing-node-state">{approvalSimulated ? "DEMO UNLOCKED" : "NOT COMMITTED"}</span>
             </div>
           </div>
+          <div className="landing-control-copy landing-reveal" data-spotlight>
+            <div className="landing-kicker">INTERACTIVE WALKTHROUGH</div>
+            <h3>Experience the approval boundary.</h3>
+            <p>
+              Run the sample to see the interface illustrate the approval boundary. This button changes
+              demo presentation only; it does not resolve discrepancies or create a shipment.
+            </p>
           {approvalSimulated && approvalTimestamp ? (
             <div className="landing-simulation-audit landing-reveal" role="status">
               <span className="telemetry">SIMULATED AUDIT EVENT</span>
@@ -229,13 +236,6 @@ export default function MarketingProofModules() {
               <small>Illustrative UI state only. No backend approval event or database write was created.</small>
             </div>
           ) : null}
-          <div className="landing-control-copy landing-reveal" data-spotlight>
-            <div className="landing-kicker">INTERACTIVE WALKTHROUGH</div>
-            <h3>Experience the approval boundary.</h3>
-            <p>
-              Run the sample to see the interface illustrate the approval boundary. This button changes
-              demo presentation only; it does not resolve discrepancies or create a shipment.
-            </p>
             <button
               id="approval-simulator"
               className="button button-primary landing-simulate-button"
