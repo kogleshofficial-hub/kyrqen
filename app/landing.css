@@ -390,3 +390,29 @@ html.landing-motion-ready .landing-reveal.is-visible { opacity: 1; transform: tr
   .marketing-shell *::before,
   .marketing-shell *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transform: none !important; }
 }
+
+
+.landing-workflow-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.landing-workflow-card { position:relative; min-height:215px; padding:22px; border:1px solid var(--landing-line); border-radius:6px; background:linear-gradient(145deg,#0d141d,#080d14); }
+.landing-workflow-top { display:flex; align-items:center; justify-content:space-between; }
+.landing-workflow-top > span { color:#94d2e8; font-family:"Geist Mono",Consolas,monospace; font-size:11px; }
+.landing-workflow-top small { color:#8495a8; font-size:7px; font-weight:800; letter-spacing:1px; }
+.landing-workflow-rail { height:1px; margin:22px 0 20px; background:linear-gradient(90deg,rgba(56,189,248,.65),rgba(148,163,184,.08)); }
+.landing-workflow-rail i { display:block; width:5px; height:5px; margin-top:-2px; border-radius:50%; background:var(--landing-cyan); box-shadow:0 0 10px rgba(56,189,248,.4); }
+.landing-workflow-card h3 { margin:0 0 9px; color:#e9f1f8; font-size:16px; letter-spacing:-.45px; }
+.landing-workflow-card p { max-width:330px; margin:0; color:#95a5b6; font-size:10px; line-height:1.85; }
+.landing-governance-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:20px; }
+.landing-governance-item { display:grid; grid-template-columns:25px minmax(0,1fr); gap:10px; align-items:start; padding:12px; border:1px solid var(--landing-line); border-radius:4px; background:rgba(255,255,255,.02); }
+.landing-governance-item > span { color:#91cde4; font-family:"Geist Mono",Consolas,monospace; font-size:9px; }
+.landing-governance-item > div { display:flex; flex-direction:column; gap:5px; }
+.landing-governance-item strong { color:#dce7f0; font-size:9px; }
+.landing-governance-item small { color:#8d9daf; font-size:8px; line-height:1.7; }
+.marketing-shell .landing-security-disclosure { margin-top:15px; padding-left:11px; border-left:2px solid rgba(245,158,11,.42); color:#8f9eb0; font-size:9px; line-height:1.75; }
+.marketing-shell .landing-closing-copy { max-width:590px; margin:0 0 24px; color:#99a8b8; font-size:11px; line-height:1.8; }
+@media (max-width:760px) {
+ .landing-workflow-grid { grid-template-columns:1fr; }
+ .landing-workflow-card { min-height:auto; }
+}
+@media (max-width:480px) {
+ .landing-governance-grid { grid-template-columns:1fr; }
+}
