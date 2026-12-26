@@ -689,6 +689,56 @@ export type Database = {
         }
         Relationships: []
       }
+      organization_subscriptions: {
+        Row: {
+          billing_status: string
+          created_at: string
+          current_period_end: string | null
+          current_period_start: string
+          monthly_packet_limit: number
+          org_id: string
+          packets_used_current_period: number
+          plan_tier: string
+          stripe_customer_id: string | null
+          stripe_subscription_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          billing_status?: string
+          created_at?: string
+          current_period_end?: string | null
+          current_period_start?: string
+          monthly_packet_limit?: number
+          org_id: string
+          packets_used_current_period?: number
+          plan_tier?: string
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          billing_status?: string
+          created_at?: string
+          current_period_end?: string | null
+          current_period_start?: string
+          monthly_packet_limit?: number
+          org_id?: string
+          packets_used_current_period?: number
+          plan_tier?: string
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "organization_subscriptions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       public_tracking_secrets: {
         Row: {
           created_at: string

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { signOutAction, createOrganizationAction } from "@/app/actions";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardClient } from "./dashboard-client";
+import "../pricing.css";
 
 export const metadata: Metadata = { title: "Operations" };
 export const dynamic = "force-dynamic";
@@ -156,6 +157,7 @@ export default async function DashboardPage({
           <Link className="button button-secondary" href="/workspace/queue">Triage queue</Link>
           <Link className="button button-secondary" href="/workspace/protection">Financial protection</Link>
           <Link className="button button-secondary" href="/workspace/integrations">Integrations</Link>
+          <Link className="dashboard-plan-pill" href="/pricing" aria-label="Global beta plan information and packet pricing">GLOBAL BETA · 25 PACKETS/MO ↗</Link>
           <span>{authData.user.email}</span>
           <form action={signOutAction}><button className="button button-secondary" type="submit">Sign out</button></form>
         </div>

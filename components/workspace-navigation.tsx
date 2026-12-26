@@ -9,7 +9,8 @@ const destinations=[
  {label:"Shipment records",href:"/dashboard#shipment-records",description:"Documents and approved records"},
  {label:"Financial protection",href:"/workspace/protection",description:"Operational controls"},
  {label:"Integrations",href:"/workspace/integrations",description:"Connected workflows"},
- {label:"Security",href:"/security",description:"Platform safeguards"}
+ {label:"Security",href:"/security",description:"Platform safeguards"},
+ {label:"Pricing & packet plans",href:"/pricing",description:"Compare packet tiers and estimate monthly cost"}
 ];
 
 export default function WorkspaceNavigation() {
@@ -25,24 +26,26 @@ export default function WorkspaceNavigation() {
   window.addEventListener("keydown",handleKeyDown);
   return ()=>window.removeEventListener("keydown",handleKeyDown);
  },[]);
- const filtered=useMemo(()=>{
+ const visibleDestinations=useMemo(()=>{
+  const available=isWorkspace
+   ? destinations
+   : destinations.filter(item=>item.href==="/pricing"||item.href==="/security");
   const needle=query.trim().toLowerCase();
-  return needle?destinations.filter(item=>(item.label+" "+item.description).toLowerCase().includes(needle)):destinations;
- },[query]);
- if(!isWorkspace) return null;
+  return needle?available.filter(item=>(item.label+" "+item.description).toLowerCase().includes(needle)):available;
+ },[query,isWorkspace]);
  return <>
-  <aside className="workspace-sidebar" aria-label="Workspace navigation">
+  {isWorkspace ? <aside className="workspace-sidebar" aria-label="Workspace navigation">
    <Link className="brand sidebar-brand" href="/dashboard"><span className="brand-mark" aria-hidden="true"><i/><i/><i/></span><span>Kyrqen</span></Link>
    <div className="workspace-switcher"><span className="workspace-avatar">K</span><span><strong>Current workspace</strong><small>Organization access</small></span><span className="switcher-chevron" aria-hidden="true">⌄</span></div>
    <p className="sidebar-label">Workspace</p>
    <nav className="sidebar-links">{destinations.map(item=><Link className={pathname===item.href||(item.href==="/workspace/queue"&&pathname.startsWith("/workspace/queue"))?"sidebar-link is-active":"sidebar-link"} href={item.href} key={item.href}><span className="sidebar-link-dot" aria-hidden="true"/>{item.label}</Link>)}</nav>
    <div className="sidebar-bottom"><button className="quick-search-button" type="button" onClick={()=>setOpen(true)}><span>Search workspace</span><kbd>⌘ K</kbd></button><span className="sidebar-version">Kyrqen · Operations workspace</span></div>
-  </aside>
+  </aside> : null}
   {open?<div className="command-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setOpen(false);}}>
    <section className="command-dialog" role="dialog" aria-modal="true" aria-labelledby="command-title">
     <div className="command-heading"><h2 id="command-title">Go to</h2><button type="button" aria-label="Close quick search" onClick={()=>setOpen(false)}>Esc</button></div>
     <input autoFocus value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search workspace pages…" aria-label="Search workspace pages"/>
-    <nav className="command-results" aria-label="Search results">{filtered.map(item=><Link href={item.href} key={item.href} onClick={()=>setOpen(false)}><span><strong>{item.label}</strong><small>{item.description}</small></span><span aria-hidden="true">↗</span></Link>)}{!filtered.length?<p>No matching pages.</p>:null}</nav>
+    <nav className="command-results" aria-label="Search results">{visibleDestinations.map(item=><Link href={item.href} key={item.href} onClick={()=>setOpen(false)}><span><strong>{item.label}</strong><small>{item.description}</small></span><span aria-hidden="true">↗</span></Link>)}{!visibleDestinations.length?<p>No matching pages.</p>:null}</nav>
     <p className="command-hint">Press Ctrl K or ⌘ K to open this search.</p>
    </section>
   </div>:null}
