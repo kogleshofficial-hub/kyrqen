@@ -27,7 +27,7 @@ export default function MarketingMotion() {
       revealItems.forEach((item) => revealObserver?.observe(item));
     }
 
-    if (progressRail && controlSteps.length && !reducedMotion && "IntersectionObserver" in window) {
+    if (progressRail && controlSteps.length && "IntersectionObserver" in window) {
       progressObserver = new IntersectionObserver((entries) => {
         const visible = entries
           .filter((entry) => entry.isIntersecting)
