@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import CrossDocDiffMatrix from "@/components/CrossDocDiffMatrix";
+import InteractiveSourceXray from "@/components/InteractiveSourceXray";
 
 type ScenarioKey = "ocean" | "air" | "clean";
 type SampleDocument = {
@@ -184,12 +185,10 @@ export default function HeroPacketPreview() {
   const [copyState, setCopyState] = useState("");
   const [copySucceeded, setCopySucceeded] = useState(false);
   const [scanSequence, setScanSequence] = useState(0);
+  const [viewMode, setViewMode] = useState<"source" | "matrix">("source");
   const copyTimerRef = useRef<number | null>(null);
   const scenario = scenarios[scenarioKey];
   const selected = scenario.documents.find((document) => document.code === activeDocumentCode) ?? scenario.documents[0];
-  const containerField = selected.fields.find((field) => field.label === "CONTAINER");
-  const containerNumber = containerField?.value.split("|")[0].trim() ?? "";
-  const containerValidation = containerNumber ? validateISO6346ContainerNumber(containerNumber) : null;
   const isClean = scenarioKey === "clean";
 
   useEffect(() => () => {
@@ -265,6 +264,15 @@ export default function HeroPacketPreview() {
         ))}
       </div>
 
+      <div className="packet-view-switcher" role="group" aria-label="Packet inspection view">
+        <button type="button" className={viewMode === "source" ? "is-active" : ""} aria-pressed={viewMode === "source"} onClick={() => setViewMode("source")}>
+          Source line view
+        </button>
+        <button type="button" className={viewMode === "matrix" ? "is-active" : ""} aria-pressed={viewMode === "matrix"} onClick={() => setViewMode("matrix")}>
+          <span aria-hidden="true">⚡</span> Cross-Doc Diff Matrix
+        </button>
+      </div>
+
       <div className={"route-telemetry" + (scenario.routeMode === "air" ? " is-air" : "")}>
         <div className="route-port">
           <span>{scenario.routeMode === "sea" ? "PORT OF LOADING · UN/LOCODE" : "AIRPORT OF DEPARTURE · IATA"}</span>
@@ -323,50 +331,20 @@ export default function HeroPacketPreview() {
           </div>
         </aside>
 
-        <section className={"source-inspector scan-phase-" + (scanSequence % 2)} id="demo-source-inspector" role="tabpanel" aria-labelledby={"demo-tab-" + scenarioKey + "-" + selected.code}>
-          <div className="workbench-column-heading">
-            <span>02 / SOURCE FIELD INSPECTOR</span>
-            <small className="telemetry">PAGE 1 · LINE {selected.lineNumber}</small>
-          </div>
-          <div className="inspector-content" key={scanSequence}>
-            <div className="source-line-label">
-              <span>SIMULATED DOCUMENT X-RAY</span>
-              <span className="telemetry">LINE {selected.lineNumber}</span>
-            </div>
-            <div className="source-line-preview">
-              <span className="source-line-marker telemetry">{String(selected.lineNumber).padStart(2, "0")}</span>
-              <code className="telemetry">{selected.rawLine}</code>
-            </div>
-            <div className="inspector-field-grid">
-              {selected.fields.map((field) => (
-                <div className={"inspector-field" + (field.tone === "warning" ? " is-warning" : field.tone === "success" ? " is-clean" : "")} key={field.label}>
-                  <span>{field.label}</span>
-                  <strong className="telemetry">{field.value}</strong>
-                </div>
-              ))}
-            </div>
-            {containerValidation ? (
-              <div className={"iso-breakdown" + (containerValidation.valid ? " is-clean" : " is-warning")}>
-                <span className="iso-breakdown-label">ISO 6346 / CHECK-DIGIT VALIDATION</span>
-                <strong className="telemetry">
-                  SUPPLIED {containerValidation.suppliedCheckDigit ?? "—"}
-                  <span aria-hidden="true"> / </span>
-                  CALCULATED {containerValidation.calculatedCheckDigit ?? "—"}
-                </strong>
-                <small>{containerValidation.valid ? "Check digit matches. Equipment identity is not independently verified." : "Check digit mismatch. Verify the equipment plate and original source before amendment."}</small>
-              </div>
-            ) : null}
-            <div className="source-citation">
-              <span className="telemetry">SOURCE REFERENCE</span>
-              <strong className="telemetry">{selected.name} · PAGE 1 · LINE {selected.lineNumber}</strong>
-            </div>
-          </div>
-          <small className="inspector-disclaimer">Sample text only — not a rendered source PDF or a live customer document.</small>
-        </section>
+        {viewMode === "matrix" ? (
+          <CrossDocDiffMatrix
+            documents={scenario.documents}
+            originCode={scenario.originCode}
+            destinationCode={scenario.destinationCode}
+            routeMode={scenario.routeMode}
+          />
+        ) : (
+          <InteractiveSourceXray selected={selected} scanSequence={scanSequence} />
+        )}
 
         <aside className="review-signal-panel" aria-label="Review signal and human approval gate">
           <div className="workbench-column-heading">
-            <span>03 / REVIEW SIGNAL</span>
+            <span>04 / REVIEW SIGNAL</span>
             <small className={"telemetry" + (isClean ? " is-clean" : " is-warning")}>{isClean ? "PASS · SAMPLE" : "ACTION REQUIRED"}</small>
           </div>
           <div className={"review-signal-card" + (isClean ? " is-clean" : " is-warning")}>
