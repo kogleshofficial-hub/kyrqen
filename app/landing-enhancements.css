@@ -645,3 +645,29 @@
 @media (max-width: 1180px) {
   .marketing-shell .engine-online-pill { display: none; }
 }
+
+.marketing-shell .iso-math-terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 9px;
+}
+.marketing-shell .iso-math-terms > span {
+  padding: 4px 5px;
+  border: 1px solid rgba(56,189,248,.16);
+  border-radius: 2px;
+  color: #b6dff0;
+  background: rgba(56,189,248,.04);
+  font-size: 6px;
+}
+.marketing-shell .iso-math-result {
+  margin-top: 8px;
+  padding: 7px;
+  border: 1px solid rgba(16,185,129,.24);
+  border-radius: 2px;
+  color: #78e4bb;
+  background: rgba(16,185,129,.055);
+  font-size: 7px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
