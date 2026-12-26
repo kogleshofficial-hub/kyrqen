@@ -1,0 +1,50 @@
+"use client";
+import {useEffect,useMemo,useState} from "react";
+import Link from "next/link";
+import {usePathname} from "next/navigation";
+
+const destinations=[
+ {label:"Overview",href:"/dashboard",description:"Workspace summary"},
+ {label:"Needs review",href:"/workspace/queue",description:"Pending source documents"},
+ {label:"Shipment records",href:"/dashboard#shipment-records",description:"Documents and approved records"},
+ {label:"Financial protection",href:"/workspace/protection",description:"Operational controls"},
+ {label:"Integrations",href:"/workspace/integrations",description:"Connected workflows"},
+ {label:"Security",href:"/security",description:"Platform safeguards"}
+];
+
+export default function WorkspaceNavigation() {
+ const pathname=usePathname();
+ const [open,setOpen]=useState(false);
+ const [query,setQuery]=useState("");
+ const isWorkspace=pathname==="/dashboard"||pathname.startsWith("/workspace");
+ useEffect(()=>{
+  function handleKeyDown(event:KeyboardEvent) {
+   if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();setOpen(current=>!current);}
+   else if(event.key==="Escape") setOpen(false);
+  }
+  window.addEventListener("keydown",handleKeyDown);
+  return ()=>window.removeEventListener("keydown",handleKeyDown);
+ },[]);
+ const filtered=useMemo(()=>{
+  const needle=query.trim().toLowerCase();
+  return needle?destinations.filter(item=>(item.label+" "+item.description).toLowerCase().includes(needle)):destinations;
+ },[query]);
+ if(!isWorkspace) return null;
+ return <>
+  <aside className="workspace-sidebar" aria-label="Workspace navigation">
+   <Link className="brand sidebar-brand" href="/dashboard"><span className="brand-mark" aria-hidden="true"><i/><i/><i/></span><span>Kyrqen</span></Link>
+   <div className="workspace-switcher"><span className="workspace-avatar">K</span><span><strong>Current workspace</strong><small>Organization access</small></span><span className="switcher-chevron" aria-hidden="true">⌄</span></div>
+   <p className="sidebar-label">Workspace</p>
+   <nav className="sidebar-links">{destinations.map(item=><Link className={pathname===item.href||(item.href==="/workspace/queue"&&pathname.startsWith("/workspace/queue"))?"sidebar-link is-active":"sidebar-link"} href={item.href} key={item.href}><span className="sidebar-link-dot" aria-hidden="true"/>{item.label}</Link>)}</nav>
+   <div className="sidebar-bottom"><button className="quick-search-button" type="button" onClick={()=>setOpen(true)}><span>Search workspace</span><kbd>⌘ K</kbd></button><span className="sidebar-version">Kyrqen · Operations workspace</span></div>
+  </aside>
+  {open?<div className="command-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setOpen(false);}}>
+   <section className="command-dialog" role="dialog" aria-modal="true" aria-labelledby="command-title">
+    <div className="command-heading"><h2 id="command-title">Go to</h2><button type="button" aria-label="Close quick search" onClick={()=>setOpen(false)}>Esc</button></div>
+    <input autoFocus value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search workspace pages…" aria-label="Search workspace pages"/>
+    <nav className="command-results" aria-label="Search results">{filtered.map(item=><Link href={item.href} key={item.href} onClick={()=>setOpen(false)}><span><strong>{item.label}</strong><small>{item.description}</small></span><span aria-hidden="true">↗</span></Link>)}{!filtered.length?<p>No matching pages.</p>:null}</nav>
+    <p className="command-hint">Press Ctrl K or ⌘ K to open this search.</p>
+   </section>
+  </div>:null}
+ </>;
+}

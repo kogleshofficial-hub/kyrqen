@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-type AuthFormProps = { mode: "login" | "signup" };
+type AuthFormProps = { mode: "login" | "signup"; requestedPlan?: "starter" | "operations" | "pro" };
 
-export function AuthForm({ mode }: AuthFormProps) {
+export function AuthForm({ mode, requestedPlan }: AuthFormProps) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -20,14 +20,10 @@ export function AuthForm({ mode }: AuthFormProps) {
     setBusy(true);
     setError(null);
     setMessage(null);
-
     try {
       const supabase = createClient();
       if (mode === "login") {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password
-        });
+        const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (signInError) throw signInError;
         router.replace("/dashboard");
         router.refresh();
@@ -37,7 +33,8 @@ export function AuthForm({ mode }: AuthFormProps) {
           email: email.trim(),
           password,
           options: {
-            emailRedirectTo: appUrl + "/auth/callback?next=/dashboard"
+            emailRedirectTo: appUrl + "/auth/callback?next=/dashboard",
+            data: requestedPlan ? { requested_plan: requestedPlan } : undefined
           }
         });
         if (signUpError) throw signUpError;
@@ -58,42 +55,16 @@ export function AuthForm({ mode }: AuthFormProps) {
   return (
     <form className="auth-form" onSubmit={handleSubmit}>
       <label className="field-label" htmlFor="email">Work email</label>
-      <input
-        id="email"
-        type="email"
-        autoComplete="email"
-        required
-        maxLength={254}
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
-        placeholder="name@company.com"
-      />
-
+      <input id="email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com" />
       <label className="field-label" htmlFor="password">Password</label>
-      <input
-        id="password"
-        type="password"
-        autoComplete={mode === "login" ? "current-password" : "new-password"}
-        required
-        minLength={8}
-        maxLength={128}
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
-        placeholder="At least 8 characters"
-      />
-
+      <input id="password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={8} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" />
+      {mode === "login" ? <Link className="auth-forgot-link" href="/forgot-password">Forgot password?</Link> : null}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       {message ? <p className="form-success" role="status">{message}</p> : null}
-
-      <button className="button button-primary button-full" type="submit" disabled={busy}>
-        {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
-      </button>
-
+      <button className="button button-primary button-full" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}</button>
       <p className="auth-switch">
         {mode === "login" ? "New to Kyrqen? " : "Already have an account? "}
-        <Link href={mode === "login" ? "/signup" : "/login"}>
-          {mode === "login" ? "Create an account" : "Sign in"}
-        </Link>
+        <Link href={mode === "login" ? "/signup" : "/login"}>{mode === "login" ? "Create an account" : "Sign in"}</Link>
       </p>
     </form>
   );
