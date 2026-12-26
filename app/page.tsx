@@ -3,6 +3,7 @@ import Link from "next/link";
 import "./landing.css";
 import HeroPacketPreview, { InteractiveDemoLink } from "@/components/HeroPacketPreview";
 import MarketingMotion from "@/components/MarketingMotion";
+import MarketingCommandPalette from "@/components/MarketingCommandPalette";
 import MarketingProofModules from "@/components/MarketingProofModules";
 
 export const metadata: Metadata = {
@@ -84,6 +85,7 @@ export default function HomePage() {
           <a href="#security">Security</a>
         </nav>
         <div className="header-actions">
+          <MarketingCommandPalette />
           <Link className="button button-quiet" href="/login">Sign in</Link>
           <Link className="button button-primary" href="/signup">Open free workspace <span aria-hidden="true">↗</span></Link>
         </div>
@@ -147,7 +149,7 @@ export default function HomePage() {
 
       <MarketingProofModules />
 
-      <section className="security-section" id="security" aria-labelledby="landing-security-title">
+      <section className="security-section" id="security" tabIndex={-1} aria-labelledby="landing-security-title">
         <div className="container security-inner">
           <div className="landing-reveal">
             <div className="landing-kicker">BUILT WITH BOUNDARIES</div>
@@ -163,7 +165,7 @@ export default function HomePage() {
               {governance.map((item) => (
                 <article className="landing-governance-item" key={item.number}>
                   <span>{item.number}</span>
-                  <div><strong>{item.title}</strong><small>{item.detail}</small></div>
+                  <div className="landing-governance-copy"><strong className="landing-governance-title">{item.title}</strong><small className="landing-governance-detail">{item.detail}</small></div>
                 </article>
               ))}
             </div>
