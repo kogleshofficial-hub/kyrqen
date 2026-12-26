@@ -88,6 +88,7 @@ export default function HomePage() {
             <small><i aria-hidden="true" /> DETERMINISTIC ENGINE</small>
           </span>
         </Link>
+        <span className="engine-online-pill"><i aria-hidden="true" /> ISO 6346 · LOCAL ENGINE READY</span>
         <nav className="site-nav" aria-label="Main navigation">
           <a href="#interactive-demo">Sandbox</a>
           <a href="#iso-6346-tester">ISO Verifier</a>
