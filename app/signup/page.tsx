@@ -11,7 +11,7 @@ export default async function SignupPage({searchParams}:{searchParams:Promise<{p
   <Link className="wordmark auth-brand" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
   <section className="auth-card">
    <div className="eyebrow">CREATE YOUR ACCESS</div><h1>Build your workspace.</h1>
-   <p className="auth-intro">Create an account, verify your email and establish your organization's private operating space.</p>
+   <p className="auth-intro">Create an account, verify your email and establish your organization&apos;s private operating space.</p>
    {planLabel?<p className="form-success">Selected interest: {planLabel}. This does not activate paid billing or change workspace permissions.</p>:null}
    <AuthForm mode="signup" requestedPlan={plan}/>
    <p className="auth-legal">Use an email address you control. Organization access should be granted only to authorized teammates.</p>
