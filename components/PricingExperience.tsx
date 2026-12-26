@@ -71,7 +71,7 @@ const features = [
   { group: "PACKETS & PRICE", rows: [
     ["Packets each month", "25", "500", "2,500", "10,000+"],
     ["Extra packet price", "Not offered", "$0.50 each", "$0.35 each", "From $0.15 each"],
-    ["Monthly price", "Always free", "$299 or $249 yearly", "$899 or $749 yearly", "From $2,500"]
+    ["Monthly price", "Always free", "$299 or $249 per month billed yearly", "$899 or $749 per month billed yearly", "From $2,500"]
   ]},
   { group: "TEAM ACCESS", rows: [
     ["Team members", "Up to 2", "Up to 10", "Unlimited", "Unlimited across branches"],
@@ -229,7 +229,7 @@ function PlanCard({
       cta: "Talk to Us →",
       href: "#enterprise-inquiry"
     }
-  }[plan];  }[plan];
+  }[plan];
 
   const price = annual ? data.annual : data.monthly;
   const betaStatus = billingMode === "beta" ? "Free during Global Beta" : "Confirm current pricing before signup";
