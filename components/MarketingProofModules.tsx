@@ -63,7 +63,7 @@ export default function MarketingProofModules() {
         </div>
 
         <div className="landing-proof-grid">
-          <article className="landing-module landing-iso-module landing-reveal">
+          <article className="landing-module landing-iso-module landing-reveal" id="iso-6346-tester" tabIndex={-1}>
             <div className="landing-module-topline">
               <span>01 / DETERMINISTIC CHECK</span>
               <span className="landing-code-tag">ISO 6346</span>
@@ -134,7 +134,7 @@ export default function MarketingProofModules() {
               <div className="landing-source-sheet">
                 <div className="landing-source-header">
                   <span className="landing-file-mark">BL</span>
-                  <div><strong>MASTER BILL OF LADING</strong><small>master-bill-of-lading.pdf</small></div>
+                  <div className="landing-source-copy"><strong className="landing-source-title">MASTER BILL OF LADING</strong><small className="landing-source-file">master-bill-of-lading.pdf</small></div>
                   <span className="landing-line-ref">P.1 / L.18</span>
                 </div>
                 <code>GROSS WEIGHT: <b>18,450.00 KG</b></code>
@@ -145,7 +145,7 @@ export default function MarketingProofModules() {
               <div className="landing-source-sheet">
                 <div className="landing-source-header">
                   <span className="landing-file-mark">PL</span>
-                  <div><strong>PACKING LIST</strong><small>packing-list.pdf</small></div>
+                  <div className="landing-source-copy"><strong className="landing-source-title">PACKING LIST</strong><small className="landing-source-file">packing-list.pdf</small></div>
                   <span className="landing-line-ref">P.1 / L.14</span>
                 </div>
                 <code>GROSS WEIGHT: <b>18,570.00 KG</b></code>
@@ -155,8 +155,10 @@ export default function MarketingProofModules() {
             </div>
             <div className="landing-diff-summary">
               <span className="landing-signal-amber">REVIEW REQUIRED</span>
-              <strong>+120.00 KG difference</strong>
-              <small>Values shown above are sample data, not a live shipment.</small>
+              <div className="landing-diff-copy">
+                <strong>+120.00 KG difference</strong>
+                <small>Values shown above are sample data, not a live shipment.</small>
+              </div>
             </div>
           </article>
         </div>
@@ -178,25 +180,25 @@ export default function MarketingProofModules() {
           <div className="landing-control-diagram landing-reveal">
             <div className="landing-control-node">
               <span className="landing-node-number">01</span>
-              <div><strong>Source documents</strong><small>B/L · Invoice · Packing List</small></div>
+              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Source documents</strong><small className="landing-control-node-detail">B/L · Invoice · Packing List</small></div>
               <span className="landing-node-state">RECEIVED</span>
             </div>
             <div className="landing-control-link"><span /></div>
             <div className="landing-control-node">
               <span className="landing-node-number">02</span>
-              <div><strong>Reviewable draft</strong><small>Extracted fields + source evidence</small></div>
+              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Reviewable draft</strong><small className="landing-control-node-detail">Extracted fields + source evidence</small></div>
               <span className="landing-node-state">PREPARED</span>
             </div>
             <div className="landing-control-link"><span /></div>
             <div className={"landing-control-node landing-approval-node" + (approvalSimulated ? " is-simulated" : "")}>
               <span className="landing-node-number">03</span>
-              <div><strong>Human approval gate</strong><small>{approvalSimulated ? "Operator review simulated" : "Waiting for an authorised decision"}</small></div>
+              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Human approval gate</strong><small className="landing-control-node-detail">{approvalSimulated ? "Operator review simulated" : "Waiting for an authorised decision"}</small></div>
               <span className="landing-node-state">{approvalSimulated ? "SIMULATED" : "LOCKED"}</span>
             </div>
             <div className="landing-control-link"><span /></div>
             <div className={"landing-control-node landing-commit-node" + (approvalSimulated ? " is-simulated" : "")}>
               <span className="landing-node-number">04</span>
-              <div><strong>Shipment record</strong><small>{approvalSimulated ? "Demo path shown · no write performed" : "No production write from this demo"}</small></div>
+              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Shipment record</strong><small className="landing-control-node-detail">{approvalSimulated ? "Demo path shown · no write performed" : "No production write from this demo"}</small></div>
               <span className="landing-node-state">{approvalSimulated ? "DEMO PATH" : "NOT COMMITTED"}</span>
             </div>
           </div>
@@ -208,6 +210,7 @@ export default function MarketingProofModules() {
               operator decision. It does not resolve the source discrepancy or create a shipment.
             </p>
             <button
+              id="approval-simulator"
               className="button button-primary landing-simulate-button"
               type="button"
               onClick={() => setApprovalSimulated((current) => !current)}
@@ -225,7 +228,7 @@ export default function MarketingProofModules() {
         </div>
       </section>
 
-      <section className="landing-section landing-workload-section" aria-labelledby="landing-workload-title">
+      <section className="landing-section landing-workload-section" id="workload-calculator" tabIndex={-1} aria-labelledby="landing-workload-title">
         <div className="landing-workload-card landing-reveal">
           <div className="landing-workload-copy">
             <div className="landing-kicker">MODEL YOUR CURRENT PROCESS</div>
@@ -258,8 +261,11 @@ export default function MarketingProofModules() {
             />
             <div className="landing-workload-output">
               <span>ESTIMATED CURRENT REVIEW TIME</span>
-              <strong>{formatHours(monthlyHours)} <small>hours / month</small></strong>
-              <small>{formatHours(monthlyHours * 12)} hours / year at the same volume</small>
+              <div className="landing-workload-primary">
+                <strong>{formatHours(monthlyHours)}</strong>
+                <span>hours / month</span>
+              </div>
+              <small className="landing-workload-annual">{formatHours(monthlyHours * 12)} hours / year at the same volume</small>
             </div>
             <p className="landing-fine-print">Calculation: packets × minutes per packet ÷ 60. Edit both assumptions to match your operation. Actual time requirements vary.</p>
           </div>
