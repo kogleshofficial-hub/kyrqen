@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { getISO6346CheckDigitBreakdown, validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import TradeRiskMarginCalculator from "@/components/TradeRiskMarginCalculator";
+import ExecutiveComparisonMatrix from "@/components/ExecutiveComparisonMatrix";
 
 const SAMPLE_NOTICE = `Subject: Source correction required | DEMO-OCEAN-0148
 
@@ -296,6 +298,9 @@ export default function MarketingProofModules() {
           </article>
         </div>
       </section>
+
+      <TradeRiskMarginCalculator />
+      <ExecutiveComparisonMatrix />
 
       <section className="landing-section landing-workload-section" id="workload-calculator" tabIndex={-1} aria-labelledby="landing-workload-title">
         <div className="landing-workload-card landing-reveal" data-spotlight>
