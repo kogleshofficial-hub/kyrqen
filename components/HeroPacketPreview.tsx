@@ -339,7 +339,7 @@ export default function HeroPacketPreview() {
             routeMode={scenario.routeMode}
           />
         ) : (
-          <InteractiveSourceXray selected={selected} scanSequence={scanSequence} />
+          <InteractiveSourceXray key={scenarioKey + "-" + selected.code + "-" + scanSequence} selected={selected} scanSequence={scanSequence} />
         )}
 
         <aside className="review-signal-panel" aria-label="Review signal and human approval gate">
