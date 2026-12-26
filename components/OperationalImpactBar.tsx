@@ -13,12 +13,12 @@ export default function OperationalImpactBar() {
   const modelledExposure = useMemo(() => {
     const rate = Number(dailyRate);
     const dayCount = Number(days);
-    if (!dailyRate.trim() || !Number.isFinite(rate) || rate < 0 || !Number.isFinite(dayCount) || dayCount < 0) return null;
+    if (!dailyRate.trim() || !days.trim() || !Number.isFinite(rate) || rate < 0 || !Number.isFinite(dayCount) || dayCount < 0 || dayCount > 365) return null;
     return rate * dayCount;
   }, [dailyRate, days]);
 
   const formattedExposure = modelledExposure === null
-    ? "ADD YOUR RATE"
+    ? dailyRate.trim() && days.trim() ? "CHECK INPUT" : "ADD YOUR RATE"
     : new Intl.NumberFormat("en-US", {
         style: "currency",
         currency,
