@@ -323,7 +323,7 @@ export default function HeroPacketPreview() {
           </div>
         </aside>
 
-        <section className="source-inspector" id="demo-source-inspector" role="tabpanel" aria-labelledby={"demo-tab-" + scenarioKey + "-" + selected.code}>
+        <section className={"source-inspector scan-phase-" + (scanSequence % 2)} id="demo-source-inspector" role="tabpanel" aria-labelledby={"demo-tab-" + scenarioKey + "-" + selected.code}>
           <div className="workbench-column-heading">
             <span>02 / SOURCE FIELD INSPECTOR</span>
             <small className="telemetry">PAGE 1 · LINE {selected.lineNumber}</small>
