@@ -291,7 +291,7 @@ export default function HeroPacketPreview() {
         </div>
       </div>
 
-      <div className="packet-workbench">
+      <div className={"packet-workbench" + (viewMode === "matrix" ? " is-matrix-view" : "")}>
         <aside className="packet-files" aria-label="Source packet files">
           <div className="workbench-column-heading">
             <span>01 / SOURCE PACKET</span>
