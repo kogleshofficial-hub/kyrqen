@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { signOutAction, createOrganizationAction } from "@/app/actions";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardClient } from "./dashboard-client";
-import HeroPacketPreview from "@/components/HeroPacketPreview";
 
 export const metadata: Metadata = { title: "Operations" };
 export const dynamic = "force-dynamic";
@@ -203,6 +202,7 @@ export default async function DashboardPage({
               <div className="metric-card"><span>Awaiting approval</span><strong>{reviewCount.toLocaleString("en-US")}</strong><small>Documents awaiting an operator decision</small></div>
               <div className="metric-card"><span>Discrepancies detected</span><strong>{discrepancyCount === null ? "—" : discrepancyCount.toLocaleString("en-US")}</strong><small>Persisted cross-document review signals</small></div>
             </div>
+            <div id="shipment-records">
             <DashboardClient
               organizations={organizations}
               shipments={shipments}
@@ -210,14 +210,8 @@ export default async function DashboardPage({
               shipmentError={shipmentError}
               documentError={documentError}
             />
-            <section className="dashboard-sandbox-section" aria-labelledby="dashboard-sandbox-heading">
-              <div className="dashboard-sandbox-heading">
-                <div className="eyebrow">SAMPLE PACKET SANDBOX</div>
-                <h2 id="dashboard-sandbox-heading">Test the review rules before using a live packet.</h2>
-                <p>All scenarios use fictional documents. Sandbox actions do not write to your workspace.</p>
-              </div>
-              <HeroPacketPreview />
-            </section>
+            </div>
+            
           </>
         )}
       </section>

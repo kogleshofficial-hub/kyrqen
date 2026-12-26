@@ -1,0 +1,16 @@
+import type {Metadata} from "next";
+import {MarketingPage} from "@/components/marketing-page";
+export const metadata:Metadata={title:"Security and technical safeguards",description:"Kyrqen's current authentication, tenant isolation, private document storage and approval controls."};
+export default function SecurityPage(){return <MarketingPage eyebrow="Security" title="Safeguards designed around explicit access and review." description="This page describes controls present in the current Kyrqen application. It is not a certification statement, audit report, penetration-test report or guarantee that every deployment is risk-free.">
+ <div className="page-card-grid">
+  <article className="page-card"><h3>Identity and membership</h3><p>Supabase Auth provides email/password sign-in and server-validated sessions. Workspace queries also check organization membership and role.</p></article>
+  <article className="page-card"><h3>Tenant isolation</h3><p>PostgreSQL Row-Level Security policies scope organization data. Access also depends on the database grants and policies attached to each table.</p></article>
+  <article className="page-card"><h3>Private document storage</h3><p>Original PDFs are held in a private Supabase Storage bucket. Downloads use authenticated routes and short-lived signed URLs rather than public file URLs.</p></article>
+  <article className="page-card"><h3>Approval boundary</h3><p>Extraction creates a pending draft. Authorized owner, admin or operations roles must approve it. The database checks required fields and ISO 6346 check digits at the write boundary.</p></article>
+ </div>
+ <h2>Data processing boundaries</h2><p>PDF text is parsed on the server. Optional hosted extraction can send extracted text—not the original PDF bytes—to a configured inference provider such as Groq or OpenRouter. That provider path is optional. Organizations must review provider terms and privacy controls before enabling it for sensitive freight data.</p>
+ <p>Scanned or image-only PDFs are not automatically treated as successfully parsed. They may require a separate OCR or manual review step. Kyrqen keeps extraction output as a draft for an operator to verify.</p>
+ <h2>Independent assurance</h2><div className="notice-panel"><p>Kyrqen does not currently claim SOC 2 certification, ISO 27001 certification, an independent security audit or an external penetration test. Product safeguards are not a substitute for your organization's vendor-risk review.</p></div>
+ <h2>Technical references</h2><ul><li><a href="https://supabase.com/security" target="_blank" rel="noopener noreferrer">Supabase security overview</a></li><li><a href="https://supabase.com/docs/guides/database/postgres/row-level-security" target="_blank" rel="noopener noreferrer">Supabase Row-Level Security guidance</a></li><li><a href="https://www.postgresql.org/docs/current/ddl-rowsecurity.html" target="_blank" rel="noopener noreferrer">PostgreSQL Row Security Policies</a></li></ul>
+ <h2>Responsible disclosure</h2><p>Do not include passwords, API keys, customer documents or personal data in public issue reports. The public repository is <a href="https://github.com/kogleshofficial-hub/kyrqen" target="_blank" rel="noopener noreferrer">GitHub — Kyrqen</a>. A dedicated security inbox will be published when the branded mailbox is active.</p>
+ </MarketingPage>}
