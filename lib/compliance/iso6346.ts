@@ -31,27 +31,66 @@ function characterValue(character: string): number | null {
  * Calculate the ISO 6346 check digit from the first ten characters
  * (three-letter owner code, equipment category, and six-digit serial).
  */
-export function calculateISO6346CheckDigit(value: string): number {
+export type ISO6346CalculationTerm = {
+  position: number;
+  character: string;
+  characterValue: number;
+  weight: number;
+  product: number;
+};
+
+export type ISO6346CalculationBreakdown = {
+  normalizedPrefix: string;
+  terms: ISO6346CalculationTerm[];
+  weightedSum: number;
+  remainder: number;
+  calculatedCheckDigit: number;
+};
+
+/**
+ * Return the exact ISO 6346 weighted terms used to calculate a check digit.
+ * This is a presentation aid for deterministic validation; it does not
+ * establish that an equipment identifier is assigned or physically genuine.
+ */
+export function getISO6346CheckDigitBreakdown(value: string): ISO6346CalculationBreakdown {
   const normalized = normalizeInput(value);
 
   if (!OWNER_AND_SERIAL_PATTERN.test(normalized)) {
     throw new TypeError("ISO 6346 calculation requires exactly ten valid prefix characters.");
   }
 
-  let weightedSum = 0;
-
-  for (let index = 0; index < 10; index += 1) {
-    const numericValue = characterValue(normalized[index]);
+  const terms = Array.from({ length: 10 }, (_, index) => {
+    const character = normalized[index];
+    const numericValue = characterValue(character);
 
     if (numericValue === null) {
       throw new TypeError("Container identifier contains an unsupported character.");
     }
 
-    weightedSum += numericValue * (2 ** index);
-  }
+    const weight = 2 ** index;
+    return {
+      position: index + 1,
+      character,
+      characterValue: numericValue,
+      weight,
+      product: numericValue * weight
+    };
+  });
 
+  const weightedSum = terms.reduce((sum, term) => sum + term.product, 0);
   const remainder = weightedSum % 11;
-  return remainder === 10 ? 0 : remainder;
+
+  return {
+    normalizedPrefix: normalized,
+    terms,
+    weightedSum,
+    remainder,
+    calculatedCheckDigit: remainder === 10 ? 0 : remainder
+  };
+}
+
+export function calculateISO6346CheckDigit(value: string): number {
+  return getISO6346CheckDigitBreakdown(value).calculatedCheckDigit;
 }
 
 function suggestSingleCharacterCorrection(normalized: string): string | null {

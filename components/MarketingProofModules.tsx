@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import { getISO6346CheckDigitBreakdown, validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 
 const SAMPLE_NOTICE = `Subject: Source correction required | DEMO-OCEAN-0148
 
@@ -24,10 +24,14 @@ export default function MarketingProofModules() {
   const [packetVolume, setPacketVolume] = useState(100);
   const [minutesPerPacket, setMinutesPerPacket] = useState(10);
   const [approvalSimulated, setApprovalSimulated] = useState(false);
+  const [approvalTimestamp, setApprovalTimestamp] = useState<string | null>(null);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState("");
 
   const validation = validateISO6346ContainerNumber(containerNumber);
+  const calculation = validation.formatValid
+    ? getISO6346CheckDigitBreakdown(validation.normalized.slice(0, 10))
+    : null;
   const hasContainerInput = containerNumber.trim().length > 0;
   const validationState = !hasContainerInput
     ? "neutral"
@@ -114,6 +118,38 @@ export default function MarketingProofModules() {
                 </p>
               </div>
             </div>
+            {hasContainerInput && validation.formatValid ? (
+              <details className="landing-iso-math">
+                <summary>Inspect ISO 6346 calculation</summary>
+                <div className="landing-iso-math-grid">
+                  <div><small>OWNER CODE</small><strong className="telemetry">{validation.normalized.slice(0, 3)}</strong></div>
+                  <div><small>EQUIPMENT CATEGORY</small><strong className="telemetry">{validation.normalized.slice(3, 4)}</strong></div>
+                  <div><small>SERIAL</small><strong className="telemetry">{validation.normalized.slice(4, 10)}</strong></div>
+                  <div><small>PROVIDED DIGIT</small><strong className={"telemetry " + (validation.valid ? "is-valid" : "is-invalid")}>{validation.suppliedCheckDigit}</strong></div>
+                  <div><small>CALCULATED DIGIT</small><strong className="telemetry is-valid">{validation.calculatedCheckDigit}</strong></div>
+                </div>
+                {calculation ? (
+                  <>
+                    <div className="iso-math-terms" aria-label="Weighted character values">
+                      {calculation.terms.map((term) => (
+                        <span key={term.position} className="telemetry">
+                          {term.character} × {term.weight} = {term.product}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="iso-math-result telemetry">
+                      SUM {calculation.weightedSum} → MOD 11 = {calculation.remainder} → CHECK DIGIT {calculation.calculatedCheckDigit}
+                    </div>
+                  </>
+                ) : null}
+                <p>
+                  Convert letters using the ISO 6346 values (skipping multiples of 11), multiply
+                  positions 1–10 by successive powers of 2, sum the products and take modulo 11.
+                  A remainder of 10 maps to check digit 0.
+                </p>
+                <small className="landing-fine-print">Owner code = first 3 letters; the fourth character is the equipment category. A matching digit is not proof of equipment identity.</small>
+              </details>
+            ) : null}
             <p className="landing-fine-print" id="landing-container-help">
               Format: 3-letter owner code + U, J or Z equipment category + 6-digit serial + 1 check digit.
               A matching digit does not establish equipment identity, ownership or customs clearance.
@@ -180,26 +216,26 @@ export default function MarketingProofModules() {
           <div className="landing-control-diagram landing-reveal" data-spotlight>
             <div className="landing-control-node">
               <span className="landing-node-number">01</span>
-              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Raw freight PDFs</strong><small className="landing-control-node-detail">B/L · Commercial Invoice · Packing List</small></div>
-              <span className="landing-node-state">RECEIVED</span>
+              <div className="landing-control-node-copy"><strong className="landing-control-node-title">AI / deterministic extraction</strong><small className="landing-control-node-detail">Pending draft · B/L · Commercial Invoice · Packing List</small></div>
+              <span className="landing-node-state">PENDING DRAFT</span>
             </div>
             <div className="landing-control-link"><span /></div>
             <div className="landing-control-node">
               <span className="landing-node-number">02</span>
-              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Deterministic extraction draft</strong><small className="landing-control-node-detail">Matched fields + page/line evidence when available</small></div>
-              <span className="landing-node-state">PREPARED</span>
+              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Compliance &amp; variance checks</strong><small className="landing-control-node-detail">{approvalSimulated ? "Sample signals visually cleared in this demonstration" : "2 sample signals flagged · check digit + gross-weight variance"}</small></div>
+              <span className="landing-node-state">{approvalSimulated ? "RESOLVED (DEMO)" : "2 FLAGS"}</span>
             </div>
             <div className="landing-control-link"><span /></div>
             <div className={"landing-control-node landing-approval-node" + (approvalSimulated ? " is-simulated" : "")}>
               <span className="landing-node-number">03</span>
-              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Human approval gate</strong><small className="landing-control-node-detail">{approvalSimulated ? "Operator review simulated" : "Waiting for an authorized operator"}</small></div>
-              <span className="landing-node-state">{approvalSimulated ? "SIMULATED" : "LOCKED"}</span>
+              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Human approval gate</strong><small className="landing-control-node-detail">{approvalSimulated ? "Operator sign-off simulated · Role: Ops Lead / Admin" : "Waiting for an authorized operator · Role: Ops Lead / Admin"}</small></div>
+              <span className="landing-node-state">{approvalSimulated ? "SIGNED OFF (DEMO)" : "LOCKED"}</span>
             </div>
             <div className="landing-control-link"><span /></div>
             <div className={"landing-control-node landing-commit-node" + (approvalSimulated ? " is-simulated" : "")}>
               <span className="landing-node-number">04</span>
-              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Committed shipment record</strong><small className="landing-control-node-detail">{approvalSimulated ? "Illustrative path only · no write performed" : "No production write from this demo"}</small></div>
-              <span className="landing-node-state">{approvalSimulated ? "DEMO PATH" : "NOT COMMITTED"}</span>
+              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Commit shipment record</strong><small className="landing-control-node-detail">{approvalSimulated ? "Demo path only · no database write performed" : "No production write from this demo"}</small></div>
+              <span className="landing-node-state">{approvalSimulated ? "DEMO UNLOCKED" : "NOT COMMITTED"}</span>
             </div>
           </div>
           <div className="landing-control-copy landing-reveal" data-spotlight>
@@ -209,14 +245,30 @@ export default function MarketingProofModules() {
               Run the sample to see the interface illustrate the approval boundary. This button changes
               demo presentation only; it does not resolve discrepancies or create a shipment.
             </p>
+          {approvalSimulated && approvalTimestamp ? (
+            <div className="landing-simulation-audit landing-reveal" role="status">
+              <span className="telemetry">SIMULATED AUDIT EVENT</span>
+              <strong>OPS LEAD / ADMIN</strong>
+              <time className="telemetry" dateTime={approvalTimestamp}>{new Date(approvalTimestamp).toLocaleString()}</time>
+              <small>Illustrative UI state only. No backend approval event or database write was created.</small>
+            </div>
+          ) : null}
             <button
               id="approval-simulator"
               className="button button-primary landing-simulate-button"
               type="button"
-              onClick={() => setApprovalSimulated((current) => !current)}
+              onClick={() => {
+                if (approvalSimulated) {
+                  setApprovalSimulated(false);
+                  setApprovalTimestamp(null);
+                } else {
+                  setApprovalTimestamp(new Date().toISOString());
+                  setApprovalSimulated(true);
+                }
+              }}
               aria-pressed={approvalSimulated}
             >
-              {approvalSimulated ? "Reset walkthrough" : "Simulate authorised review"}
+              {approvalSimulated ? "Reset walkthrough" : "Simulate operator resolution & sign-off"}
               <span aria-hidden="true">{approvalSimulated ? "↺" : "→"}</span>
             </button>
             <p className="landing-simulation-note" role="status" aria-live="polite">
