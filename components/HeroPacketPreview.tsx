@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import CrossDocDiffMatrix from "@/components/CrossDocDiffMatrix";
 import InteractiveSourceXray from "@/components/InteractiveSourceXray";
+import CarrierNoticePreview from "@/components/CarrierNoticePreview";
 
 type ScenarioKey = "ocean" | "air" | "clean";
 type SampleDocument = {
@@ -374,15 +375,18 @@ export default function HeroPacketPreview() {
               </div>
             ) : null}
             {scenario.correctionNotice ? (
-              <button
-                type="button"
-                className={"copy-correction-button" + (copySucceeded ? " is-copied" : "")}
-                onClick={() => void copyCorrectionNotice()}
-                aria-live="polite"
-              >
-                {copySucceeded ? "✓ Correction Notice Copied" : "Copy correction notice"}
-                <span aria-hidden="true">{copySucceeded ? "✓" : "↗"}</span>
-              </button>
+              <div className="packet-correction-actions">
+                <button
+                  type="button"
+                  className={"copy-correction-button" + (copySucceeded ? " is-copied" : "")}
+                  onClick={() => void copyCorrectionNotice()}
+                  aria-live="polite"
+                >
+                  {copySucceeded ? "✓ Correction Notice Copied" : "Copy correction notice"}
+                  <span aria-hidden="true">{copySucceeded ? "✓" : "↗"}</span>
+                </button>
+                <CarrierNoticePreview scenario={scenario} />
+              </div>
             ) : (
               <div className="clean-sample-note">No correction notice is needed for the displayed sample fields.</div>
             )}

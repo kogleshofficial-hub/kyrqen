@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import "./landing.css";
 import "./landing-enhancements.css";
+import "./landing-executive.css";
 import HeroPacketPreview, { InteractiveDemoLink } from "@/components/HeroPacketPreview";
 import MarketingMotion from "@/components/MarketingMotion";
 import MarketingCommandPalette from "@/components/MarketingCommandPalette";
@@ -88,11 +89,12 @@ export default function HomePage() {
             <small><i aria-hidden="true" /> DETERMINISTIC ENGINE</small>
           </span>
         </Link>
-        <span className="engine-online-pill"><i aria-hidden="true" /> ISO 6346 · LOCAL ENGINE READY</span>
+        <span className="engine-online-pill"><i aria-hidden="true" /> DETERMINISTIC ENGINE · LOCAL VALIDATION READY</span>
         <nav className="site-nav" aria-label="Main navigation">
-          <a href="#interactive-demo">Sandbox</a>
-          <a href="#iso-6346-tester">ISO Verifier</a>
-          <a href="#workflow">Control Path</a>
+          <a href="#interactive-demo">Live X-Ray</a>
+          <a href="#iso-6346-tester">ISO 6346</a>
+          <a href="#roi-calculator">ROI Model</a>
+          <a href="#governance">Governance</a>
           <a href="#security">Security</a>
         </nav>
         <div className="header-actions">
@@ -109,23 +111,25 @@ export default function HomePage() {
             <span className="beta-badge-dot" />
             <span>FREE BETA</span>
             <i aria-hidden="true">·</i>
-            <span>ISO 6346 &amp; CROSS-DOCUMENT VERIFICATION</span>
+            <span>DETERMINISTIC FREIGHT DOCUMENT &amp; RISK REVIEW</span>
           </div>
-          <div className="eyebrow"><span className="status-dot" /> DETERMINISTIC FREIGHT DOCUMENT VERIFICATION</div>
-          <h1 id="landing-title">Catch freight document mismatches <span>before a shipment is committed.</span></h1>
+          <div className="eyebrow"><span className="status-dot" /> DETERMINISTIC FREIGHT DOCUMENT REVIEW</div>
+          <h1 id="landing-title">Catch freight packet errors <span>before a single container sails.</span></h1>
           <p className="hero-lede">
-            Kyrqen organizes Bills of Lading, Commercial Invoices and Packing Lists into a reviewable packet.
-            Freight-specific checks surface container check-digit mismatches and cross-document variances,
-            with source references where available and an authorized operator in control of the commit.
+            Kyrqen cross-checks Bills of Lading, Commercial Invoices and Packing Lists line-by-line, surfacing
+            ISO 6346 check-digit mismatches and weight variances before your team commits a shipment.
+            Source references remain attached where local evidence can be matched; an authorized operator
+            retains control of the final decision.
           </p>
           <div className="hero-actions">
             <Link className="button button-primary button-large" href="/signup">Open a free beta workspace <span aria-hidden="true">↗</span></Link>
             <InteractiveDemoLink />
           </div>
-          <div className="hero-trust-notes">
-            <span>Source evidence where available</span>
-            <span>Deterministic validation signals</span>
-            <span>Human approval before shipment writes</span>
+          <div className="hero-trust-notes hero-telemetry-strip">
+            <span><b className="telemetry">MSKU9048215</b> · sample check-digit mismatch</span>
+            <span><b className="telemetry">+120 KG / 0.65%</b> · sample weight variance</span>
+            <span>Page / line source evidence where matched</span>
+            <span>Human approval before shipment commit</span>
           </div>
           <p className="hero-footnote">
             Validation signals do not establish equipment identity, legal compliance or customs clearance.
