@@ -38,7 +38,7 @@ const scenarios: Record<ScenarioKey, Scenario> = {
     routeMode: "sea",
     findingTitle: "Two source checks need operator review",
     findingDetail: "The Bill of Lading lists container MSKU9048215, whose supplied check digit does not match the ISO 6346 calculation. The B/L gross weight is 18,450 KG while the Packing List records 18,570 KG. Confirm the authoritative source before amendment.",
-    correctionNotice: "Subject: Source correction required | DEMO-OCEAN-0148\n\nPlease verify the container identifier and gross weight against the original shipping records before the applicable carrier cutoff.\n\nBill of Lading container: MSKU9048215. The ISO 6346 calculation returns check digit 1. Do not amend the source identifier without checking the equipment plate.\nBill of Lading gross weight: 18,450 KG. Packing List gross weight: 18,570 KG. Confirm the correct value and issue revised source documents where required.\n\nThis is a sample message using fictional shipment data.",
+    correctionNotice: "Subject: Source correction required | DEMO-OCEAN-0148\n\nPlease verify the container identifier and gross weight against the original shipping records before the applicable carrier cutoff.\n\nBill of Lading container: MSKU9048215. The ISO 6346 calculation returns check digit 1. Do not amend the source identifier without checking the equipment plate.\nBill of Lading gross weight: 18,450 KG. Packing List gross weight: 18,570 KG. Confirm the correct value and issue revised documents where required.\n\nThis is a sample message using fictional shipment data.",
     documents: [
       {
         code: "BL", name: "master-bill-of-lading.pdf", lineNumber: 18,
