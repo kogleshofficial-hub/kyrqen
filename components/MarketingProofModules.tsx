@@ -63,7 +63,7 @@ export default function MarketingProofModules() {
         </div>
 
         <div className="landing-proof-grid">
-          <article className="landing-module landing-iso-module landing-reveal" id="iso-6346-tester" tabIndex={-1}>
+          <article className="landing-module landing-iso-module landing-reveal" id="iso-6346-tester" tabIndex={-1} data-spotlight>
             <div className="landing-module-topline">
               <span>01 / DETERMINISTIC CHECK</span>
               <span className="landing-code-tag">ISO 6346</span>
@@ -120,7 +120,7 @@ export default function MarketingProofModules() {
             </p>
           </article>
 
-          <article className="landing-module landing-xray-module landing-reveal">
+          <article className="landing-module landing-xray-module landing-reveal" data-spotlight>
             <div className="landing-module-topline">
               <span>02 / CROSS-DOCUMENT REVIEW</span>
               <span className="landing-code-tag">DEMO-OCEAN-0148</span>
@@ -167,47 +167,47 @@ export default function MarketingProofModules() {
       <section className="landing-section landing-control-section" id="governance" aria-labelledby="landing-control-title">
         <div className="landing-section-heading landing-reveal">
           <div>
-            <div className="landing-kicker">HUMAN AUTHORITY BY DESIGN</div>
-            <h2 id="landing-control-title">Automation prepares.<br /><span>People decide.</span></h2>
+            <div className="landing-kicker">A CONTROLLED DECISION PATH</div>
+            <h2 id="landing-control-title">Draft first. Verify next.<br /><span>Commit last.</span></h2>
           </div>
           <p>
-            Extraction is a draft. Validation produces review signals. An authorised person
-            remains accountable for the operational decision.
+            Automation organizes the paperwork. Deterministic checks surface review signals.
+            An authorized operator retains the authority to resolve the evidence and approve a shipment.
           </p>
         </div>
 
         <div className="landing-control-layout">
-          <div className="landing-control-diagram landing-reveal">
+          <div className="landing-control-diagram landing-reveal" data-spotlight>
             <div className="landing-control-node">
               <span className="landing-node-number">01</span>
-              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Source documents</strong><small className="landing-control-node-detail">B/L · Invoice · Packing List</small></div>
+              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Raw freight PDFs</strong><small className="landing-control-node-detail">B/L · Commercial Invoice · Packing List</small></div>
               <span className="landing-node-state">RECEIVED</span>
             </div>
             <div className="landing-control-link"><span /></div>
             <div className="landing-control-node">
               <span className="landing-node-number">02</span>
-              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Reviewable draft</strong><small className="landing-control-node-detail">Extracted fields + source evidence</small></div>
+              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Deterministic extraction draft</strong><small className="landing-control-node-detail">Matched fields + page/line evidence when available</small></div>
               <span className="landing-node-state">PREPARED</span>
             </div>
             <div className="landing-control-link"><span /></div>
             <div className={"landing-control-node landing-approval-node" + (approvalSimulated ? " is-simulated" : "")}>
               <span className="landing-node-number">03</span>
-              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Human approval gate</strong><small className="landing-control-node-detail">{approvalSimulated ? "Operator review simulated" : "Waiting for an authorised decision"}</small></div>
+              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Human approval gate</strong><small className="landing-control-node-detail">{approvalSimulated ? "Operator review simulated" : "Waiting for an authorized operator"}</small></div>
               <span className="landing-node-state">{approvalSimulated ? "SIMULATED" : "LOCKED"}</span>
             </div>
             <div className="landing-control-link"><span /></div>
             <div className={"landing-control-node landing-commit-node" + (approvalSimulated ? " is-simulated" : "")}>
               <span className="landing-node-number">04</span>
-              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Shipment record</strong><small className="landing-control-node-detail">{approvalSimulated ? "Demo path shown · no write performed" : "No production write from this demo"}</small></div>
+              <div className="landing-control-node-copy"><strong className="landing-control-node-title">Committed shipment record</strong><small className="landing-control-node-detail">{approvalSimulated ? "Illustrative path only · no write performed" : "No production write from this demo"}</small></div>
               <span className="landing-node-state">{approvalSimulated ? "DEMO PATH" : "NOT COMMITTED"}</span>
             </div>
           </div>
-          <div className="landing-control-copy landing-reveal">
+          <div className="landing-control-copy landing-reveal" data-spotlight>
             <div className="landing-kicker">INTERACTIVE WALKTHROUGH</div>
             <h3>Experience the approval boundary.</h3>
             <p>
-              Run the sample to see the interface move from a pending review to a simulated
-              operator decision. It does not resolve the source discrepancy or create a shipment.
+              Run the sample to see the interface illustrate the approval boundary. This button changes
+              demo presentation only; it does not resolve discrepancies or create a shipment.
             </p>
             <button
               id="approval-simulator"
@@ -226,10 +226,27 @@ export default function MarketingProofModules() {
             </p>
           </div>
         </div>
+        <div className="landing-principles-grid">
+          <article className="landing-principle-card landing-reveal" data-spotlight>
+            <span className="landing-principle-index telemetry">01 / EVIDENCE</span>
+            <strong>Evidence stays close.</strong>
+            <p>Keep a field tied to its source reference where available, so an operator can return to the document rather than trust an isolated value.</p>
+          </article>
+          <article className="landing-principle-card landing-reveal" data-spotlight>
+            <span className="landing-principle-index telemetry">02 / VALIDATION</span>
+            <strong>Checks are signals.</strong>
+            <p>ISO 6346 and cross-document rules highlight review conditions. They do not prove equipment identity or customs status.</p>
+          </article>
+          <article className="landing-principle-card landing-reveal" data-spotlight>
+            <span className="landing-principle-index telemetry">03 / AUTHORITY</span>
+            <strong>People control the commit.</strong>
+            <p>Extraction prepares a draft. An authorized role verifies the source and makes the operational decision.</p>
+          </article>
+        </div>
       </section>
 
       <section className="landing-section landing-workload-section" id="workload-calculator" tabIndex={-1} aria-labelledby="landing-workload-title">
-        <div className="landing-workload-card landing-reveal">
+        <div className="landing-workload-card landing-reveal" data-spotlight>
           <div className="landing-workload-copy">
             <div className="landing-kicker">MODEL YOUR CURRENT PROCESS</div>
             <h2 id="landing-workload-title">Put a number on<br /><span>manual review time.</span></h2>
@@ -273,7 +290,7 @@ export default function MarketingProofModules() {
       </section>
 
       <section className="landing-section landing-notice-section" aria-labelledby="landing-notice-title">
-        <div className="landing-notice-card landing-reveal">
+        <div className="landing-notice-card landing-reveal" data-spotlight>
           <div>
             <div className="landing-kicker">FROM FINDING TO FOLLOW-UP</div>
             <h2 id="landing-notice-title">Turn a review signal<br /><span>into a clear next action.</span></h2>
