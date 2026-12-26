@@ -49,11 +49,6 @@ export default function InteractiveSourceXray({ selected, scanSequence }: Props)
   const showMath = mathOpen && activeField?.label === "CONTAINER" && containerValidation?.formatValid;
 
   useEffect(() => {
-    setActiveFieldLabel(selected.fields[0]?.label ?? "");
-    setMathOpen(false);
-  }, [selected.code, scanSequence, selected.fields]);
-
-  useEffect(() => {
     const root = contentRef.current;
     const field = fieldRefs.current[activeFieldLabel];
     const source = sourceValueRef.current;
