@@ -1,0 +1,759 @@
+/* Executive-grade visual signature — public marketing route only. */
+.marketing-shell.marketing-shell {
+  --canvas: #04060a;
+  --surface: #0a0e16;
+  --surface-raised: #0d131e;
+  --surface-inspector: #06090f;
+  --hairline: rgba(255,255,255,.08);
+  --hairline-strong: rgba(255,255,255,.16);
+  --signal-green: #10b981;
+  --signal-amber: #f59e0b;
+  --signal-red: #ef4444;
+  --signal-cyan: #38bdf8;
+  background-color: var(--canvas);
+  background-image:
+    linear-gradient(rgba(255,255,255,.026) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.026) 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 0%, rgba(56,189,248,.045), transparent 56%);
+  background-size: 96px 96px, 96px 96px, 100% 760px;
+  background-position: -1px -1px, -1px -1px, center top;
+}
+.marketing-shell .hero h1,
+.marketing-shell .landing-section-heading h2,
+.marketing-shell .security-intro h2,
+.marketing-shell .closing-cta h2 {
+  letter-spacing: -.04em;
+}
+.marketing-shell .site-header {
+  background: rgba(4,6,10,.93);
+  border-color: rgba(255,255,255,.09);
+  box-shadow: 0 12px 34px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.045);
+}
+.marketing-shell .engine-online-pill {
+  color: #a3b7c7;
+  font-size: 6px;
+  letter-spacing: .045em;
+}
+.marketing-shell .hero-telemetry-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  max-width: 560px;
+  margin-top: 17px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(255,255,255,.075);
+  border-bottom: 1px solid rgba(255,255,255,.075);
+}
+.marketing-shell .hero-telemetry-strip > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #91a0b1;
+  font: 500 7px var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}
+.marketing-shell .hero-telemetry-strip b { color: #d8e8f4; font-weight: 600; }
+
+/* Calibrated registration marks on the major product sections. */
+.marketing-shell .landing-workflow-section,
+.marketing-shell .landing-proof-section,
+.marketing-shell .landing-control-section,
+.marketing-shell .landing-risk-section,
+.marketing-shell .landing-comparison-section,
+.marketing-shell .security-section,
+.marketing-shell .closing-cta {
+  position: relative;
+}
+.marketing-shell .landing-workflow-section::before,
+.marketing-shell .landing-proof-section::before,
+.marketing-shell .landing-control-section::before,
+.marketing-shell .landing-risk-section::before,
+.marketing-shell .landing-comparison-section::before,
+.marketing-shell .security-section::before,
+.marketing-shell .closing-cta::before {
+  position: absolute;
+  top: 27px;
+  left: max(14px, calc((100vw - 1360px) / 2));
+  color: rgba(255,255,255,.2);
+  content: "+";
+  font: 500 12px var(--font-jetbrains-mono), ui-monospace, monospace;
+  line-height: 1;
+  pointer-events: none;
+}
+.marketing-shell .landing-workflow-section::after,
+.marketing-shell .landing-proof-section::after,
+.marketing-shell .landing-control-section::after,
+.marketing-shell .landing-risk-section::after,
+.marketing-shell .landing-comparison-section::after,
+.marketing-shell .security-section::after,
+.marketing-shell .closing-cta::after {
+  position: absolute;
+  top: 27px;
+  right: max(14px, calc((100vw - 1360px) / 2));
+  color: rgba(255,255,255,.2);
+  content: "+";
+  font: 500 12px var(--font-jetbrains-mono), ui-monospace, monospace;
+  line-height: 1;
+  pointer-events: none;
+}
+.marketing-shell .landing-workflow-card,
+.marketing-shell .landing-module,
+.marketing-shell .landing-control-diagram,
+.marketing-shell .landing-workload-card,
+.marketing-shell .landing-notice-card,
+.marketing-shell .landing-governance-item,
+.marketing-shell .trade-risk-card,
+.marketing-shell .executive-matrix-shell {
+  border-color: rgba(255,255,255,.085);
+  background-color: rgba(10,14,22,.93);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.055);
+}
+.marketing-shell .landing-workflow-card::before,
+.marketing-shell .landing-module::before,
+.marketing-shell .landing-control-diagram::before,
+.marketing-shell .landing-governance-item::before,
+.marketing-shell .trade-risk-card::before,
+.marketing-shell .executive-matrix-shell::before {
+  background: radial-gradient(240px circle at var(--pointer-x, -500px) var(--pointer-y, -500px), rgba(56,189,248,.055), transparent 62%);
+}
+.marketing-shell .landing-risk-section,
+.marketing-shell .landing-comparison-section {
+  width: min(1360px, calc(100% - 56px));
+  margin-inline: auto;
+}
+.marketing-shell .landing-risk-section .landing-section-heading,
+.marketing-shell .landing-comparison-section .landing-section-heading {
+  width: 100%;
+}
+
+/* ROI / margin-protection calculator. */
+.marketing-shell .trade-risk-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 6px;
+  background:
+    linear-gradient(132deg, rgba(12,18,28,.98), rgba(6,9,15,.99) 65%),
+    #0a0e16;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 22px 64px rgba(0,0,0,.24);
+}
+.marketing-shell .trade-risk-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 22px 24px;
+  border-bottom: 1px solid rgba(255,255,255,.075);
+}
+.marketing-shell .trade-risk-topline > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+}
+.marketing-shell .trade-risk-topline .telemetry {
+  color: #7895aa;
+  font-size: 7px;
+  letter-spacing: .12em;
+}
+.marketing-shell .trade-risk-topline strong {
+  color: #eef5fa;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+.marketing-shell .trade-risk-model-tag {
+  flex: 0 0 auto;
+  padding: 6px 8px;
+  border: 1px solid rgba(56,189,248,.2);
+  border-radius: 3px;
+  color: #8fd7f2;
+  background: rgba(56,189,248,.045);
+  font: 600 6px var(--font-jetbrains-mono), ui-monospace, monospace;
+  letter-spacing: .08em;
+}
+.marketing-shell .trade-risk-main {
+  display: grid;
+  grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr);
+  gap: 0;
+}
+.marketing-shell .trade-risk-controls {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 26px;
+  padding: 25px 24px;
+  border-right: 1px solid rgba(255,255,255,.075);
+}
+.marketing-shell .trade-risk-control {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 14px;
+}
+.marketing-shell .trade-risk-control label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.marketing-shell .trade-risk-control label > span {
+  color: #8ea0b3;
+  font: 600 7px var(--font-jetbrains-mono), ui-monospace, monospace;
+  letter-spacing: .075em;
+}
+.marketing-shell .trade-risk-control label > strong {
+  color: #edf6fb;
+  font-size: clamp(15px,1.4vw,19px);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.marketing-shell .trade-risk-control label > strong small {
+  color: #718398;
+  font-size: 6px;
+  font-weight: 500;
+  letter-spacing: .08em;
+}
+.marketing-shell .trade-risk-control input[type="range"] {
+  width: 100%;
+  height: 5px;
+  margin: 4px 0;
+  border-radius: 99px;
+  accent-color: #38bdf8;
+  cursor: ew-resize;
+}
+.marketing-shell .trade-risk-control input[type="range"]:focus-visible {
+  outline: 2px solid rgba(56,189,248,.8);
+  outline-offset: 6px;
+}
+.marketing-shell .trade-risk-range-labels {
+  display: flex;
+  justify-content: space-between;
+  color: #64758a;
+  font-size: 7px;
+}
+.marketing-shell .trade-risk-assumptions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 13px;
+  border: 1px solid rgba(255,255,255,.065);
+  border-radius: 4px;
+  background: rgba(0,0,0,.16);
+}
+.marketing-shell .trade-risk-assumptions > span {
+  grid-column: 1 / -1;
+  color: #768da1;
+  font-size: 6px;
+  letter-spacing: .11em;
+}
+.marketing-shell .trade-risk-assumptions > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+.marketing-shell .trade-risk-assumptions strong {
+  color: #a9d8ed;
+  font-size: 13px;
+}
+.marketing-shell .trade-risk-assumptions small {
+  color: #77879a;
+  font-size: 7px;
+  line-height: 1.5;
+}
+.marketing-shell .trade-risk-output {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0;
+  padding: 20px 24px;
+  background:
+    linear-gradient(135deg, rgba(56,189,248,.035), transparent 55%),
+    #070b12;
+}
+.marketing-shell .trade-risk-output-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255,255,255,.07);
+}
+.marketing-shell .trade-risk-output-heading > span:first-child {
+  color: #8ca2b4;
+  font: 600 7px var(--font-jetbrains-mono), ui-monospace, monospace;
+  letter-spacing: .1em;
+}
+.marketing-shell .trade-risk-live-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #6fae9b;
+  font: 600 6px var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+.marketing-shell .trade-risk-live-dot i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16,185,129,.09);
+}
+.marketing-shell .trade-risk-primary-output,
+.marketing-shell .trade-risk-exposure,
+.marketing-shell .trade-risk-hours {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 0;
+  border-bottom: 1px solid rgba(255,255,255,.065);
+}
+.marketing-shell .trade-risk-primary-output > span,
+.marketing-shell .trade-risk-exposure > span,
+.marketing-shell .trade-risk-hours > span {
+  color: #8595a8;
+  font-size: 8px;
+  line-height: 1.55;
+}
+.marketing-shell .trade-risk-primary-output > strong {
+  color: #d8eff8;
+  font-size: clamp(23px,2.4vw,32px);
+  font-weight: 600;
+  line-height: 1;
+  transition: opacity .12s ease, transform .12s ease;
+}
+.marketing-shell .trade-risk-primary-output > strong small,
+.marketing-shell .trade-risk-exposure > strong small,
+.marketing-shell .trade-risk-annual strong small,
+.marketing-shell .trade-risk-hours > strong small {
+  color: #8194a8;
+  font-size: 7px;
+  font-weight: 500;
+}
+.marketing-shell .trade-risk-exposure > strong {
+  color: #f8fbfd;
+  font-size: clamp(24px,2.6vw,36px);
+  font-weight: 650;
+  letter-spacing: -.035em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  transition: opacity .12s ease, transform .12s ease;
+}
+.marketing-shell .trade-risk-annual {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+.marketing-shell .trade-risk-annual > span {
+  color: #8192a5;
+  font-size: 7px;
+}
+.marketing-shell .trade-risk-annual > strong {
+  color: #a9e8d1;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.marketing-shell .trade-risk-hours {
+  border-bottom: 0;
+}
+.marketing-shell .trade-risk-hours > strong {
+  color: #d5e4ef;
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.marketing-shell .trade-risk-disclosure {
+  padding: 14px 24px 16px;
+  border-top: 1px solid rgba(255,255,255,.075);
+  background: rgba(255,255,255,.016);
+}
+.marketing-shell .trade-risk-disclosure > span {
+  color: #d0a45e;
+  font-size: 6px;
+  letter-spacing: .12em;
+}
+.marketing-shell .trade-risk-disclosure > p {
+  max-width: 1120px;
+  margin: 7px 0 0;
+  color: #8493a5;
+  font-size: 8px;
+  line-height: 1.7;
+}
+.marketing-shell .trade-risk-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 24px;
+}
+.marketing-shell .trade-risk-footer > span {
+  color: #7d8ca0;
+  font-size: 8px;
+}
+.marketing-shell .trade-risk-footer .button {
+  min-height: 38px;
+  white-space: nowrap;
+}
+
+/* Executive table: neutral comparison, Kyrqen is identified without denigrating competitors. */
+.marketing-shell .executive-matrix-shell {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 6px;
+  background: #080c13;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 20px 60px rgba(0,0,0,.2);
+}
+.marketing-shell .executive-matrix-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 19px;
+  border-bottom: 1px solid rgba(255,255,255,.075);
+}
+.marketing-shell .executive-matrix-heading > span:first-child {
+  color: #8ea9bc;
+  font-size: 7px;
+  letter-spacing: .12em;
+}
+.marketing-shell .executive-matrix-note {
+  color: #6c7b8f;
+  font: 500 6px var(--font-jetbrains-mono), ui-monospace, monospace;
+  letter-spacing: .06em;
+}
+.marketing-shell .executive-matrix-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.marketing-shell .executive-matrix {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.marketing-shell .executive-matrix thead th {
+  padding: 15px 14px;
+  border-bottom: 1px solid rgba(255,255,255,.075);
+  color: #8294a7;
+  background: #0b111a;
+  font: 600 7px var(--font-jetbrains-mono), ui-monospace, monospace;
+  letter-spacing: .08em;
+  text-align: left;
+}
+.marketing-shell .executive-matrix thead th:first-child { width: 22%; }
+.marketing-shell .executive-matrix thead th.is-kyrqen {
+  color: #9ddfc8;
+  background: rgba(16,185,129,.075);
+}
+.marketing-shell .executive-matrix tbody th,
+.marketing-shell .executive-matrix tbody td {
+  padding: 16px 14px;
+  border-bottom: 1px solid rgba(255,255,255,.06);
+  color: #a3b0bf;
+  font-size: 8px;
+  font-weight: 450;
+  line-height: 1.7;
+  text-align: left;
+  vertical-align: top;
+}
+.marketing-shell .executive-matrix tbody th {
+  color: #e0e8ef;
+  font-size: 8px;
+  font-weight: 700;
+}
+.marketing-shell .executive-matrix tbody td.is-kyrqen {
+  color: #c4eadb;
+  background: rgba(16,185,129,.035);
+  font-weight: 600;
+}
+.marketing-shell .executive-matrix tbody tr:last-child th,
+.marketing-shell .executive-matrix tbody tr:last-child td { border-bottom: 0; }
+.marketing-shell .executive-matrix-disclaimer {
+  margin: 0;
+  padding: 13px 19px 16px;
+  border-top: 1px solid rgba(255,255,255,.065);
+  color: #6f8094;
+  font-size: 7px;
+  line-height: 1.65;
+}
+
+/* Carrier notice preview dialog. */
+.marketing-shell .packet-correction-actions {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  gap: 7px;
+  align-items: stretch;
+}
+.marketing-shell .packet-correction-actions > * { min-width: 0; }
+.marketing-shell .packet-correction-actions .copy-correction-button {
+  width: 100%;
+  justify-content: center;
+}
+.marketing-shell .preview-carrier-notice-trigger {
+  min-height: 38px;
+  padding-inline: 9px;
+  border-color: rgba(56,189,248,.26);
+  color: #b3e6f6;
+  background: rgba(56,189,248,.045);
+  font-size: 8px;
+  white-space: nowrap;
+}
+.marketing-shell .preview-carrier-notice-trigger:hover {
+  border-color: rgba(56,189,248,.55);
+  background: rgba(56,189,248,.09);
+}
+.marketing-shell .carrier-notice-backdrop {
+  position: fixed;
+  z-index: 200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 24px;
+  background: rgba(1,3,7,.82);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  animation: carrier-notice-fade-in .16s ease-out both;
+}
+.marketing-shell .carrier-notice-dialog {
+  width: min(760px,100%);
+  max-height: min(88vh,900px);
+  overflow-y: auto;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 6px;
+  outline: none;
+  color: #e9f1f6;
+  background: linear-gradient(145deg,#0d131d,#070b12 72%);
+  box-shadow: 0 30px 120px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.07);
+}
+.marketing-shell .carrier-notice-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px 22px 16px;
+  border-bottom: 1px solid rgba(255,255,255,.075);
+}
+.marketing-shell .carrier-notice-header > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+}
+.marketing-shell .carrier-notice-header .telemetry {
+  color: #82a7bb;
+  font-size: 7px;
+  letter-spacing: .09em;
+}
+.marketing-shell .carrier-notice-header h2 {
+  margin: 0;
+  color: #f3f8fc;
+  font-size: 18px;
+  letter-spacing: -.035em;
+}
+.marketing-shell .carrier-notice-header button {
+  min-width: 42px;
+  min-height: 34px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 3px;
+  color: #c2cfdb;
+  background: rgba(255,255,255,.04);
+  font: 600 7px var(--font-jetbrains-mono), ui-monospace, monospace;
+  cursor: pointer;
+}
+.marketing-shell .carrier-notice-route {
+  margin: 16px 22px;
+  padding: 12px;
+  border: 1px solid rgba(56,189,248,.18);
+  border-radius: 3px;
+  color: #b4ddeb;
+  background: rgba(56,189,248,.04);
+  font-size: 8px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.marketing-shell .carrier-notice-findings {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 10px;
+  padding: 0 22px;
+}
+.marketing-shell .carrier-notice-finding {
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 3px;
+  background: rgba(0,0,0,.18);
+}
+.marketing-shell .carrier-notice-finding > span,
+.marketing-shell .carrier-notice-action-required > span,
+.marketing-shell .carrier-notice-generic-finding > span {
+  display: block;
+  margin-bottom: 8px;
+  font: 600 6px var(--font-jetbrains-mono), ui-monospace, monospace;
+  letter-spacing: .1em;
+}
+.marketing-shell .carrier-notice-finding.is-blocked { border-color: rgba(239,68,68,.24); }
+.marketing-shell .carrier-notice-finding.is-blocked > span { color: #f49a9a; }
+.marketing-shell .carrier-notice-finding.is-warning { border-color: rgba(245,158,11,.24); }
+.marketing-shell .carrier-notice-finding.is-warning > span { color: #f4c36d; }
+.marketing-shell .carrier-notice-finding > strong {
+  display: block;
+  color: #ecf3f8;
+  font-size: 12px;
+}
+.marketing-shell .carrier-notice-finding > p {
+  margin: 7px 0 0;
+  color: #92a2b3;
+  font-size: 8px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.marketing-shell .carrier-notice-finding b { color: #e4eef5; font-weight: 650; }
+.marketing-shell .carrier-notice-generic-finding {
+  margin: 0 22px;
+  padding: 14px;
+  border: 1px solid rgba(245,158,11,.22);
+  border-radius: 3px;
+  background: rgba(245,158,11,.045);
+}
+.marketing-shell .carrier-notice-generic-finding > span { color: #e9bb6c; }
+.marketing-shell .carrier-notice-generic-finding > strong { color: #edf4f9; font-size: 12px; }
+.marketing-shell .carrier-notice-generic-finding > p {
+  margin: 7px 0 0;
+  color: #98a6b6;
+  font-size: 8px;
+  line-height: 1.65;
+}
+.marketing-shell .carrier-notice-action-required {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 14px 22px;
+  padding: 13px;
+  border: 1px solid rgba(239,68,68,.24);
+  border-radius: 3px;
+  background: rgba(239,68,68,.045);
+}
+.marketing-shell .carrier-notice-action-required > span { color: #f19b9b; }
+.marketing-shell .carrier-notice-action-required > strong {
+  color: #f2dada;
+  font-size: 9px;
+  line-height: 1.6;
+}
+.marketing-shell .carrier-notice-text {
+  margin: 0 22px;
+  padding: 14px;
+  overflow-x: auto;
+  border: 1px solid rgba(255,255,255,.075);
+  border-radius: 3px;
+  color: #b7c5d2;
+  background: #06090f;
+  font: 7px/1.8 var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+}
+.marketing-shell .carrier-notice-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 22px;
+}
+.marketing-shell .carrier-notice-footer > span {
+  color: #718398;
+  font-size: 7px;
+}
+.marketing-shell .carrier-notice-copy-feedback {
+  margin: 0;
+  padding: 0 22px 17px;
+  color: #73d8b1;
+  font-size: 8px;
+}
+.marketing-shell :is(button,a,input,[tabindex="0"]):focus-visible {
+  outline: 2px solid rgba(56,189,248,.88);
+  outline-offset: 3px;
+}
+@keyframes carrier-notice-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 1180px) {
+  .marketing-shell .site-nav { gap: 13px; font-size: 9px; }
+  .marketing-shell .hero { grid-template-columns: minmax(260px,.62fr) minmax(0,1.38fr); }
+}
+@media (max-width: 1024px) {
+  .marketing-shell .site-header { gap: 12px; padding-inline: 12px; }
+  .marketing-shell .site-nav { gap: 10px; }
+  .marketing-shell .site-nav a { font-size: 8px; }
+  .marketing-shell .engine-online-pill { display: none; }
+  .marketing-shell .header-actions { gap: 6px; }
+  .marketing-shell .header-workspace-cta { padding-inline: 10px; font-size: 8px; }
+}
+@media (max-width: 900px) {
+  .marketing-shell .site-nav { display: none; }
+  .marketing-shell .trade-risk-main { grid-template-columns: 1fr; }
+  .marketing-shell .trade-risk-controls { border-right: 0; border-bottom: 1px solid rgba(255,255,255,.075); }
+}
+@media (max-width: 760px) {
+  .marketing-shell .landing-risk-section,
+  .marketing-shell .landing-comparison-section { width: min(100% - 32px,1360px); }
+  .marketing-shell .trade-risk-topline { padding: 17px; }
+  .marketing-shell .trade-risk-controls,
+  .marketing-shell .trade-risk-output { padding: 18px 17px; }
+  .marketing-shell .trade-risk-footer { align-items: flex-start; flex-direction: column; padding-inline: 17px; }
+  .marketing-shell .trade-risk-footer .button { width: 100%; white-space: normal; }
+  .marketing-shell .trade-risk-disclosure { padding-inline: 17px; }
+  .marketing-shell .executive-matrix-heading { align-items: flex-start; flex-direction: column; padding: 14px; }
+  .marketing-shell .executive-matrix-disclaimer { padding-inline: 14px; }
+  .marketing-shell .carrier-notice-backdrop { align-items: start; padding: 10px; }
+  .marketing-shell .carrier-notice-dialog { max-height: calc(100dvh - 20px); }
+  .marketing-shell .carrier-notice-findings { grid-template-columns: 1fr; padding-inline: 14px; }
+  .marketing-shell .carrier-notice-route,
+  .marketing-shell .carrier-notice-generic-finding,
+  .marketing-shell .carrier-notice-action-required { margin-inline: 14px; }
+  .marketing-shell .carrier-notice-text { margin-inline: 14px; }
+  .marketing-shell .carrier-notice-header { padding-inline: 14px; }
+  .marketing-shell .carrier-notice-footer { padding-inline: 14px; }
+  .marketing-shell .carrier-notice-copy-feedback { padding-inline: 14px; }
+}
+@media (max-width: 540px) {
+  .marketing-shell .hero-telemetry-strip { display: grid; grid-template-columns: 1fr; gap: 7px; }
+  .marketing-shell .trade-risk-topline { align-items: flex-start; flex-direction: column; }
+  .marketing-shell .trade-risk-control label { align-items: flex-start; flex-direction: column; }
+  .marketing-shell .trade-risk-assumptions { grid-template-columns: 1fr 1fr; }
+  .marketing-shell .trade-risk-footer .button { font-size: 9px; }
+  .marketing-shell .packet-correction-actions { grid-template-columns: 1fr; }
+  .marketing-shell .carrier-notice-footer { align-items: stretch; flex-direction: column; }
+  .marketing-shell .carrier-notice-footer .button { width: 100%; }
+  .marketing-shell .executive-matrix { min-width: 760px; }
+  .marketing-shell .executive-matrix-shell { border-radius: 4px; }
+}
+@media (max-width: 380px) {
+  .marketing-shell .landing-risk-section,
+  .marketing-shell .landing-comparison-section { width: calc(100% - 24px); }
+  .marketing-shell .trade-risk-output { padding-inline: 14px; }
+  .marketing-shell .trade-risk-disclosure { padding-inline: 14px; }
+  .marketing-shell .trade-risk-footer { padding-inline: 14px; }
+  .marketing-shell .trade-risk-primary-output > strong { font-size: 22px; }
+  .marketing-shell .trade-risk-exposure > strong { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marketing-shell .carrier-notice-backdrop { animation: none; }
+  .marketing-shell .trade-risk-primary-output > strong,
+  .marketing-shell .trade-risk-exposure > strong { transition: none; }
+}
