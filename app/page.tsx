@@ -7,64 +7,68 @@ import MarketingCommandPalette from "@/components/MarketingCommandPalette";
 import MarketingProofModules from "@/components/MarketingProofModules";
 
 export const metadata: Metadata = {
-  title: "Freight Document Verification & Operational Risk Intelligence",
-  description: "Kyrqen helps freight forwarders, customs brokers and trade operations teams review Bills of Lading, invoices and packing lists with source-linked evidence, deterministic checks and human approval controls.",
+  title: "Deterministic Freight Document Verification & Operational Review",
+  description: "Kyrqen helps freight forwarders, customs brokers and trade operations teams review Bills of Lading, Commercial Invoices and Packing Lists with freight-specific checks, source evidence and authorized human approval.",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     url: "https://kyrqenpro.vercel.app/",
     siteName: "Kyrqen",
     title: "Kyrqen — Freight Document Verification",
-    description: "A controlled review lane for freight paperwork: source evidence, cross-document checks and human approval before shipment records are committed."
+    description: "Review freight-document discrepancies with deterministic checks, source references where available, and a human approval gate before shipment records are committed."
   },
   twitter: {
     card: "summary",
     title: "Kyrqen — Freight Document Verification",
-    description: "Source-linked document review, deterministic checks and human approval for logistics operations."
+    description: "Freight-specific document checks, source references and human approval before shipment commit."
   }
 };
 
 const workflow = [
   {
     number: "01",
-    label: "RECEIVE",
-    title: "Bring the packet together.",
-    description: "Collect Bills of Lading, commercial invoices, packing lists, consignment notes and supporting records inside an organisation workspace."
+    label: "RECEIVE THE PACKET",
+    title: "Bring the source records together.",
+    description: "Collect Bills of Lading, Commercial Invoices, Packing Lists, Consignment Notes and supporting records inside an organization workspace."
   },
   {
     number: "02",
-    label: "REVIEW",
-    title: "Keep every value accountable.",
-    description: "Build a structured draft, compare the fields that are present and retain source evidence so operators can inspect the original document."
+    label: "BUILD A REVIEWABLE DRAFT",
+    title: "Keep each matched value accountable.",
+    description: "Local parsing and deterministic freight rules organize fields for comparison. Optional AI-assisted candidates remain suggestions. Page and line references are retained for locally matched evidence when available."
   },
   {
     number: "03",
-    label: "AUTHORISE",
-    title: "Resolve before the write.",
-    description: "Surface data-quality signals, review the source and keep shipment creation behind an authorised human decision."
+    label: "RESOLVE BEFORE COMMIT",
+    title: "Make the decision explicit.",
+    description: "Surface ISO 6346 check-digit errors and cross-document variances. An authorized operator verifies the original source and approves the record before shipment creation."
   }
 ];
 
 const governance = [
   {
     number: "A",
-    title: "Authenticated access",
-    detail: "Workspace access begins with an authenticated account and organisation membership."
+    label: "IDENTITY",
+    title: "Authenticated organization access",
+    detail: "Users sign in through Supabase Auth. Workspace access is governed by organization membership and role checks."
   },
   {
     number: "B",
-    title: "Tenant boundaries",
-    detail: "PostgreSQL Row-Level Security supports organisation-level data separation."
+    label: "DATABASE",
+    title: "PostgreSQL Row-Level Security",
+    detail: "RLS policies provide database-level tenant boundaries for organization-scoped records."
   },
   {
     number: "C",
-    title: "Private documents",
-    detail: "Private document storage keeps source files within the intended workspace boundary."
+    label: "DOCUMENTS",
+    title: "Private document storage",
+    detail: "Uploaded source PDFs are held in private Supabase Storage and downloaded through authenticated, short-lived access."
   },
   {
     number: "D",
-    title: "Review before commit",
-    detail: "Authorised roles approve or reject reviewed documents; key validations are repeated at the database boundary."
+    label: "APPROVAL",
+    title: "Transactional review gate",
+    detail: "Approval rechecks required fields and ISO 6346 container check digits at the database boundary before creating or linking a shipment."
   }
 ];
 
@@ -76,18 +80,21 @@ export default function HomePage() {
       <header className="site-header container">
         <Link className="wordmark" href="/" aria-label="Kyrqen home">
           <span className="brand-symbol">K</span>
-          <span>kyrqen</span>
+          <span className="wordmark-copy">
+            <strong>kyrqen</strong>
+            <small><i aria-hidden="true" /> DETERMINISTIC ENGINE</small>
+          </span>
         </Link>
         <nav className="site-nav" aria-label="Main navigation">
-          <a href="#verification">Platform</a>
-          <a href="#workflow">Workflow</a>
+          <a href="#interactive-demo">Live Inspector</a>
+          <a href="#workflow">Control Path</a>
           <a href="#governance">Governance</a>
           <a href="#security">Security</a>
         </nav>
         <div className="header-actions">
           <MarketingCommandPalette />
           <Link className="button button-quiet" href="/login">Sign in</Link>
-          <Link className="button button-primary" href="/signup">Open free workspace <span aria-hidden="true">↗</span></Link>
+          <Link className="button button-primary header-workspace-cta" href="/signup">Open Free Workspace <span aria-hidden="true">↗</span></Link>
         </div>
       </header>
 
@@ -95,50 +102,61 @@ export default function HomePage() {
         <div className="hero-copy">
           <div className="beta-badge">
             <span className="beta-badge-dot" />
-            FREE GLOBAL BETA
-            <span>FREIGHT DOCUMENT VERIFICATION</span>
+            <span>FREE GLOBAL BETA</span>
+            <i aria-hidden="true">·</i>
+            <span>ISO 6346 &amp; CROSS-DOCUMENT VERIFICATION</span>
           </div>
-          <div className="eyebrow"><span className="status-dot" /> SOURCE EVIDENCE · DETERMINISTIC CHECKS · HUMAN CONTROL</div>
-          <h1 id="landing-title">Catch freight document discrepancies <span>before the shipment is committed.</span></h1>
+          <div className="eyebrow"><span className="status-dot" /> DETERMINISTIC FREIGHT DOCUMENT VERIFICATION</div>
+          <h1 id="landing-title">Catch freight document mismatches <span>before a shipment is committed.</span></h1>
           <p className="hero-lede">
-            Kyrqen helps freight forwarders, customs brokers and trade operations teams turn
-            Bills of Lading, Commercial Invoices and Packing Lists into reviewable records —
-            with source evidence, cross-document checks and an authorised human decision before commit.
+            Kyrqen organizes Bills of Lading, Commercial Invoices and Packing Lists into a reviewable packet.
+            Freight-specific checks surface container check-digit mismatches and cross-document variances,
+            with source references where available and an authorized operator in control of the commit.
           </p>
           <div className="hero-actions">
             <Link className="button button-primary button-large" href="/signup">Open a free beta workspace <span aria-hidden="true">↗</span></Link>
             <InteractiveDemoLink />
           </div>
-          <p className="hero-footnote">Built for document review workflows. Kyrqen does not replace customs authorities, carrier instructions or an operator&apos;s source-document checks.</p>
+          <div className="hero-trust-notes">
+            <span>Source evidence where available</span>
+            <span>Deterministic validation signals</span>
+            <span>Human approval before shipment writes</span>
+          </div>
+          <p className="hero-footnote">
+            Validation signals do not establish equipment identity, legal compliance or customs clearance.
+            Operators must verify values against the original source documents.
+          </p>
         </div>
 
         <HeroPacketPreview />
       </section>
 
-      <section className="trust-strip container" id="platform" aria-label="Platform principles">
-        <span>SOURCE-LINE EVIDENCE</span>
-        <span>ISO 6346 CHECK-DIGIT VALIDATION</span>
-        <span>CROSS-DOCUMENT REVIEW</span>
-        <span>HUMAN APPROVAL BEFORE SHIPMENT WRITES</span>
-        <span>ORGANISATION-LEVEL ACCESS CONTROLS</span>
+      <section className="trust-strip container" id="platform" aria-label="Kyrqen product focus">
+        <span>FREIGHT FORWARDERS</span>
+        <span>CUSTOMS BROKERS</span>
+        <span>TRADE OPERATIONS</span>
+        <span>PAGE / LINE EVIDENCE WHEN AVAILABLE</span>
+        <span>HUMAN APPROVAL BEFORE COMMIT</span>
       </section>
 
       <section className="landing-section landing-workflow-section" id="workflow" aria-labelledby="landing-workflow-title">
         <div className="landing-section-heading landing-reveal">
           <div>
-            <div className="landing-kicker">FROM PAPERWORK TO DECISION</div>
-            <h2 id="landing-workflow-title">One controlled path.<br /><span>Evidence at every handoff.</span></h2>
+            <div className="landing-kicker">FROM DOCUMENT TO DECISION</div>
+            <h2 id="landing-workflow-title">Put every shipment packet through <span>one controlled path.</span></h2>
           </div>
           <p>
-            Freight paperwork moves between teams, systems and counterparties. Kyrqen gives
-            the review process a consistent place to collect the packet, inspect the differences
-            and decide what is ready to move forward.
+            Deterministic rules make review signals explainable. Where optional AI-assisted extraction is used,
+            its output remains a draft for an operator to verify against the source.
           </p>
         </div>
         <div className="landing-workflow-grid">
           {workflow.map((item) => (
-            <article className="landing-workflow-card landing-reveal" key={item.number}>
-              <div className="landing-workflow-top"><span>{item.number}</span><small>{item.label}</small></div>
+            <article className="landing-workflow-card landing-reveal" key={item.number} data-spotlight>
+              <div className="landing-workflow-top">
+                <span className="telemetry">{item.number}</span>
+                <small>{item.label}</small>
+              </div>
               <div className="landing-workflow-rail" aria-hidden="true"><i /></div>
               <h3>{item.title}</h3>
               <p>{item.description}</p>
@@ -151,47 +169,58 @@ export default function HomePage() {
 
       <section className="security-section" id="security" tabIndex={-1} aria-labelledby="landing-security-title">
         <div className="container security-inner">
-          <div className="landing-reveal">
+          <div className="security-intro landing-reveal">
             <div className="landing-kicker">BUILT WITH BOUNDARIES</div>
-            <h2 id="landing-security-title">Your organisation&apos;s records deserve clear boundaries.</h2>
-          </div>
-          <div className="security-copy landing-reveal">
+            <h2 id="landing-security-title">Your data belongs to <span>your organization.</span></h2>
             <p>
-              Kyrqen is built around authenticated access, organisation membership checks,
-              PostgreSQL Row-Level Security and private document storage. A transactional
-              review gate separates extraction from operational writes.
+              Kyrqen combines authenticated membership, database-level access policies, private source storage
+              and a transactional approval boundary. These are product safeguards — not a formal security certification.
             </p>
+          </div>
+          <div className="security-copy">
             <div className="landing-governance-grid">
               {governance.map((item) => (
-                <article className="landing-governance-item" key={item.number}>
-                  <span>{item.number}</span>
-                  <div className="landing-governance-copy"><strong className="landing-governance-title">{item.title}</strong><small className="landing-governance-detail">{item.detail}</small></div>
+                <article className="landing-governance-item landing-reveal" key={item.number} data-spotlight>
+                  <span className="landing-governance-index telemetry">{item.number}</span>
+                  <div className="landing-governance-copy">
+                    <small className="landing-governance-label">{item.label}</small>
+                    <strong className="landing-governance-title">{item.title}</strong>
+                    <small className="landing-governance-detail">{item.detail}</small>
+                  </div>
                 </article>
               ))}
             </div>
             <p className="landing-security-disclosure">
-              These controls are product safeguards, not a claim of a formal security certification
-              or independent audit. Organisations should complete their own security and procurement review.
+              Row-Level Security and private storage are important safeguards, but they do not guarantee security
+              or constitute SOC 2 certification or an independent audit. Organizations should complete their own
+              security and procurement review before using real customer documents.
             </p>
-            <Link href="/signup" className="text-link">Set up a workspace <span aria-hidden="true">↗</span></Link>
+            <Link href="/signup" className="text-link">Set up an organization workspace <span aria-hidden="true">↗</span></Link>
           </div>
         </div>
       </section>
 
       <section className="closing-cta container">
+        <div className="closing-cta-mark" aria-hidden="true"><span>K</span><i /></div>
         <div className="eyebrow">KYRQEN / FREIGHT DOCUMENT VERIFICATION</div>
         <h2>Start with the documents.<br /><span>Build on reviewable records.</span></h2>
-        <p className="landing-closing-copy">Bring your packet into one review lane. Keep the evidence close. Keep the commit under human control.</p>
+        <p className="landing-closing-copy">
+          Bring a sample packet into one review lane. Inspect the evidence, test the checks and keep final
+          shipment authority with your team.
+        </p>
         <Link className="button button-primary button-large" href="/signup">Create your Kyrqen workspace <span aria-hidden="true">↗</span></Link>
       </section>
 
       <footer className="site-footer container">
         <Link className="wordmark" href="/" aria-label="Kyrqen home">
           <span className="brand-symbol">K</span>
-          <span>kyrqen</span>
+          <span className="wordmark-copy">
+            <strong>kyrqen</strong>
+            <small><i aria-hidden="true" /> EARLY ACCESS / DEMO AVAILABLE</small>
+          </span>
         </Link>
-        <span>Freight paperwork. Made operational.</span>
-        <span>© {new Date().getFullYear()} Kyrqen</span>
+        <span className="footer-tagline">Freight paperwork, made operational.</span>
+        <span className="footer-copyright">© {new Date().getFullYear()} Kyrqen</span>
       </footer>
     </main>
   );
