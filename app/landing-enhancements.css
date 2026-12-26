@@ -615,3 +615,33 @@
   .marketing-shell .packet-tether-overlay path { animation: none !important; }
   .marketing-shell .landing-progress-rail::before { transition: none !important; }
 }
+
+/* Precise control styling: keep interactive field cards visually identical to their former static cards. */
+.marketing-shell .engine-online-pill {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  color: #8fa3b7;
+  font: 600 6px var(--font-jetbrains-mono), ui-monospace, monospace;
+  letter-spacing: .05em;
+  white-space: nowrap;
+}
+.marketing-shell .engine-online-pill > i {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 5px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16,185,129,.1);
+}
+.marketing-shell .inspector-field {
+  appearance: none;
+  -webkit-appearance: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+@media (max-width: 1180px) {
+  .marketing-shell .engine-online-pill { display: none; }
+}
