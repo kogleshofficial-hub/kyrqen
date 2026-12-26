@@ -6,11 +6,11 @@ import "../pricing.css";
 
 export const metadata: Metadata = {
   title: "Pricing & Packet Plans",
-  description: "Compare Kyrqen's packet-aligned freight verification plans, estimate monthly packet costs and review enterprise scope.",
+  description: "Use Kyrqen free during Global Beta. Compare clear future plan prices for freight teams and shipment volumes.",
   alternates: { canonical: "/pricing" },
   openGraph: {
-    title: "Kyrqen Pricing — Freight Verification by Shipment Packet",
-    description: "Packet-aligned pricing for freight forwarders, customs brokers and trade operations teams.",
+    title: "Kyrqen Pricing | Free Global Beta",
+    description: "Global Beta is free with no billing or credit card. See what each future plan includes and what it may cost.",
     url: "https://kyrqenpro.vercel.app/pricing",
     siteName: "Kyrqen",
     type: "website"
@@ -31,14 +31,14 @@ export default function PricingPage() {
         </nav>
       </header>
       <div className="pricing-page-intro">
-        <span className="pricing-kicker">COMMERCIAL ARCHITECTURE / 2026</span>
-        <h1>One packet. One accountable unit.</h1>
-        <p>Pricing designed around shipment throughput, reviewable evidence and the people responsible for the final decision.</p>
+        <span className="pricing-kicker">KYRQEN PRICING</span>
+        <h1>Free to test now. Clear prices for later.</h1>
+        <p>Use the workflows currently available during Global Beta at no cost. Compare the future plans below before paid billing begins.</p>
       </div>
       <PricingExperience billingMode={billingMode} variant="full" />
       <footer className="pricing-page-footer">
         <Link href="/">← Kyrqen home</Link>
-        <span>Freight paperwork. Made operational.</span>
+        <span>Shipment documents, checked before approval.</span>
         <Link href="/signup">Start free workspace ↗</Link>
       </footer>
     </main>
