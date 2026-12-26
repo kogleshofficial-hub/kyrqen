@@ -1,5 +1,26 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import HeroPacketPreview, { InteractiveDemoLink } from "@/components/HeroPacketPreview";
+
+export const metadata: Metadata = {
+  title: "Freight Document Verification & Risk Intelligence",
+  description: "Kyrqen helps freight forwarders, customs brokers and logistics teams review bills of lading, invoices and packing lists with source-linked evidence, cross-document checks and human approval controls.",
+  alternates: {
+    canonical: "/"
+  },
+  openGraph: {
+    type: "website",
+    url: "https://kyrqenpro.vercel.app/",
+    siteName: "Kyrqen",
+    title: "Kyrqen — Freight Document Verification & Risk Intelligence",
+    description: "A review lane for freight documents: source evidence, cross-document checks and human approval before shipment records are committed."
+  },
+  twitter: {
+    card: "summary",
+    title: "Kyrqen — Freight Document Verification",
+    description: "Source-linked freight document review, cross-document checks and human approval controls for logistics operations."
+  }
+};
 
 const capabilities = [
   {
