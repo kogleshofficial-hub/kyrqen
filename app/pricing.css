@@ -211,3 +211,13 @@
   .pricing-value-anchor { grid-template-columns: 1fr; gap: 15px; }
   .pricing-value-anchor-ratio { padding: 13px 0 0; border-top: 1px solid rgba(245,158,11,.18); border-left: 0; }
 }
+
+@keyframes pricing-number-settle {
+  0% { opacity: .45; transform: translateY(5px) scale(.985); filter: blur(1px); }
+  65% { opacity: 1; transform: translateY(-1px) scale(1.01); filter: blur(0); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+.pricing-price-value { animation: pricing-number-settle .38s cubic-bezier(.2,.8,.2,1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .pricing-price-value { animation: none; }
+}

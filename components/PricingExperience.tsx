@@ -259,7 +259,7 @@ function PlanCard({
         {plan === "enterprise_corridor" ? (
           <><span className="pricing-price-custom">Custom</span><span className="pricing-price-unit">starting at $2,500 / mo</span></>
         ) : (
-          <><span className="pricing-currency">$</span><strong className="pricing-price-value">{price.toLocaleString("en-US")}</strong><span className="pricing-price-unit">/ mo</span></>
+          <><span className="pricing-currency">$</span><strong key={`${plan}-${annual ? "annual" : "monthly"}`} className="pricing-price-value">{price.toLocaleString("en-US")}</strong><span className="pricing-price-unit">/ mo</span></>
         )}
       </div>
       {plan === "operations" || plan === "brokerage_pro" ? (
