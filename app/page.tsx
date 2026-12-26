@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PacketWindow, PublicUtilities } from "@/components/public-packet-demo";
+import PricingExperience from "@/components/PricingExperience";
+import { getBillingMode } from "@/lib/billing/config";
 import "./landing.css";
+import "./pricing.css";
 
 export const metadata: Metadata = {
   title: "Freight document verification before shipment commit",
@@ -39,6 +42,7 @@ function Brand() {
 }
 
 export default function HomePage() {
+  const billingMode = getBillingMode();
   return (
     <main className="marketing-shell">
       <header className="site-header">
@@ -117,6 +121,8 @@ export default function HomePage() {
           <PublicUtilities />
         </div>
       </section>
+
+      <PricingExperience billingMode={billingMode} variant="home" />
 
       <section className="section security-section" id="security">
         <div className="container security-layout">
