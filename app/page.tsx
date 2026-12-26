@@ -158,7 +158,7 @@ export default function HomePage() {
           <div className="proof-points" aria-label="Product principles">
             <div className="proof-point"><strong>Zero</strong><span>automated ledger writes</span></div>
             <div className="proof-point"><strong>PDF page and line</strong><span>references where matched</span></div>
-            <div className="proof-point"><strong>Instant</strong><span>workspace setup</span></div>
+            <div className="proof-point"><strong>Email</strong><span>verification before workspace access</span></div>
           </div>
         </div>
       </section>
@@ -170,7 +170,7 @@ export default function HomePage() {
             <h2>Find document mismatches before your next shipment.</h2>
             <p>Start with a sample packet. Review the source lines, then let your ops team approve the shipment.</p>
           </div>
-          <div className="closing-actions"><Link className="button button-dark button-large" href="/signup">Start free workspace <span aria-hidden="true">→</span></Link><p className="closing-microcopy">No credit card required. Test with sample packets in 30 seconds.</p></div>
+          <div className="closing-actions"><Link className="button button-dark button-large" href="/signup">Start free workspace <span aria-hidden="true">→</span></Link><p className="closing-microcopy">No credit card required. Verify your email to open a workspace.</p></div>
         </div>
       </section>
 
