@@ -5,6 +5,8 @@ import HeroPacketPreview, { InteractiveDemoLink } from "@/components/HeroPacketP
 import MarketingMotion from "@/components/MarketingMotion";
 import MarketingCommandPalette from "@/components/MarketingCommandPalette";
 import MarketingProofModules from "@/components/MarketingProofModules";
+import OperationalImpactBar from "@/components/OperationalImpactBar";
+import TradeCorridorBackdrop from "@/components/TradeCorridorBackdrop";
 
 export const metadata: Metadata = {
   title: "Deterministic Freight Document Verification & Operational Review",
@@ -86,9 +88,9 @@ export default function HomePage() {
           </span>
         </Link>
         <nav className="site-nav" aria-label="Main navigation">
-          <a href="#interactive-demo">Live Inspector</a>
+          <a href="#interactive-demo">Sandbox</a>
+          <a href="#iso-6346-tester">ISO Verifier</a>
           <a href="#workflow">Control Path</a>
-          <a href="#governance">Governance</a>
           <a href="#security">Security</a>
         </nav>
         <div className="header-actions">
@@ -99,10 +101,11 @@ export default function HomePage() {
       </header>
 
       <section className="hero container" aria-labelledby="landing-title">
+        <TradeCorridorBackdrop />
         <div className="hero-copy">
           <div className="beta-badge">
             <span className="beta-badge-dot" />
-            <span>FREE GLOBAL BETA</span>
+            <span>FREE BETA</span>
             <i aria-hidden="true">·</i>
             <span>ISO 6346 &amp; CROSS-DOCUMENT VERIFICATION</span>
           </div>
@@ -131,6 +134,8 @@ export default function HomePage() {
         <HeroPacketPreview />
       </section>
 
+      <div className="container"><OperationalImpactBar /></div>
+
       <section className="trust-strip container" id="platform" aria-label="Kyrqen product focus">
         <span>FREIGHT FORWARDERS</span>
         <span>CUSTOMS BROKERS</span>
@@ -150,9 +155,10 @@ export default function HomePage() {
             its output remains a draft for an operator to verify against the source.
           </p>
         </div>
+        <div className="landing-progress-rail" aria-hidden="true" />
         <div className="landing-workflow-grid">
-          {workflow.map((item) => (
-            <article className="landing-workflow-card landing-reveal" key={item.number} data-spotlight>
+          {workflow.map((item, index) => (
+            <article className="landing-workflow-card landing-reveal" key={item.number} data-spotlight data-control-step={index}>
               <div className="landing-workflow-top">
                 <span className="telemetry">{item.number}</span>
                 <small>{item.label}</small>
