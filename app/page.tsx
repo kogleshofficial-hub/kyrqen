@@ -8,28 +8,28 @@ import "./pricing.css";
 
 export const metadata: Metadata = {
   title: "Freight document verification before shipment commit",
-  description: "Review Bills of Lading, Commercial Invoices and Packing Lists with source-line evidence, ISO 6346 checks and an explicit human approval gate.",
+  description: "Check Bills of Lading, Commercial Invoices and Packing Lists against each other. Find container check-digit errors and weight mismatches before shipment approval.",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     url: "https://kyrqenpro.vercel.app/",
     siteName: "Kyrqen",
-    title: "Kyrqen — Freight document verification",
-    description: "Catch shipment-document discrepancies before an authorized operator commits a shipment record."
+    title: "Kyrqen | Freight document verification",
+    description: "Check shipment documents and review flagged differences before an authorized operator approves the shipment."
   }
 };
 
 const workflow = [
-  { number: "01", title: "Upload the packet", description: "Bring Bills of Lading, invoices and packing lists into one organization review lane." },
-  { number: "02", title: "Review flagged exceptions", description: "Check container identifiers and cross-document values, with source page and line evidence where matched." },
-  { number: "03", title: "Approve and commit", description: "An authorized operator verifies the source record and approves it before the shipment ledger is written." }
+  { number: "01", title: "Upload the packet", description: "Add the Bill of Lading, Commercial Invoice and Packing List to your workspace." },
+  { number: "02", title: "Review flagged exceptions", description: "Open each flagged value and compare it with the source page and line when available." },
+  { number: "03", title: "Approve and commit", description: "An authorized operator checks the documents and approves the shipment before the ledger record is written." }
 ];
 
 const safeguards = [
-  { title: "Role-based organization access", description: "Supabase Auth sessions and organization membership checks govern access to workspace records." },
-  { title: "Database tenant isolation", description: "PostgreSQL Row-Level Security policies scope records to the authenticated organization." },
-  { title: "Private source documents", description: "PDFs are stored in a private Supabase Storage bucket and served through authenticated, short-lived signed URLs." },
-  { title: "Transactional approval gate", description: "The server and database re-check required fields and ISO 6346 container digits before an approval writes a shipment." }
+  { title: "Role-based organization access", description: "Sign-in and organization membership checks control who can open workspace records." },
+  { title: "Database tenant isolation", description: "PostgreSQL Row-Level Security keeps each organization’s records within its own workspace." },
+  { title: "Private source documents", description: "PDFs stay in a private Supabase Storage bucket. Kyrqen provides authenticated, short-lived links to open them." },
+  { title: "Transactional approval gate", description: "The server and database check required fields and ISO 6346 container digits before an operator can approve a shipment." }
 ];
 
 function Brand() {
@@ -68,7 +68,7 @@ export default function HomePage() {
             <p className="eyebrow">Freight Document Verification</p>
             <h1>Catch shipment errors before the container sails.</h1>
             <p className="hero-lede">
-              Kyrqen cross-checks Bills of Lading, Commercial Invoices and Packing Lists line-by-line—flagging container check-digit errors and weight discrepancies before your team commits a shipment.
+              Kyrqen cross-checks Bills of Lading, Commercial Invoices, and Packing Lists line by line. It flags container check-digit typos and weight mismatches before your team commits a shipment.
             </p>
             <div className="hero-actions">
               <Link className="button button-dark button-large" href="/signup">Start free workspace</Link>
@@ -90,17 +90,17 @@ export default function HomePage() {
       <section className="section product-section" id="product">
         <div className="container">
           <div className="section-heading section-heading-wide">
-            <div><p className="eyebrow">Product proof</p><h2>One packet. One review window.</h2></div>
-            <p>Explore fictional shipment data to see how source documents, extracted fields and review exceptions stay connected.</p>
+            <div><p className="eyebrow">Product proof</p><h2>See every source in one review.</h2></div>
+            <p>Explore a sample shipment packet to see how source files, extracted fields, and flagged exceptions stay linked on one screen.</p>
           </div>
           <PacketWindow />
-          <p className="demo-disclaimer">Illustrative sample only. The figures and documents below are fictional; validation is a data-quality aid, not proof of equipment identity, customs compliance or cargo clearance.</p>
+          <p className="demo-disclaimer">Illustrative sample only. All figures and documents shown here are fictional. Automated checks assist data review and do not certify equipment identity, customs compliance, or cargo clearance.</p>
         </div>
       </section>
 
       <section className="section workflow-section" id="how-it-works">
         <div className="container">
-          <div className="section-heading"><div><p className="eyebrow">How it works</p><h2>One controlled path from PDF to shipment record.</h2></div></div>
+          <div className="section-heading"><div><p className="eyebrow">How it works</p><h2>Follow the packet from upload to approval.</h2></div></div>
           <div className="workflow-grid">
             {workflow.map((item) => (
               <article className="workflow-item" key={item.number}>
@@ -129,9 +129,9 @@ export default function HomePage() {
         <div className="container security-layout">
           <div className="security-intro">
             <p className="eyebrow">Built for regulated trade</p>
-            <h2>Clear boundaries. Explicit responsibility.</h2>
-            <p>Kyrqen uses layered product safeguards to protect organization records and keep shipment approval in the hands of an authorized operator.</p>
-            <Link className="text-link" href="/security">Read the technical safeguards <span aria-hidden="true">→</span></Link>
+            <h2>Your team controls shipment approval.</h2>
+            <p>Kyrqen protects your organization&apos;s files with strict access controls while keeping final shipment approval with an authorized operator.</p>
+            <Link className="text-link" href="/security">See how file access and approvals work <span aria-hidden="true">→</span></Link>
           </div>
           <div className="safeguard-grid">
             {safeguards.map((item, index) => (
@@ -151,14 +151,14 @@ export default function HomePage() {
       <section className="proof-strip-section" aria-label="Freight workflow credibility">
         <div className="container proof-strip">
           <div className="proof-strip-copy">
-            <p className="eyebrow">Built for freight operators</p>
-            <h2>Designed around ASEAN and global FCL/Air documentation workflows.</h2>
-            <p>Container check-digit validation and Bill of Lading-to-Packing List weight comparisons surface discrepancies for operator review ahead of carrier cut-off.</p>
+            <p className="eyebrow">Built for real freight workflows</p>
+            <h2>Designed around FCL and Air documentation routines.</h2>
+            <p>Kyrqen checks container digits and compares shipment weights before carrier cut-off.</p>
           </div>
           <div className="proof-points" aria-label="Product principles">
             <div className="proof-point"><strong>Zero</strong><span>automated ledger writes</span></div>
-            <div className="proof-point"><strong>Source-line</strong><span>PDF evidence where matched</span></div>
-            <div className="proof-point"><strong>Free beta</strong><span>workspace evaluation</span></div>
+            <div className="proof-point"><strong>PDF page and line</strong><span>references where matched</span></div>
+            <div className="proof-point"><strong>Instant</strong><span>workspace setup</span></div>
           </div>
         </div>
       </section>
@@ -166,11 +166,11 @@ export default function HomePage() {
       <section className="section closing-section">
         <div className="container closing-panel">
           <div>
-            <p className="eyebrow">A clearer review lane</p>
-            <h2>Eliminate manual cross-checking on your next shipment.</h2>
-            <p>Start with a sample packet, inspect the evidence and keep the final decision with your operations team.</p>
+            <p className="eyebrow">Before shipment approval</p>
+            <h2>Find document mismatches before your next shipment.</h2>
+            <p>Start with a sample packet. Review the source lines, then let your ops team approve the shipment.</p>
           </div>
-          <div className="closing-actions"><Link className="button button-dark button-large" href="/signup">Start free workspace <span aria-hidden="true">→</span></Link><p className="closing-microcopy">No credit card required · Test with sample packets in 30 seconds</p></div>
+          <div className="closing-actions"><Link className="button button-dark button-large" href="/signup">Start free workspace <span aria-hidden="true">→</span></Link><p className="closing-microcopy">No credit card required. Test with sample packets in 30 seconds.</p></div>
         </div>
       </section>
 
