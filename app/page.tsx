@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import "./landing.css";
 import "./landing-enhancements.css";
+import "./landing-executive.css";
 import HeroPacketPreview, { InteractiveDemoLink } from "@/components/HeroPacketPreview";
 import MarketingMotion from "@/components/MarketingMotion";
 import MarketingCommandPalette from "@/components/MarketingCommandPalette";
