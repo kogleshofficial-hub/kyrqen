@@ -426,3 +426,294 @@ html.landing-motion-ready .landing-reveal.is-visible { opacity: 1; transform: tr
 .marketing-shell .demo-approval-button:focus-visible,
 .marketing-shell .demo-scenario-tabs button:focus-visible,
 .marketing-shell .visual-document:focus-visible { outline:2px solid rgba(56,189,248,.72); outline-offset:2px; }
+
+
+
+/* Marketing typography polish: keep card labels and supporting copy on separate lines. */
+.marketing-shell .landing-source-copy,
+.marketing-shell .landing-diff-copy,
+.marketing-shell .landing-control-node-copy,
+.marketing-shell .landing-governance-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+.marketing-shell .landing-source-copy > strong,
+.marketing-shell .landing-source-copy > small,
+.marketing-shell .landing-diff-copy > strong,
+.marketing-shell .landing-diff-copy > small,
+.marketing-shell .landing-control-node-copy > strong,
+.marketing-shell .landing-control-node-copy > small,
+.marketing-shell .landing-governance-copy > strong,
+.marketing-shell .landing-governance-copy > small,
+.marketing-shell .visual-bottom > div > strong,
+.marketing-shell .visual-bottom > div > small {
+  display: block;
+  max-width: 100%;
+}
+.marketing-shell .landing-source-title,
+.marketing-shell .landing-control-node-title,
+.marketing-shell .landing-governance-title { line-height: 1.45; }
+.marketing-shell .landing-source-file,
+.marketing-shell .landing-control-node-detail,
+.marketing-shell .landing-governance-detail { line-height: 1.65; }
+.marketing-shell .landing-diff-copy { flex: 1 1 220px; }
+.marketing-shell .landing-diff-copy > strong { line-height: 1.5; }
+.marketing-shell .landing-diff-copy > small { width: 100%; line-height: 1.6; }
+.marketing-shell .landing-control-node-copy { gap: 5px; }
+.marketing-shell .landing-governance-copy { gap: 5px; }
+.marketing-shell .visual-bottom > div { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 5px; }
+.marketing-shell .landing-workload-primary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  margin-top: 8px;
+}
+.marketing-shell .landing-workload-primary > strong {
+  display: block;
+  margin: 0;
+  color: #edf6fc;
+  font-family: "Geist Mono", Consolas, monospace;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -.05em;
+  line-height: 1.1;
+}
+.marketing-shell .landing-workload-primary > span {
+  display: block;
+  color: #92a5b8;
+  font-size: 9px;
+  line-height: 1.5;
+}
+.marketing-shell .landing-workload-annual {
+  display: block;
+  margin-top: 9px;
+  color: #8b9daf;
+  font-size: 9px;
+  line-height: 1.6;
+}
+.marketing-shell #interactive-demo,
+.marketing-shell #iso-6346-tester,
+.marketing-shell #approval-simulator,
+.marketing-shell #workload-calculator,
+.marketing-shell #security { scroll-margin-top: 100px; }
+
+/* Accessible, keyboard-first command palette. */
+.marketing-shell .marketing-command-trigger {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 9px;
+  border: 1px solid var(--landing-line-strong);
+  border-radius: 4px;
+  color: #bac8d6;
+  background: rgba(255,255,255,.025);
+  font-size: 9px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color .18s ease, color .18s ease, background .18s ease;
+}
+.marketing-shell .marketing-command-trigger:hover {
+  border-color: rgba(56,189,248,.42);
+  color: #eef8fd;
+  background: rgba(56,189,248,.06);
+}
+.marketing-shell .marketing-command-trigger kbd {
+  padding: 4px 6px;
+  border: 1px solid rgba(56,189,248,.22);
+  border-radius: 3px;
+  color: #a9d6e8;
+  background: rgba(56,189,248,.07);
+  font-family: "Geist Mono", Consolas, monospace;
+  font-size: 8px;
+  line-height: 1;
+}
+.marketing-command-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: min(15vh, 128px) 16px 24px;
+  background: rgba(2,5,9,.76);
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+}
+.marketing-command-dialog {
+  width: min(590px, 100%);
+  max-height: min(680px, 78vh);
+  overflow-y: auto;
+  padding: 17px;
+  border: 1px solid rgba(139,178,205,.28);
+  border-radius: 8px;
+  color: #eaf2f8;
+  background: linear-gradient(145deg, #101a26, #080e16);
+  box-shadow: 0 30px 100px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.045);
+}
+.marketing-command-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 17px;
+}
+.marketing-command-heading > div { display: flex; min-width: 0; flex-direction: column; gap: 7px; }
+.marketing-command-eyebrow {
+  color: #83bdd5;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 1.25px;
+}
+.marketing-command-heading h2 {
+  margin: 0;
+  color: #f1f6fb;
+  font-size: 18px;
+  font-weight: 620;
+  letter-spacing: -.55px;
+}
+.marketing-command-heading > button {
+  min-width: 38px;
+  min-height: 29px;
+  padding: 0 7px;
+  border: 1px solid var(--landing-line-strong);
+  border-radius: 4px;
+  color: #a9b9c9;
+  background: rgba(255,255,255,.025);
+  font-family: "Geist Mono", Consolas, monospace;
+  font-size: 8px;
+  cursor: pointer;
+}
+.marketing-command-search-label {
+  display: block;
+  margin-bottom: 7px;
+  color: #8598ac;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .8px;
+  text-transform: uppercase;
+}
+.marketing-command-search {
+  width: 100%;
+  min-height: 45px;
+  padding: 0 12px;
+  border: 1px solid rgba(148,177,202,.28);
+  border-radius: 4px;
+  outline: none;
+  color: #edf5fb;
+  background: #060c13;
+  font-size: 11px;
+}
+.marketing-command-search::placeholder { color: #6f8296; }
+.marketing-command-search:focus {
+  border-color: rgba(56,189,248,.72);
+  box-shadow: 0 0 0 3px rgba(56,189,248,.1);
+}
+.marketing-command-results { display: grid; gap: 5px; margin-top: 11px; }
+.marketing-command-results > button {
+  display: grid;
+  grid-template-columns: 31px minmax(0,1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: #dce7f0;
+  background: rgba(255,255,255,.025);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+.marketing-command-results > button:hover,
+.marketing-command-results > button.is-active {
+  border-color: rgba(56,189,248,.28);
+  background: rgba(56,189,248,.07);
+}
+.marketing-command-result-icon {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border: 1px solid rgba(56,189,248,.19);
+  border-radius: 3px;
+  color: #8fd0e8;
+  background: rgba(56,189,248,.055);
+  font-size: 13px;
+}
+.marketing-command-result-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+.marketing-command-result-copy > strong {
+  display: block;
+  color: #e7eff6;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.marketing-command-result-copy > small {
+  display: block;
+  color: #8c9eb1;
+  font-size: 8px;
+  line-height: 1.5;
+}
+.marketing-command-results > button > kbd {
+  padding: 4px 6px;
+  border: 1px solid rgba(148,163,184,.17);
+  border-radius: 3px;
+  color: #91a3b6;
+  background: rgba(0,0,0,.15);
+  font-family: "Geist Mono", Consolas, monospace;
+  font-size: 8px;
+}
+.marketing-command-empty {
+  margin: 0;
+  padding: 19px 12px;
+  color: #9aabbd;
+  font-size: 10px;
+  line-height: 1.6;
+  text-align: center;
+}
+.marketing-command-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 17px;
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px solid var(--landing-line);
+  color: #8496a9;
+  font-size: 8px;
+}
+.marketing-command-footer > span { display: inline-flex; align-items: center; gap: 5px; }
+.marketing-command-footer kbd {
+  padding: 3px 5px;
+  border: 1px solid rgba(148,163,184,.19);
+  border-radius: 3px;
+  color: #b8c7d6;
+  background: rgba(255,255,255,.035);
+  font-family: "Geist Mono", Consolas, monospace;
+  font-size: 8px;
+}
+.marketing-shell .marketing-command-trigger:focus-visible,
+.marketing-command-dialog button:focus-visible {
+  outline: 2px solid rgba(56,189,248,.78);
+  outline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .marketing-command-backdrop { padding-top: 76px; }
+  .marketing-command-dialog { padding: 14px; }
+  .marketing-shell .marketing-command-trigger > span { display: none; }
+}
+@media (max-width: 420px) {
+  .marketing-command-footer { gap: 8px 11px; }
+  .marketing-command-heading h2 { font-size: 16px; }
+}
