@@ -9,8 +9,6 @@ import MarketingCommandPalette from "@/components/MarketingCommandPalette";
 import MarketingProofModules from "@/components/MarketingProofModules";
 import OperationalImpactBar from "@/components/OperationalImpactBar";
 import TradeCorridorBackdrop from "@/components/TradeCorridorBackdrop";
-import TradeRiskMarginCalculator from "@/components/TradeRiskMarginCalculator";
-import ExecutiveComparisonMatrix from "@/components/ExecutiveComparisonMatrix";
 
 export const metadata: Metadata = {
   title: "Deterministic Freight Document Verification & Operational Review",
@@ -180,8 +178,6 @@ export default function HomePage() {
       </section>
 
       <MarketingProofModules />
-      <TradeRiskMarginCalculator />
-      <ExecutiveComparisonMatrix />
 
       <section className="security-section" id="security" tabIndex={-1} aria-labelledby="landing-security-title">
         <div className="container security-inner">
