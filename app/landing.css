@@ -416,3 +416,13 @@ html.landing-motion-ready .landing-reveal.is-visible { opacity: 1; transform: tr
 @media (max-width:480px) {
  .landing-governance-grid { grid-template-columns:1fr; }
 }
+
+
+.marketing-shell .visual-documents { border-color:var(--landing-line); background:rgba(255,255,255,.018); }
+.marketing-shell .visual-document-code { border-color:rgba(56,189,248,.24); color:#8bcfe8; background:rgba(56,189,248,.055); }
+.marketing-shell .visual-document-status { color:#92a4b7; }
+.marketing-shell .demo-approval-button { border-color:rgba(245,158,11,.32); color:#f5d49a; background:rgba(245,158,11,.08); }
+.marketing-shell .demo-approval-button:hover { border-color:rgba(245,158,11,.55); background:rgba(245,158,11,.13); }
+.marketing-shell .demo-approval-button:focus-visible,
+.marketing-shell .demo-scenario-tabs button:focus-visible,
+.marketing-shell .visual-document:focus-visible { outline:2px solid rgba(56,189,248,.72); outline-offset:2px; }
