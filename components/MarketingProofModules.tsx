@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import { getISO6346CheckDigitBreakdown, validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 
 const SAMPLE_NOTICE = `Subject: Source correction required | DEMO-OCEAN-0148
 
@@ -29,6 +29,9 @@ export default function MarketingProofModules() {
   const [copyFeedback, setCopyFeedback] = useState("");
 
   const validation = validateISO6346ContainerNumber(containerNumber);
+  const calculation = validation.formatValid
+    ? getISO6346CheckDigitBreakdown(validation.normalized.slice(0, 10))
+    : null;
   const hasContainerInput = containerNumber.trim().length > 0;
   const validationState = !hasContainerInput
     ? "neutral"
@@ -125,6 +128,20 @@ export default function MarketingProofModules() {
                   <div><small>PROVIDED DIGIT</small><strong className={"telemetry " + (validation.valid ? "is-valid" : "is-invalid")}>{validation.suppliedCheckDigit}</strong></div>
                   <div><small>CALCULATED DIGIT</small><strong className="telemetry is-valid">{validation.calculatedCheckDigit}</strong></div>
                 </div>
+                {calculation ? (
+                  <>
+                    <div className="iso-math-terms" aria-label="Weighted character values">
+                      {calculation.terms.map((term) => (
+                        <span key={term.position} className="telemetry">
+                          {term.character} × {term.weight} = {term.product}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="iso-math-result telemetry">
+                      SUM {calculation.weightedSum} → MOD 11 = {calculation.remainder} → CHECK DIGIT {calculation.calculatedCheckDigit}
+                    </div>
+                  </>
+                ) : null}
                 <p>
                   Convert letters using the ISO 6346 values (skipping multiples of 11), multiply
                   positions 1–10 by successive powers of 2, sum the products and take modulo 11.
