@@ -13,22 +13,28 @@ type NavigationCommand = {
 
 const COMMANDS: NavigationCommand[] = [
   {
-    label: "Sandbox",
+    label: "Live X-Ray Sandbox",
     description: "Open the interactive freight-packet demonstration",
     keywords: "demo sample packet ocean air container shipment",
     targetId: "interactive-demo"
   },
   {
-    label: "ISO 6346 Tester",
+    label: "ISO 6346 Check-Digit Tool",
     description: "Check a container identifier and its check digit",
     keywords: "container number code validation digit",
     targetId: "iso-6346-tester"
   },
   {
-    label: "Approval Simulator",
+    label: "Human Approval Gate",
     description: "See where the authorised human decision happens",
     keywords: "review approval operator simulation governance",
     targetId: "approval-simulator"
+  },
+  {
+    label: "ROI & Demurrage Calculator",
+    description: "Model operational exposure using your own assumptions",
+    keywords: "roi margin savings demurrage detention customs hold cost risk",
+    targetId: "roi-calculator"
   },
   {
     label: "Workload Calculator",
@@ -37,13 +43,13 @@ const COMMANDS: NavigationCommand[] = [
     targetId: "workload-calculator"
   },
   {
-    label: "Security",
+    label: "Tenant Security",
     description: "Review organisation access and governance boundaries",
     keywords: "security rls privacy access tenant",
     targetId: "security"
   },
   {
-    label: "Sign Up",
+    label: "Create Free Workspace",
     description: "Create a free Kyrqen beta workspace",
     keywords: "register account workspace get started",
     href: "/signup"
