@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DemoVideoModal } from "@/components/DemoVideoModal";
 import { PublicReviewWorkbench } from "@/components/PublicReviewWorkbench";
+import { InstantCheckBar } from "@/components/InstantCheckBar";
 import "./kyrqen-refresh.css";
 
 export const metadata: Metadata = {
@@ -123,6 +124,7 @@ export default function HomePage() {
               <a className="kr-button kr-button-primary kr-button-large" href="#review-workbench">Try a sample, no signup <span aria-hidden="true">↓</span></a>
               <DemoVideoModal videoUrl={process.env.NEXT_PUBLIC_DEMO_VIDEO_URL} />
             </div>
+            <InstantCheckBar />
             <p className="kr-trust-strip">Built in Malaysia for Malaysia–Singapore and global trade lanes <span>·</span> Source-line evidence <span>·</span> Human sign-off before commit</p>
           </div>
           <aside className="kr-hero-aside" aria-label="Kyrqen review sequence">
