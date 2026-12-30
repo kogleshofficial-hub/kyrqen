@@ -47,43 +47,11 @@ const WRITE_ROLES = new Set([
   "owner", "admin", "org_admin", "ops", "senior_operator", "finance"
 ]);
 
-const MAX_REQUEST_BYTES = 128_000;
-
-function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  try {
-    return new URL(origin).origin === new URL(request.url).origin;
-  } catch {
-    return false;
-  }
-}
-
 export async function POST(request: Request) {
-  if (!sameOrigin(request)) {
+  const requestUrl = new URL(request.url);
+  const origin = request.headers.get("origin");
+  if (origin && origin !== requestUrl.origin) {
     return NextResponse.json({ error: "Cross-origin requests are not accepted." }, { status: 403 });
-  }
-
-  const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-  if (contentType !== "application/json") {
-    return NextResponse.json({ error: "The request must use application/json." }, { status: 415 });
-  }
-
-  const contentLength = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
-    return NextResponse.json({ error: "The request is larger than the permitted charge size." }, { status: 413 });
-  }
-
-  const bodyText = await request.text().catch(() => "");
-  if (new TextEncoder().encode(bodyText).byteLength > MAX_REQUEST_BYTES) {
-    return NextResponse.json({ error: "The request is larger than the permitted charge size." }, { status: 413 });
-  }
-
-  let body: unknown = null;
-  try {
-    body = JSON.parse(bodyText);
-  } catch {
-    return NextResponse.json({ error: "The request body must contain valid JSON." }, { status: 400 });
   }
 
   const supabase = await createClient();
@@ -92,7 +60,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
 
-  const parsed = RequestSchema.safeParse(body);
+  const parsed = RequestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "The charge record is invalid.", details: parsed.error.flatten() }, { status: 400 });
   }
@@ -120,7 +88,6 @@ export async function POST(request: Request) {
           .select("id, extraction_review_status")
           .eq("id", input.sourceDocumentId)
           .eq("organization_id", input.organizationId)
-          .eq("shipment_id", input.shipmentId)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null })
   ]);

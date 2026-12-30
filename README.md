@@ -26,16 +26,21 @@ The long-term direction is an intelligence layer for global trade. The current a
 - Database-side completeness checks and a second ISO 6346 check-digit validation before approval writes a shipment.
 - Authenticated PDF downloads using short-lived signed URLs.
 - Read-only supplier/shipper evidence profiles derived from linked shipment, operator-reviewed document and open-discrepancy records.
-- A tenant-scoped carrier invoice evidence ledger with conservative one-to-one quote checks and unsent clarification drafts.
 - A conservative supplier document-handling signal index with explicit sample thresholds, workspace separation and published methodology.
+- A carrier invoice evidence ledger that compares one-to-one recorded quote and vendor invoice lines, suppresses ambiguous matches, and prepares unsent clarification drafts.
+- A pass-through cost-recovery queue that separates unbilled amounts by currency and requires a customer invoice reference before an operator records billing completion.
+
+### Pass-through cost-recovery limits
+
+The recovery queue reflects ledger entries whose direction is `pass_through`. It does not decide whether a cost is contractually recoverable, generate or send a customer invoice, reconcile an external accounting system, or collect payment. An authorized operator must check the customer contract and source evidence before recording the customer invoice reference. Currency totals are not converted or combined.
+
+### Carrier invoice audit limits
+
+The invoice audit compares only charge entries manually recorded in the workspace ledger. A variance is calculated only when exactly one quote and one vendor invoice match the same tenant, shipment, compatible charge category, ISO currency and normalized description. It does not ingest carrier rate cards, contracts, GPS or terminal gate events, does not adjudicate an invoice, and does not block a payment. Dispute text is an unsent operator draft.
 
 ### Supplier intelligence limits
 
 The supplier signals view groups the shipper value recorded on a shipment within its own workspace. A shipper is not necessarily the manufacturer, seller or contractual supplier. The score is suppressed until a profile has at least three linked shipments and five approved/rejected documents. It measures only internal document-review and unresolved discrepancy signals. It is not a supplier rating, default probability, legal conclusion or attribution of cause. Delivery punctuality, late-invoice patterns, independent factory audits, supplier master data and external references are not yet connected.
-
-### Carrier invoice audit limits
-
-The invoice audit compares only charge entries manually recorded in the workspace ledger. It calculates a variance only when exactly one quote and one vendor invoice share the same workspace, shipment, compatible freight category, currency and normalized description. Missing or ambiguous baselines are not guessed. The feature does not ingest carrier rate cards, contracts, GPS, terminal gate events or payment status; it does not adjudicate invoices, block payables or send dispute messages. Clarification text is an unsent operator draft.
 
 ## Technology
 

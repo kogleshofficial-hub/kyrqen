@@ -106,8 +106,9 @@ export default async function FinancialProtectionPage() {
         <nav className="ops-header-nav" aria-label="Workspace navigation">
           <Link href="/workspace/queue">Triage queue</Link>
           <Link className="is-current" href="/workspace/protection">Financial protection</Link>
-          <Link href="/workspace/invoice-audit">Invoice audit</Link>
           <Link href="/workspace/supplier-risk">Supplier signals</Link>
+          <Link href="/workspace/invoice-audit">Invoice audit</Link>
+          <Link href="/workspace/cost-recovery">Cost recovery</Link>
           <Link href="/workspace/integrations">Integrations</Link>
           <Link href="/dashboard">Operations overview</Link>
         </nav>
