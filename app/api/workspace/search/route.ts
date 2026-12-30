@@ -170,7 +170,7 @@ export async function GET(request: Request) {
   const unique = [...new Map(results.map((item) => [item.id, item])).values()].slice(0, 12);
   return json({
     results: unique,
-    partial: Boolean(containerResult.error) || shipmentLookupPartial || organizationIds.length === 100,
+    partial: Boolean(containerResult.error) || shipmentLookupPartial || organizationIds.length === 100 || results.length > 12,
     count: unique.length
   });
 }
