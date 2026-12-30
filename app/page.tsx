@@ -101,6 +101,7 @@ export default function HomePage() {
           <nav className="kr-nav" aria-label="Main navigation">
             <a href="#product">Product</a>
             <a href="#capabilities">Capabilities</a>
+            <Link href="/network">Trade network</Link>
             <a href="#trust">Trust</a>
             <Link href="/security">Security</Link>
             <Link href="/pricing">Pricing</Link>
@@ -251,7 +252,7 @@ export default function HomePage() {
         <div className="kr-container kr-footer-inner">
           <div><Brand /><small>Freight paperwork. Reviewed before commit.</small></div>
           <nav aria-label="Footer navigation">
-            <Link href="/pricing">Pricing</Link><Link href="/security">Security</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/dpa">DPA</Link><Link href="/docs">Docs</Link><Link href="/changelog">Changelog</Link><Link href="/status">Status</Link><Link href="/contact">Contact</Link>
+            <Link href="/pricing">Pricing</Link><Link href="/security">Security</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/dpa">DPA</Link><Link href="/docs">Docs</Link><Link href="/network">Trade network</Link><Link href="/changelog">Changelog</Link><Link href="/status">Status</Link><Link href="/contact">Contact</Link>
           </nav>
           <span>© 2026 Kyrqen</span>
         </div>
