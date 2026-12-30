@@ -11,6 +11,7 @@ type Props = {
   documents: Row[];
   charges: PassThroughChargeRecord[];
   historyLimitReached: boolean;
+  dataUnavailable: boolean;
 };
 
 function text(value: unknown, fallback = "Not recorded"): string {
@@ -98,7 +99,9 @@ export default function PassThroughRecoveryWorkbench(props: Props) {
         <small>This is a billing-control queue, not an invoicing or payment system. An operator must confirm that each item is recoverable under the customer contract before marking it billed.</small>
       </section>
 
-      {props.historyLimitReached ? (
+      {props.dataUnavailable ? (
+        <div className="dashboard-alert" role="alert">The charge, shipment or document ledger could not be loaded completely. No recovery totals are available.</div>
+      ) : props.historyLimitReached ? (
         <div className="dashboard-alert" role="alert">
           The workspace charge history exceeds this page&apos;s safe read limit. No partial recovery totals or queue are shown.
         </div>
