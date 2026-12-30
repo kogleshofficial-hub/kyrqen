@@ -373,3 +373,164 @@
   .kr-plan-audience, .kr-plan-card h4, .kr-plan-note { min-height: 0; }
   .kr-pricing-footer > div { align-items: start; flex-direction: column; }
 }
+
+/* Operational value model and the three-plan post-Beta preview. */
+.kr-pricing-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kr-plan-card { min-height: 0; }
+.kr-plan-card h4 { min-height: 0; }
+.kr-plan-audience { min-height: 68px; }
+.kr-plan-card ul { flex: 1 1 auto; }
+
+.kr-roi-panel {
+  margin-top: 34px;
+  padding: 24px;
+  border: 1px solid rgba(190, 205, 220, .16);
+  border-radius: 12px;
+  background: linear-gradient(150deg, #111923, #0b1017);
+}
+.kr-roi-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 28px;
+  margin-bottom: 20px;
+}
+.kr-roi-heading h3 {
+  margin: 8px 0 0;
+  color: #eef2f6;
+  font-size: clamp(21px, 3vw, 28px);
+  letter-spacing: -.045em;
+}
+.kr-roi-heading p {
+  max-width: 470px;
+  margin: 0;
+  color: #98a7b6;
+  font-size: 10px;
+  line-height: 1.75;
+}
+.kr-roi-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.kr-roi-field {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid rgba(190, 205, 220, .1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .025);
+}
+.kr-roi-field > span {
+  min-height: 23px;
+  color: #9aa8b6;
+  font: 600 8px var(--font-jetbrains-mono), monospace;
+  letter-spacing: .08em;
+  line-height: 1.5;
+}
+.kr-roi-field > strong {
+  color: #f2f5f8;
+  font: 600 17px var(--font-jetbrains-mono), monospace;
+  font-variant-numeric: tabular-nums;
+}
+.kr-roi-field input:not([type="range"]),
+.kr-roi-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid rgba(190, 205, 220, .17);
+  border-radius: 6px;
+  outline: none;
+  color: #eef2f6;
+  background: #080b10;
+  font: 500 12px var(--font-jetbrains-mono), monospace;
+  font-variant-numeric: tabular-nums;
+}
+.kr-roi-field input:focus,
+.kr-roi-field select:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, .11);
+}
+.kr-roi-field input[type="range"] {
+  width: 100%;
+  accent-color: #38bdf8;
+}
+.kr-roi-volume {
+  border-color: rgba(56, 189, 248, .24);
+}
+.kr-roi-results {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 15px;
+}
+.kr-roi-results > div {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid rgba(190, 205, 220, .1);
+  border-radius: 8px;
+  background: #080b10;
+}
+.kr-roi-results span {
+  color: #8594a4;
+  font: 600 8px var(--font-jetbrains-mono), monospace;
+  letter-spacing: .07em;
+  line-height: 1.5;
+}
+.kr-roi-results strong {
+  color: #f2f5f8;
+  font: 600 18px var(--font-jetbrains-mono), monospace;
+  font-variant-numeric: tabular-nums;
+}
+.kr-roi-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 12px;
+  padding: 17px;
+  border: 1px solid rgba(56, 189, 248, .18);
+  border-radius: 8px;
+  background: rgba(56, 189, 248, .045);
+}
+.kr-roi-total > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.kr-roi-total > div > strong {
+  color: #f2f5f8;
+  font: 650 clamp(20px, 3vw, 28px) var(--font-jetbrains-mono), monospace;
+  font-variant-numeric: tabular-nums;
+}
+.kr-roi-total small {
+  color: #9aa8b6;
+  font-size: 9px;
+}
+.kr-roi-total p {
+  max-width: 470px;
+  margin: 0;
+  color: #9aa8b6;
+  font-size: 9px;
+  line-height: 1.7;
+}
+@media (max-width: 1100px) {
+  .kr-pricing-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kr-roi-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kr-roi-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 820px) {
+  .kr-roi-heading { align-items: start; flex-direction: column; gap: 10px; }
+  .kr-roi-total { align-items: start; flex-direction: column; }
+}
+@media (max-width: 620px) {
+  .kr-pricing-grid { grid-template-columns: 1fr; }
+  .kr-roi-panel { padding: 15px; }
+  .kr-roi-form,
+  .kr-roi-results { grid-template-columns: minmax(0, 1fr); }
+}
