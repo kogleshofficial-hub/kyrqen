@@ -83,7 +83,8 @@ export default async function SupplierRiskPage() {
         <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
         <nav className="ops-header-nav" aria-label="Workspace navigation">
           <Link href="/workspace/queue">Triage queue</Link>
-          <Link href="/workspace/protection">Financial protection</Link>\n          <Link href="/workspace/invoice-audit">Invoice audit</Link>
+          <Link href="/workspace/protection">Financial protection</Link>
+          <Link href="/workspace/invoice-audit">Invoice audit</Link>
           <Link className="is-current" href="/workspace/supplier-risk">Supplier signals</Link>
           <Link href="/workspace/integrations">Integrations</Link>
           <Link href="/dashboard">Operations overview</Link>
@@ -102,7 +103,7 @@ export default async function SupplierRiskPage() {
         </div>
 
         {queryError ? <div className="dashboard-alert" role="alert">Supplier evidence could not be loaded completely. No index has been calculated. Refresh the page or check workspace access.</div> : null}
-        {capped ? <div className="dashboard-alert" role="alert">The workspace history exceeds this view's safe read limit. No partial index has been calculated. A paginated enterprise report is required.</div> : null}
+        {capped ? <div className="dashboard-alert" role="alert">The workspace history exceeds this view&apos;s safe read limit. No partial index has been calculated. A paginated enterprise report is required.</div> : null}
 
         {index ? (
           <>
