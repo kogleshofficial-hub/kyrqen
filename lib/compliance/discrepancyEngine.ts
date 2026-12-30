@@ -234,6 +234,35 @@ export function runShipmentDiscrepancyAudit(
     ]],
     ["bill_of_lading", "commercial_invoice", [
       { key: "package_count", title: "Bill-of-lading-to-invoice package-count variance", unit: "packages" }
+    ]],
+    ["bill_of_lading", "consignment_note", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["bill_of_lading", "air_waybill", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["packing_list", "consignment_note", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["packing_list", "air_waybill", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" },
+      { key: "measurement_cbm", title: "Measurement variance", unit: "CBM" }
+    ]],
+    ["air_waybill", "consignment_note", [
+      { key: "gross_weight", title: "Gross-weight variance", unit: "weight units" },
+      { key: "net_weight", title: "Net-weight variance", unit: "weight units" },
+      { key: "package_count", title: "Package-count variance", unit: "packages" }
     ]]
   ];
 
