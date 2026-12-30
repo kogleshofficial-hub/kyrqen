@@ -28,6 +28,11 @@ The long-term direction is an intelligence layer for global trade. The current a
 - Read-only supplier/shipper evidence profiles derived from linked shipment, operator-reviewed document and open-discrepancy records.
 - A conservative supplier document-handling signal index with explicit sample thresholds, workspace separation and published methodology.
 - A carrier invoice evidence ledger that compares one-to-one recorded quote and vendor invoice lines, suppresses ambiguous matches, and prepares unsent clarification drafts.
+- A pass-through cost-recovery queue that separates unbilled amounts by currency and requires a customer invoice reference before an operator records billing completion.
+
+### Pass-through cost-recovery limits
+
+The recovery queue reflects ledger entries whose direction is `pass_through`. It does not decide whether a cost is contractually recoverable, generate or send a customer invoice, reconcile an external accounting system, or collect payment. An authorized operator must check the customer contract and source evidence before recording the customer invoice reference. Currency totals are not converted or combined.
 
 ### Carrier invoice audit limits
 
