@@ -1416,7 +1416,7 @@ export type Database = {
         | "air_waybill"
         | "other"
         | "unknown"
-      organization_role: "owner" | "admin" | "ops" | "finance" | "viewer"
+      organization_role: "owner" | "admin" | "org_admin" | "ops" | "senior_operator" | "junior_clerk" | "finance" | "viewer" | "auditor" | "compliance_auditor"
       shipment_status:
         | "document_received"
         | "booked"
@@ -1570,7 +1570,7 @@ export const Constants = {
         "other",
         "unknown",
       ],
-      organization_role: ["owner", "admin", "ops", "finance", "viewer"],
+      organization_role: ["owner", "admin", "org_admin", "ops", "senior_operator", "junior_clerk", "finance", "viewer", "auditor", "compliance_auditor"],
       shipment_status: [
         "document_received",
         "booked",
