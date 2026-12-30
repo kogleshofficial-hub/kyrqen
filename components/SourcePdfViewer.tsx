@@ -3,11 +3,22 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { getDocumentProxy, renderPageAsImage } from "unpdf";
+import {
+  MAX_PDF_PREVIEW_IMAGE_PIXELS,
+  isEligiblePdfPreviewRecord,
+  isNormalizedPdfBoundingBox,
+  isSafePdfPreviewRenderSize,
+  isSupportedPdfPreviewPageCount,
+  matchesPdfPreviewRecordSize
+} from "@/lib/extraction/pdfPreviewGuard";
 
 type BoundingBox = { x: number; y: number; width: number; height: number };
 type Props = {
   documentId: string;
   fileName: string;
+  contentType: string;
+  fileSize: number;
+  sha256: string;
   pageNumber: number;
   totalPages: number | null;
   zoom: number;
@@ -16,8 +27,14 @@ type Props = {
 };
 type PdfDocumentProxy = Awaited<ReturnType<typeof getDocumentProxy>>;
 
+async function digestHex(buffer: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", buffer);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export default function SourcePdfViewer({
-  documentId, fileName, pageNumber, totalPages, zoom, boundingBox, highlight
+  documentId, fileName, contentType, fileSize, sha256,
+  pageNumber, totalPages, zoom, boundingBox, highlight
 }: Props) {
   const [pdf, setPdf] = useState<PdfDocumentProxy | null>(null);
   const [currentPage, setCurrentPage] = useState(pageNumber);
@@ -27,6 +44,7 @@ export default function SourcePdfViewer({
   const [rendering, setRendering] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const highlightRef = useRef<HTMLDivElement>(null);
+  const safeBoundingBox = isNormalizedPdfBoundingBox(boundingBox) ? boundingBox : null;
 
   useEffect(() => {
     let active = true;
@@ -40,28 +58,75 @@ export default function SourcePdfViewer({
       setImageSource(null);
       setImageSize(null);
       setPdf(null);
+      setCurrentPage(pageNumber);
+
       try {
+        if (!isEligiblePdfPreviewRecord(contentType, fileSize)) {
+          throw new Error("SOURCE_NOT_ELIGIBLE");
+        }
+        if (!/^[a-f0-9]{64}$/i.test(sha256.trim())) {
+          throw new Error("SOURCE_FINGERPRINT_UNAVAILABLE");
+        }
+
         const response = await fetch(
-          "/api/documents/" + encodeURIComponent(documentId) + "/download?inline=1",
-          { method: "GET", cache: "no-store", credentials: "same-origin", signal: controller.signal, headers: { Accept: "application/pdf" } }
+          "/api/documents/" + encodeURIComponent(documentId) + "/download?raw=1",
+          {
+            method: "GET",
+            cache: "no-store",
+            credentials: "same-origin",
+            signal: controller.signal,
+            headers: { Accept: "application/pdf" }
+          }
         );
         if (!response.ok) {
           throw new Error(response.status === 401
-            ? "Your session expired. Sign in again to inspect this source."
+            ? "AUTH_REQUIRED"
             : response.status === 404
-              ? "This source is unavailable in your workspace."
-              : "The private source PDF could not be loaded.");
+              ? "SOURCE_UNAVAILABLE"
+              : response.status === 415
+                ? "SOURCE_NOT_ELIGIBLE"
+                : "SOURCE_RETRIEVAL_FAILED");
         }
+
+        const responseType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+        if (responseType !== "application/pdf") throw new Error("SOURCE_FORMAT_INVALID");
+
         const buffer = await response.arrayBuffer();
-        if (buffer.byteLength < 8 || !new TextDecoder().decode(buffer.slice(0, 1024)).includes("%PDF-")) {
-          throw new Error("The source endpoint did not return a valid PDF.");
+        if (!matchesPdfPreviewRecordSize(buffer.byteLength, fileSize)) {
+          throw new Error("SOURCE_SIZE_MISMATCH");
         }
-        loadedPdf = await getDocumentProxy(new Uint8Array(buffer));
+        if (await digestHex(buffer) !== sha256.trim().toLowerCase()) {
+          throw new Error("SOURCE_HASH_MISMATCH");
+        }
+
+        const header = new TextDecoder("ascii").decode(
+          new Uint8Array(buffer.slice(0, Math.min(buffer.byteLength, 1024)))
+        );
+        if (!header.includes("%PDF-")) throw new Error("SOURCE_FORMAT_INVALID");
+
+        loadedPdf = await getDocumentProxy(new Uint8Array(buffer), {
+          maxImageSize: MAX_PDF_PREVIEW_IMAGE_PIXELS
+        });
+        if (!isSupportedPdfPreviewPageCount(loadedPdf.numPages)) {
+          throw new Error("SOURCE_PAGE_LIMIT");
+        }
         if (!active) return;
         setPdf(loadedPdf);
       } catch (error) {
         if (!active || (error instanceof Error && error.name === "AbortError")) return;
-        setErrorMessage(error instanceof Error ? error.message : "The source PDF could not be opened.");
+        const code = error instanceof Error ? error.message : "SOURCE_RETRIEVAL_FAILED";
+        const safeMessages: Record<string, string> = {
+          AUTH_REQUIRED: "Your session expired. Sign in again to inspect this source.",
+          SOURCE_UNAVAILABLE: "This source is unavailable in your workspace.",
+          SOURCE_NOT_ELIGIBLE: "This source is not an eligible PDF or it exceeds the preview size limit.",
+          SOURCE_FINGERPRINT_UNAVAILABLE: "The source has no usable SHA-256 fingerprint. Open the original file for manual inspection.",
+          SOURCE_SIZE_MISMATCH: "The source file size does not match its stored document record.",
+          SOURCE_HASH_MISMATCH: "The PDF bytes do not match the recorded SHA-256 fingerprint. Rendering has been blocked.",
+          SOURCE_FORMAT_INVALID: "The stored source does not contain a valid PDF response and header.",
+          SOURCE_PAGE_LIMIT: "This PDF exceeds the evidence viewer's supported page limit.",
+          SOURCE_RETRIEVAL_FAILED: "The private source PDF could not be retrieved."
+        };
+        setErrorMessage(safeMessages[code] ?? "The PDF could not be safely rendered in this browser.");
       } finally {
         if (active) setLoading(false);
       }
@@ -72,7 +137,7 @@ export default function SourcePdfViewer({
       active = false;
       controller.abort();
     };
-  }, [documentId]);
+  }, [documentId, contentType, fileSize, sha256, pageNumber]);
 
   useEffect(() => {
     if (!pdf) return;
@@ -89,15 +154,23 @@ export default function SourcePdfViewer({
         const page = await documentProxy.getPage(safePageNumber);
         const viewport = page.getViewport({ scale: 1 });
         const scale = Math.max(1.25, Math.min(1.6, 1.25 * (zoom / 100)));
+        if (!isSafePdfPreviewRenderSize(viewport.width, viewport.height, scale)) {
+          throw new Error("PAGE_PIXEL_LIMIT");
+        }
         const rendered = await renderPageAsImage(documentProxy, safePageNumber, { scale, toDataURL: true });
+        if (typeof rendered !== "string") throw new Error("PAGE_RENDER_FAILED");
         if (!active) return;
         setImageSize({
           width: Math.max(1, Math.round(viewport.width * scale)),
           height: Math.max(1, Math.round(viewport.height * scale))
         });
         setImageSource(rendered);
-      } catch {
-        if (active) setErrorMessage("Kyrqen could not render this PDF page. Use the original source download to inspect it.");
+      } catch (error) {
+        if (active) {
+          setErrorMessage(error instanceof Error && error.message === "PAGE_PIXEL_LIMIT"
+            ? "This PDF page exceeds the safe rendering pixel limit."
+            : "Kyrqen could not render this PDF page. Open the original source to inspect it.");
+        }
       } finally {
         if (active) setRendering(false);
       }
@@ -109,36 +182,36 @@ export default function SourcePdfViewer({
 
   const safePageNumber = pdf ? Math.max(1, Math.min(currentPage, pdf.numPages)) : Math.max(1, currentPage);
   const resolvedTotalPages = pdf?.numPages ?? totalPages;
-  const highlightActive = Boolean(highlight && boundingBox && safePageNumber === pageNumber);
+  const highlightActive = Boolean(highlight && safeBoundingBox && safePageNumber === pageNumber);
 
   useEffect(() => {
-    if (!highlightActive || !boundingBox || !imageSource) return;
+    if (!highlightActive || !safeBoundingBox || !imageSource) return;
     highlightRef.current?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
-  }, [boundingBox, highlightActive, imageSource, safePageNumber]);
+  }, [safeBoundingBox, highlightActive, imageSource, safePageNumber]);
 
   return (
     <div className="source-pdf-viewer" aria-label={"Rendered source PDF page " + safePageNumber}>
-      {loading ? <div className="source-pdf-state" role="status">Loading private source PDF…</div> : null}
+      {loading ? <div className="source-pdf-state" role="status">Verifying private PDF fingerprint…</div> : null}
       {rendering && !loading ? <div className="source-pdf-render-state" role="status">Rendering page {safePageNumber}…</div> : null}
       {errorMessage ? (
         <div className="source-pdf-state source-pdf-state-error" role="alert">
           <strong>Source preview unavailable</strong>
           <span>{errorMessage}</span>
-          <a href={"/api/documents/" + encodeURIComponent(documentId) + "/download"} rel="noreferrer">Open original PDF</a>
+          <a href={"/api/documents/" + encodeURIComponent(documentId) + "/download"} rel="noreferrer">Open original file</a>
         </div>
       ) : null}
       {imageSource && imageSize ? (
         <div className="source-pdf-page" style={{ aspectRatio: imageSize.width + " / " + imageSize.height }}>
           <Image src={imageSource} alt={fileName + ", page " + safePageNumber} width={imageSize.width} height={imageSize.height} unoptimized draggable={false} priority style={{ display: "block", width: "100%", height: "auto" }} />
-          {highlightActive && boundingBox ? (
+          {highlightActive && safeBoundingBox ? (
             <div
               ref={highlightRef}
               className="workbench-evidence-overlay"
               style={{
-                left: (boundingBox.x * 100) + "%",
-                top: (boundingBox.y * 100) + "%",
-                width: (boundingBox.width * 100) + "%",
-                height: (boundingBox.height * 100) + "%"
+                left: (safeBoundingBox.x * 100) + "%",
+                top: (safeBoundingBox.y * 100) + "%",
+                width: (safeBoundingBox.width * 100) + "%",
+                height: (safeBoundingBox.height * 100) + "%"
               }}
               aria-label="Selected extracted field source bounding box"
             />
@@ -155,6 +228,11 @@ export default function SourcePdfViewer({
           <button type="button" onClick={() => setCurrentPage(Math.min(resolvedTotalPages, safePageNumber + 1))} disabled={safePageNumber >= resolvedTotalPages}>Next page</button>
         </div>
       ) : null}
+      <div className="review-evidence-footnote">
+        {highlightActive
+          ? "The highlighted evidence box is normalized to the source page. PDF bytes were SHA-256 verified before rendering."
+          : "No unique source box is available for this field. Inspect the original page; no highlight coordinates are inferred."}
+      </div>
     </div>
   );
 }

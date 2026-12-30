@@ -284,6 +284,9 @@ export function ShipmentReviewWorkbench({
                   key={selectedDocument.id + ":" + selectedField + ":" + String(evidence?.page_number ?? 1)}
                   documentId={selectedDocument.id}
                   fileName={selectedDocument.file_name}
+                  contentType={selectedDocument.content_type}
+                  fileSize={selectedDocument.file_size}
+                  sha256={selectedDocument.sha256}
                   pageNumber={typeof evidence?.page_number === "number" ? evidence.page_number : 1}
                   totalPages={null}
                   zoom={100}

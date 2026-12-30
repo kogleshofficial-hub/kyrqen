@@ -83,7 +83,7 @@ export default async function DraftReviewPage({
 
   const { data: document, error } = await supabase
     .from("documents")
-    .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, file_name, file_size, sha256, extracted_data, field_evidence, missing_fields, processing_error, scan_reviewed_at, scan_reviewed_by, scan_review_note, created_at")
+    .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, file_name, content_type, file_size, sha256, extracted_data, field_evidence, missing_fields, processing_error, scan_reviewed_at, scan_reviewed_by, scan_review_note, created_at")
     .eq("id", draftId)
     .maybeSingle();
 
@@ -104,7 +104,7 @@ export default async function DraftReviewPage({
   const containers = [...packetContainers(extraction)];
   const [pendingPacketResult, referenceMatch, trackingMatch, containerMatch] = await Promise.all([
     supabase.from("documents")
-      .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, file_name, file_size, sha256, extracted_data, field_evidence, missing_fields, scan_reviewed_at, scan_reviewed_by, scan_review_note, created_at")
+      .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, file_name, content_type, file_size, sha256, extracted_data, field_evidence, missing_fields, scan_reviewed_at, scan_reviewed_by, scan_review_note, created_at")
       .eq("organization_id", document.organization_id)
       .is("shipment_id", null)
       .eq("extraction_review_status", "pending")
@@ -150,6 +150,7 @@ export default async function DraftReviewPage({
     return {
       id: item.id,
       fileName: item.file_name,
+      contentType: item.content_type,
       fileSize: item.file_size,
       sha256: item.sha256,
       documentType: item.document_type,
