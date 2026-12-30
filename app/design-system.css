@@ -168,3 +168,37 @@ body{background:var(--app-canvas);color:var(--app-ink)}
 :focus-visible{outline:2px solid var(--app-focus);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.theme-toggle-button,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
 @media(max-width:900px){.theme-toggle-button{display:none}}
+
+
+/* Correction email dialog */
+.workbench-email-modal{
+ width:min(720px,100%);
+ max-height:calc(100vh - 36px);
+ overflow-y:auto;
+ border-color:var(--app-line-strong);
+ border-radius:10px;
+ color:var(--app-ink);
+ background:var(--app-surface);
+}
+.workbench-email-modal>span{color:var(--app-focus);font-size:9px;letter-spacing:.09em}
+.workbench-email-modal h2{color:var(--app-ink)}
+.workbench-email-modal p{color:var(--app-body);font-size:12px;line-height:1.6}
+.workbench-email-modal label{display:block;margin:12px 0 6px;color:var(--app-body);font-size:11px;font-weight:650}
+.workbench-email-modal select,.workbench-email-modal input,.workbench-email-modal textarea{
+ display:block;width:100%;box-sizing:border-box;min-height:40px;padding:9px 11px;
+ border:1px solid var(--app-line-strong);border-radius:6px;color:var(--app-ink);
+ background:var(--app-elevated);font:12px/1.55 var(--font-plus-jakarta),system-ui,sans-serif;
+}
+.workbench-email-modal textarea{
+ min-height:260px;max-height:48vh;resize:vertical;white-space:pre-wrap;
+ font-family:var(--font-jetbrains-mono),monospace;font-size:11px;font-variant-numeric:tabular-nums;
+}
+.workbench-email-modal input[readonly],.workbench-email-modal textarea[readonly]{opacity:1}
+.workbench-email-modal .workbench-modal-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:14px}
+.workbench-email-modal .workbench-reject-cancel{border-color:var(--app-line-strong);color:var(--app-ink);background:var(--app-elevated)}
+.workbench-email-modal .workbench-reject-confirm{border-color:var(--app-ink);color:var(--app-canvas);background:var(--app-ink)}
+.workbench-email-modal .workbench-reject-confirm:hover{opacity:.88}
+@media(max-width:620px){
+ .workbench-email-modal{padding:18px;max-height:calc(100vh - 20px)}
+ .workbench-email-modal textarea{max-height:42vh}
+}
