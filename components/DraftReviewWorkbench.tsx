@@ -712,20 +712,24 @@ export default function DraftReviewWorkbench(props: Props) {
         return;
       }
 
+      if (event.key.toLowerCase() === "c" && correctionEmailOpen) {
+        event.preventDefault();
+        if (!navigator.clipboard?.writeText) {
+          setCorrectionEmailCopyStatus("failed");
+          return;
+        }
+        void navigator.clipboard.writeText("Subject: " + correctionEmail.subject + "\n\n" + correctionEmail.body)
+          .then(() => setCorrectionEmailCopyStatus("copied"))
+          .catch(() => setCorrectionEmailCopyStatus("failed"));
+        return;
+      }
+
       if (editing) return;
 
       if (event.key.toLowerCase() === "e") {
         event.preventDefault();
         setCorrectionEmailOpen(true);
         setCorrectionEmailCopyStatus("idle");
-        return;
-      }
-
-      if (event.key.toLowerCase() === "c" && correctionEmailOpen) {
-        event.preventDefault();
-        void navigator.clipboard.writeText("Subject: " + correctionEmail.subject + "\\n\\n" + correctionEmail.body)
-          .then(() => setCorrectionEmailCopyStatus("copied"))
-          .catch(() => setCorrectionEmailCopyStatus("failed"));
         return;
       }
 
@@ -1500,7 +1504,7 @@ export default function DraftReviewWorkbench(props: Props) {
             <div className="workbench-modal-actions">
               <button type="button" className="workbench-reject-cancel" onClick={() => setCorrectionEmailOpen(false)}>Close</button>
               <button type="button" className="workbench-reject-confirm" onClick={() => {
-                void navigator.clipboard.writeText("Subject: " + correctionEmail.subject + "\\n\\n" + correctionEmail.body)
+                void navigator.clipboard.writeText("Subject: " + correctionEmail.subject + "\n\n" + correctionEmail.body)
                   .then(() => setCorrectionEmailCopyStatus("copied"))
                   .catch(() => setCorrectionEmailCopyStatus("failed"));
               }}>Copy message</button>
