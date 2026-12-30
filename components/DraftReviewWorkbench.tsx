@@ -1145,7 +1145,7 @@ export default function DraftReviewWorkbench(props: Props) {
       </header>
 
       <div className="workbench-shortcut-hint" role="note">
-        <span>KEYBOARD</span> <kbd>J</kbd>/<kbd>K</kbd> flagged fields <span>·</span> <kbd>A</kbd> approve when ready <span>·</span> <kbd>⌘ K</kbd> search packet
+        <span>KEYBOARD</span> <kbd>J</kbd>/<kbd>K</kbd> move through flags <span>·</span> <kbd>Space</kbd> open source <span>·</span> <kbd>E</kbd> correction email <span>·</span> <kbd>C</kbd> copy open email <span>·</span> <kbd>⌘ Enter</kbd> approve when ready
       </div>
       {props.reviewMessage ? <div className="workbench-message workbench-message-success" role="status">{props.reviewMessage}</div> : null}
       {props.errorMessage ? <div className="workbench-message workbench-message-error" role="alert">{props.errorMessage}</div> : null}
