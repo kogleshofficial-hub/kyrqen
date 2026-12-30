@@ -20,17 +20,50 @@ function json(data: unknown, status = 200) {
   });
 }
 
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}
+
+const MAX_REQUEST_BYTES = 128_000;
+
 export async function POST(request: Request) {
+  if (!sameOrigin(request)) {
+    return json({ error: "Cross-origin request rejected." }, 403);
+  }
+
   const contentLength = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(contentLength) && contentLength > 128_000) {
+  if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
     return json({ error: "The request is larger than the permitted review size." }, 413);
+  }
+
+  const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
+    return json({ error: "The request must use application/json." }, 415);
   }
 
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return json({ error: "Authentication required." }, 401);
 
-  const parsed = RequestSchema.safeParse(await request.json().catch(() => null));
+  const requestText = await request.text().catch(() => "");
+  if (new TextEncoder().encode(requestText).byteLength > MAX_REQUEST_BYTES) {
+    return json({ error: "The request is larger than the permitted review size." }, 413);
+  }
+
+  let requestBody: unknown = null;
+  try {
+    requestBody = JSON.parse(requestText);
+  } catch {
+    return json({ error: "The request body must contain valid JSON." }, 400);
+  }
+
+  const parsed = RequestSchema.safeParse(requestBody);
   if (!parsed.success) {
     return json({ error: "A valid shipmentId and tagged MT700 text (20–30,000 characters) are required." }, 400);
   }
