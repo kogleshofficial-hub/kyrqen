@@ -27,6 +27,11 @@ The long-term direction is an intelligence layer for global trade. The current a
 - Authenticated PDF downloads using short-lived signed URLs.
 - Read-only supplier/shipper evidence profiles derived from linked shipment, operator-reviewed document and open-discrepancy records.
 - A conservative supplier document-handling signal index with explicit sample thresholds, workspace separation and published methodology.
+- A carrier invoice evidence ledger that compares one-to-one recorded quote and vendor invoice lines, suppresses ambiguous matches, and prepares unsent clarification drafts.
+
+### Carrier invoice audit limits
+
+The invoice audit compares only charge entries manually recorded in the workspace ledger. A variance is calculated only when exactly one quote and one vendor invoice match the same tenant, shipment, compatible charge category, ISO currency and normalized description. It does not ingest carrier rate cards, contracts, GPS or terminal gate events, does not adjudicate an invoice, and does not block a payment. Dispute text is an unsent operator draft.
 
 ### Supplier intelligence limits
 
