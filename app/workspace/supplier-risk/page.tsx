@@ -102,7 +102,7 @@ export default async function SupplierRiskPage() {
         </div>
 
         {queryError ? <div className="dashboard-alert" role="alert">Supplier evidence could not be loaded completely. No index has been calculated. Refresh the page or check workspace access.</div> : null}
-        {capped ? <div className="dashboard-alert" role="alert">The workspace history exceeds this view's safe read limit. No partial index has been calculated. A paginated enterprise report is required.</div> : null}
+        {capped ? <div className="dashboard-alert" role="alert">The workspace history exceeds this view&apos;s safe read limit. No partial index has been calculated. A paginated enterprise report is required.</div> : null}
 
         {index ? (
           <>
