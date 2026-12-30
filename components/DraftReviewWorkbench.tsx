@@ -32,6 +32,7 @@ export type DraftEvidence = {
 export type DraftPacketDocument = {
   id: string;
   fileName: string;
+  contentType: string;
   fileSize: number;
   sha256: string;
   documentType: string;
@@ -1189,6 +1190,9 @@ export default function DraftReviewWorkbench(props: Props) {
                 key={sourceDocument.id + ":" + displayedPage}
                 documentId={sourceDocument.id}
                 fileName={sourceDocument.fileName}
+                contentType={sourceDocument.contentType}
+                fileSize={sourceDocument.fileSize}
+                sha256={sourceDocument.sha256}
                 pageNumber={displayedPage}
                 totalPages={sourceDocument.totalPages}
                 zoom={zoom}
