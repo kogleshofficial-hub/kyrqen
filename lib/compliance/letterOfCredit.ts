@@ -101,6 +101,12 @@ function validDate(value: string): boolean {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+function getTag(tags: Record<string, string>, base: string): string {
+  if (tags[base]) return tags[base];
+  const variant = Object.keys(tags).find((key) => key.startsWith(base));
+  return variant ? tags[variant] : "";
+}
+
 export function parseMt700(message: string): Record<string, string> {
   const tags: Record<string, string> = {};
   TAG_PATTERN.lastIndex = 0;
@@ -347,7 +353,7 @@ function checkIncoterm(
   tags: Record<string, string>,
   documents: LetterOfCreditDocument[]
 ): void {
-  const terms = (tags["45A"] ?? "") + " " + (tags["47A"] ?? "");
+  const terms = getTag(tags, "45A") + " " + getTag(tags, "47A");
   const creditMatch = terms.match(new RegExp("\\b(" + INCOTERMS.join("|") + ")\\s*(?:20)?20?\\b", "i"))
     ?? terms.match(new RegExp("\\b(" + INCOTERMS.join("|") + ")\\b", "i"));
   const source = docValue(documents, ["commercial_invoice", "bill_of_lading"], ["incoterms", "trade_terms"]);
@@ -389,24 +395,24 @@ export function reviewLetterOfCredit(
   const tags = parseMt700(message);
   const checks: LetterOfCreditCheck[] = [];
 
-  const hasRecognizedFields = ["20", "31D", "32B", "41A", "41D", "45A", "46A", "47A", "50", "59"].some((tag) => Boolean(tags[tag]));
+  const hasRecognizedFields = ["20", "31D", "32B", "41A", "41D", "45A", "46A", "47A", "50", "59"].some((tag) => Boolean(getTag(tags, tag)));
   if (!hasRecognizedFields) {
     throw new Error("No recognizable MT700 fields were found. Paste the tagged message, including fields such as :32B: and :46A:.");
   }
 
-  compareText(checks, "BENEFICIARY", "Beneficiary vs invoice supplier / B/L shipper", tags["59"] ?? "",
+  compareText(checks, "BENEFICIARY", "Beneficiary vs invoice supplier / B/L shipper", getTag(tags, "59"),
     docValue(documents, ["commercial_invoice", "bill_of_lading"], ["supplier_name", "shipper"]), "exact");
-  compareText(checks, "APPLICANT", "Applicant vs invoice buyer / B/L consignee", tags["50"] ?? "",
+  compareText(checks, "APPLICANT", "Applicant vs invoice buyer / B/L consignee", getTag(tags, "50"),
     docValue(documents, ["commercial_invoice", "bill_of_lading"], ["buyer_name", "consignee"]), "exact");
 
   compareAmount(
     checks,
-    tags["32B"] ?? "",
+    getTag(tags, "32B"),
     docValue(documents, ["commercial_invoice"], ["invoice_total", "declared_value"]),
     tags["39A"] ?? ""
   );
 
-  const currency = (tags["32B"] ?? "").match(/^([A-Z]{3})/i)?.[1]?.toUpperCase() ?? "";
+  const currency = getTag(tags, "32B").match(/^([A-Z]{3})/i)?.[1]?.toUpperCase() ?? "";
   const invoiceCurrency = docValue(documents, ["commercial_invoice"], ["declared_currency"]);
   if (!currency || !invoiceCurrency) {
     addCheck(checks, {
@@ -424,12 +430,12 @@ export function reviewLetterOfCredit(
     });
   }
 
-  compareText(checks, "PORT_OF_LOADING", "Port of loading vs bill of lading", tags["44E"] ?? "",
+  compareText(checks, "PORT_OF_LOADING", "Port of loading vs bill of lading", getTag(tags, "44E"),
     docValue(documents, ["bill_of_lading"], ["origin_port"]), "port");
-  compareText(checks, "PORT_OF_DISCHARGE", "Port of discharge vs bill of lading", tags["44F"] ?? "",
+  compareText(checks, "PORT_OF_DISCHARGE", "Port of discharge vs bill of lading", getTag(tags, "44F"),
     docValue(documents, ["bill_of_lading"], ["destination_port"]), "port");
-  checkLatestShipmentDate(checks, tags["44C"] ?? "", documents);
-  checkRequiredDocuments(checks, tags["46A"] ?? "", documents);
+  checkLatestShipmentDate(checks, getTag(tags, "44C"), documents);
+  checkRequiredDocuments(checks, getTag(tags, "46A"), documents);
   checkIncoterm(checks, tags, documents);
 
   const counts = {
