@@ -55,9 +55,30 @@ function normalize(value: string): string {
 }
 
 function numberValue(value: string): number | null {
-  const cleaned = value.replace(/[^0-9,.-]/g, "").replace(/,/g, ".");
-  if (!cleaned || !/^-?\d+(?:\.\d+)?$/.test(cleaned)) return null;
-  const parsed = Number(cleaned);
+  const raw = value.trim();
+  const negative = /^\\(.*\\)$/.test(raw);
+  let cleaned = raw.replace(/[()]/g, "").replace(/[^0-9,.-]/g, "");
+  if (!cleaned) return null;
+
+  const comma = cleaned.lastIndexOf(",");
+  const dot = cleaned.lastIndexOf(".");
+  if (comma >= 0 && dot >= 0) {
+    const decimalSeparator = comma > dot ? "," : ".";
+    const thousandsSeparator = decimalSeparator === "," ? "." : ",";
+    cleaned = cleaned.split(thousandsSeparator).join("");
+    if (decimalSeparator === ",") cleaned = cleaned.replace(",", ".");
+  } else if (comma >= 0) {
+    const decimals = cleaned.length - comma - 1;
+    cleaned = decimals > 0 && decimals <= 2
+      ? cleaned.replace(",", ".")
+      : cleaned.replace(/,/g, "");
+  } else if (dot >= 0) {
+    const decimals = cleaned.length - dot - 1;
+    if (decimals > 2) cleaned = cleaned.replace(/\\./g, "");
+  }
+
+  if (!/^-?\\d+(?:\\.\\d+)?$/.test(cleaned)) return null;
+  const parsed = Number(cleaned) * (negative ? -1 : 1);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
