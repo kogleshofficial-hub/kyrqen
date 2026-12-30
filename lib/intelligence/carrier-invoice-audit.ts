@@ -199,7 +199,7 @@ export function buildCarrierInvoiceAudit(
       currencies: [...currencies].sort()
     },
     methodology: {
-      matchingRule: "Exact tenant, shipment, charge type, ISO currency and normalized description. A calculated variance is emitted only for exactly one customer_quote row and exactly one vendor_invoice row.",
+      matchingRule: "Exact tenant, shipment, compatible charge type, ISO currency and normalized description. Quoted freight and vendor freight are treated as the same freight category. A calculated variance is emitted only for exactly one customer_quote row and exactly one vendor_invoice row.",
       tolerance: safeTolerance,
       limitation: "This compares manually recorded ledger values only. It does not read carrier rate cards, contracts, GPS, gate events or payment status, and it does not block a payable or establish that a charge is invalid."
     }
