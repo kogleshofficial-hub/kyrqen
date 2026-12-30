@@ -44,15 +44,27 @@ const liveCapabilities = [
 const betaCapabilities = [
   {
     title: "Customs pre-flight and HS review",
-    description: "Structured pre-flight checks and tariff reference workflows are being expanded. Treat every result as a review aid, not a customs ruling."
+    description: "Workspace users can review imported tariff references, configured trade-risk rules and document pre-flight findings. Results are decision support, not a customs ruling or guaranteed classification."
   },
   {
     title: "Financial and free-time protection",
-    description: "Bank-detail change warnings and configurable free-time alerts are rolling out behind the existing operational controls."
+    description: "Operators can record source-backed charges, review tariff and risk rules, and configure shipment free-time watches. Outcomes depend on verified source events, dates and customer configuration; Kyrqen does not waive charges."
+  },
+  {
+    title: "Documentary-credit review",
+    description: "Compare pasted SWIFT MT700 text with approved shipment evidence for supported fields. Missing or ambiguous evidence remains unassessed or requires review; this is not a UCP 600 opinion, bank examination or guarantee of acceptance."
+  },
+  {
+    title: "Supplier evidence signals",
+    description: "Workspace-local shipper profiles surface patterns from linked shipments, reviewed documents and open discrepancies. Signals are suppressed below the sample threshold and are not an independent supplier rating or certification."
+  },
+  {
+    title: "Carrier invoice audit and cost recovery",
+    description: "Compare a recorded quote with a vendor charge only when there is one unambiguous match, then prepare an unsent clarification. Pass-through amounts stay grouped by currency; an authorized operator may record a customer invoice reference. Kyrqen does not issue invoices or confirm payment."
   },
   {
     title: "Air freight and connected intake",
-    description: "Air Waybill extraction, inbound email intake and post-approval integrations are being developed and verified across workflows."
+    description: "Air Waybill handling is partial. Inbound email routing requires a verified receiving domain and configured provider credentials; post-approval connections also need customer-specific setup and testing."
   }
 ];
 
@@ -187,7 +199,7 @@ export default function HomePage() {
           <div className="kr-capability-group">
             <div className="kr-capability-group-head"><span className="kr-state-label kr-state-planned">PLANNED MODULES</span><p>Roadmap concepts; not represented as live functionality.</p></div>
             <div className="kr-capability-grid kr-capability-grid-four">
-              {plannedCapabilities.map((item, index) => <article className="kr-capability-card kr-capability-card-muted" key={item.title}><span>0{index + 8}</span><h3>{item.title}</h3><p>{item.description}</p></article>)}
+              {plannedCapabilities.map((item, index) => <article className="kr-capability-card kr-capability-card-muted" key={item.title}><span>{String(index + 11).padStart(2, "0")}</span><h3>{item.title}</h3><p>{item.description}</p></article>)}
             </div>
           </div>
           <div className="kr-passport-explainer">
