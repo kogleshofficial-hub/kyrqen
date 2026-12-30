@@ -119,11 +119,11 @@ function collectSearchableText(
 
 function normalizeScreeningText(value: string): string {
   return " " + value.normalize("NFKD")
-    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
-    .replace(/\\s+/g, " ") + " ";
+    .replace(/\s+/g, " ") + " ";
 }
 
 function addDangerousGoodsIndicatorFindings(
