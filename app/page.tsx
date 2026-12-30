@@ -99,10 +99,8 @@ export default function HomePage() {
         <div className="kr-container kr-header-inner">
           <Brand />
           <nav className="kr-nav" aria-label="Main navigation">
-            <a href="#product">Product</a>
-            <a href="#capabilities">Capabilities</a>
-            <Link href="/network">Trade network</Link>
-            <a href="#trust">Trust</a>
+            <a href="#how-it-works">How It Works</a>
+            <a href="#review-workbench">Live Sample</a>
             <Link href="/security">Security</Link>
             <Link href="/pricing">Pricing</Link>
           </nav>
@@ -117,7 +115,7 @@ export default function HomePage() {
         <div className="kr-container kr-hero-grid">
           <div className="kr-hero-copy">
             <p className="kr-eyebrow"><span className="kr-eyebrow-line" /> Kyrqen. Catch the mistake before the ship sails.</p>
-            <h1>Drop your shipping papers. <em>See Red, Amber, or Green</em> before the container sails.</h1>
+            <h1>Catch the mistake <em>before the ship sails.</em></h1>
             <p className="kr-hero-lede">Upload a Bill of Lading, Commercial Invoice and Packing List. Kyrqen checks supported shipment fields across the packet, then links available flags to source evidence for an operator to verify before approval.</p>
             <div className="kr-hero-actions">
               <a className="kr-button kr-button-primary kr-button-large" href="#review-workbench">Try a sample, no signup <span aria-hidden="true">↓</span></a>
