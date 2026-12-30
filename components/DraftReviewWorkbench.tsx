@@ -316,6 +316,106 @@ function requiredFieldErrors(document: DraftPacketDocument, values: Record<strin
   return [...new Set(missing)];
 }
 
+
+type CorrectionLanguage = "en" | "ms" | "zh" | "es";
+
+const correctionEmailCopy: Record<CorrectionLanguage, {
+  subject: string; greeting: string; intro: string; findings: string;
+  missing: string; containers: string; noFindings: string; close: string;
+  thanks: string; signature: string; disclaimer: string; copied: string;
+}> = {
+  en: {
+    subject: "Shipment document review", greeting: "Hello,",
+    intro: "Please review the source-document details below and confirm the correct values before any amendment is made.",
+    findings: "Cross-document details requiring review:", missing: "Fields not found in the current extraction:",
+    containers: "Container identifiers requiring a check:",
+    noFindings: "No cross-document differences or listed validation issues are present in this review draft.",
+    close: "Please confirm the authoritative values and provide revised source documents where needed. No shipment record has been approved or changed by this message.",
+    thanks: "Thank you,", signature: "Freight Operations",
+    disclaimer: "Unsent draft. Check the original PDFs, recipient and values before sending.",
+    copied: "Correction request copied. It has not been sent."
+  },
+  ms: {
+    subject: "Semakan dokumen penghantaran", greeting: "Salam,",
+    intro: "Sila semak butiran dokumen sumber di bawah dan sahkan nilai yang betul sebelum sebarang pindaan dibuat.",
+    findings: "Butiran antara dokumen yang perlu disemak:", missing: "Medan yang tidak ditemui dalam ekstrak semasa:",
+    containers: "Nombor kontena yang memerlukan semakan:",
+    noFindings: "Tiada perbezaan antara dokumen atau isu pengesahan yang disenaraikan dalam draf semakan ini.",
+    close: "Sila sahkan nilai yang menjadi rujukan dan berikan dokumen sumber yang dikemas kini jika perlu. Mesej ini tidak meluluskan atau mengubah rekod penghantaran.",
+    thanks: "Terima kasih,", signature: "Operasi Pengangkutan",
+    disclaimer: "Draf belum dihantar. Semak PDF asal, penerima dan nilai sebelum menghantarnya.",
+    copied: "Permintaan pembetulan disalin. Mesej belum dihantar."
+  },
+  zh: {
+    subject: "货运文件核对", greeting: "您好，",
+    intro: "请核对以下原始文件资料，并在进行任何更改前确认正确数值。",
+    findings: "需要核对的跨文件资料：", missing: "当前提取结果中未找到的字段：",
+    containers: "需要复核的集装箱编号：",
+    noFindings: "本次审核草稿中没有列出跨文件差异或验证问题。",
+    close: "请确认最终依据的数值，并在需要时提供修订后的原始文件。本邮件不会批准或更改任何货运记录。",
+    thanks: "谢谢，", signature: "货运运营团队",
+    disclaimer: "未发送草稿。发送前请核对原始 PDF、收件人和数值。",
+    copied: "更正请求已复制。邮件尚未发送。"
+  },
+  es: {
+    subject: "Revisión de documentos del envío", greeting: "Hola,",
+    intro: "Revise los datos de los documentos originales que aparecen a continuación y confirme los valores correctos antes de realizar cualquier modificación.",
+    findings: "Datos entre documentos que requieren revisión:", missing: "Campos no encontrados en la extracción actual:",
+    containers: "Identificadores de contenedor que requieren comprobación:",
+    noFindings: "Este borrador no contiene diferencias entre documentos ni incidencias de validación enumeradas.",
+    close: "Confirme los valores válidos y facilite documentos originales revisados cuando corresponda. Este mensaje no aprueba ni modifica ningún registro del envío.",
+    thanks: "Gracias,", signature: "Operaciones de carga",
+    disclaimer: "Borrador sin enviar. Compruebe los PDF originales, el destinatario y los valores antes de enviarlo.",
+    copied: "Solicitud de corrección copiada. No se ha enviado."
+  }
+};
+
+function createCorrectionEmailDraft(input: {
+  language: CorrectionLanguage;
+  reference: string;
+  findings: WorkbenchDiscrepancySignal[];
+  missingFields: string[];
+  invalidContainers: Array<{ value: string; validation: { error?: string | null } }>;
+}) {
+  const copy = correctionEmailCopy[input.language];
+  const labelFor = (field: string) =>
+    FIELD_GROUPS.flatMap((group) => group.keys).find((item) => item.key === field)?.label
+    ?? field.replaceAll("_", " ");
+  const lines = [
+    copy.greeting,
+    "",
+    copy.intro,
+    "",
+    ...(input.findings.length ? [
+      copy.findings,
+      ...input.findings.map((item, index) => (index + 1) + ". " + labelFor(item.field) + ": " + item.message),
+      ""
+    ] : []),
+    ...(input.missingFields.length ? [
+      copy.missing,
+      ...input.missingFields.map((field) => "- " + labelFor(field)),
+      ""
+    ] : []),
+    ...(input.invalidContainers.length ? [
+      copy.containers,
+      ...input.invalidContainers.map((item) => "- " + item.value + ": " + (item.validation.error ?? "Check digit validation failed")),
+      ""
+    ] : []),
+    ...(!input.findings.length && !input.missingFields.length && !input.invalidContainers.length ? [copy.noFindings, ""] : []),
+    copy.close,
+    "",
+    copy.thanks,
+    copy.signature,
+    "",
+    copy.disclaimer
+  ];
+  return {
+    subject: copy.subject + " | " + (input.reference.trim() || "Reference to be confirmed"),
+    body: lines.join("\n"),
+    copyStatus: copy.copied
+  };
+}
+
 export default function DraftReviewWorkbench(props: Props) {
   const [activeDocumentId, setActiveDocumentId] = useState(props.initialDocumentId);
   const [valuesByDocument, setValuesByDocument] = useState<Record<string, Record<string, unknown>>>(() =>
@@ -331,6 +431,9 @@ export default function DraftReviewWorkbench(props: Props) {
   const [overrideReason, setOverrideReason] = useState("");
   const [rejectionOpen, setRejectionOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
+  const [correctionEmailOpen, setCorrectionEmailOpen] = useState(false);
+  const [correctionEmailLanguage, setCorrectionEmailLanguage] = useState<CorrectionLanguage>("en");
+  const [correctionEmailCopyStatus, setCorrectionEmailCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const [preflightStatus, setPreflightStatus] = useState("");
   const [preflightStateByDocument, setPreflightStateByDocument] = useState<Record<string, {
     is_current: boolean;
@@ -415,6 +518,14 @@ export default function DraftReviewWorkbench(props: Props) {
     validation: validateIso6346Container(value)
   }));
   const invalidContainers = containerChecks.filter((item) => !item.validation.valid);
+  const correctionEmail = useMemo(() => createCorrectionEmailDraft({
+    language: correctionEmailLanguage,
+    reference: String(activeValues.bill_of_lading_number ?? activeValues.booking_reference ?? activeValues.shipment_reference ?? activeValues.primary_reference_number ?? activeDocument.fileName),
+    findings: discrepancySignals,
+    missingFields: currentMissingFields,
+    invalidContainers
+  }), [correctionEmailLanguage, activeValues, activeDocument.fileName, discrepancySignals, currentMissingFields, invalidContainers]);
+
   const scanReviewDocuments = props.documents.map((document) => {
     const rawPages = document.extractedData.scanned_page_numbers;
     const pages = Array.isArray(rawPages)
@@ -578,6 +689,12 @@ export default function DraftReviewWorkbench(props: Props) {
         || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
       );
 
+      if (event.key === "Escape" && correctionEmailOpen) {
+        event.preventDefault();
+        setCorrectionEmailOpen(false);
+        return;
+      }
+
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         if (commandOpen) {
@@ -596,6 +713,41 @@ export default function DraftReviewWorkbench(props: Props) {
       }
 
       if (editing) return;
+
+      if (event.key.toLowerCase() === "e") {
+        event.preventDefault();
+        setCorrectionEmailOpen(true);
+        setCorrectionEmailCopyStatus("idle");
+        return;
+      }
+
+      if (event.key.toLowerCase() === "c" && correctionEmailOpen) {
+        event.preventDefault();
+        void navigator.clipboard.writeText("Subject: " + correctionEmail.subject + "\\n\\n" + correctionEmail.body)
+          .then(() => setCorrectionEmailCopyStatus("copied"))
+          .catch(() => setCorrectionEmailCopyStatus("failed"));
+        return;
+      }
+
+      if (event.code === "Space") {
+        const flaggedFields = [...new Set([
+          ...currentMissingFields,
+          ...discrepancySignals.map((signal) => signal.field),
+          ...(invalidContainers.length ? ["container_numbers"] : [])
+        ])];
+        const field = activeField ?? flaggedFields[0];
+        const fieldEvidence = field
+          ? activeDocument.fieldEvidence[field] ?? activeDocument.fieldEvidence[field.replace("document_specific_fields.", "")]
+          : undefined;
+        if (field && fieldEvidence) {
+          event.preventDefault();
+          setActiveField(field);
+          setManualPage(null);
+          setActiveDocumentId(fieldEvidence.source_document_id ?? activeDocument.id);
+          setMobilePane("source");
+          return;
+        }
+      }
 
       if (event.shiftKey && event.key === "Enter") {
         event.preventDefault();
@@ -670,7 +822,7 @@ export default function DraftReviewWorkbench(props: Props) {
 
     window.addEventListener("keydown", handleKeyboard);
     return () => window.removeEventListener("keydown", handleKeyboard);
-  }, [canApprove, commandOpen, currentMissingFields, discrepancySignals, invalidContainers, activeField, activeDocument, props.documents]);
+  }, [canApprove, commandOpen, correctionEmailOpen, correctionEmail.subject, correctionEmail.body, currentMissingFields, discrepancySignals, invalidContainers, activeField, activeDocument, props.documents]);
 
   async function recordCustomsPreflight() {
     if (activeDraftDirty) {
@@ -1286,9 +1438,11 @@ export default function DraftReviewWorkbench(props: Props) {
       </div>
 
       <footer className="workbench-shortcut-bar">
-        <span><kbd>1–3</kbd> Switch document</span>
-        <span><kbd>Alt</kbd> + <kbd>N</kbd> Next flagged field</span>
-        <span><kbd>⌘</kbd> + <kbd>Enter</kbd> Approve shipment</span>
+        <span><kbd>J</kbd>/<kbd>K</kbd> Flagged fields</span>
+        <span><kbd>Space</kbd> Inspect source</span>
+        <span><kbd>E</kbd> Correction email</span>
+        <span><kbd>C</kbd> Copy email</span>
+        <span><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>Enter</kbd> Approve when ready</span>
         <span className="workbench-shortcut-note">Draft edits are saved separately from the shipment approval transaction.</span>
       </footer>
 
@@ -1321,6 +1475,38 @@ export default function DraftReviewWorkbench(props: Props) {
                 <button type="submit" className="workbench-reject-confirm" disabled={rejectionReason.trim().length < 10}>Confirm rejection</button>
               </div>
             </form>
+          </section>
+        </div>
+      ) : null}
+
+      {correctionEmailOpen ? (
+        <div className="workbench-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCorrectionEmailOpen(false); }}>
+          <section className="workbench-reject-modal workbench-email-modal" role="dialog" aria-modal="true" aria-labelledby="correction-email-title">
+            <button type="button" className="workbench-modal-close" aria-label="Close correction email" onClick={() => setCorrectionEmailOpen(false)}>×</button>
+            <span>UNSENT CORRECTION REQUEST</span>
+            <h2 id="correction-email-title">Prepare a correction email</h2>
+            <p>Review the source details, choose a working language and copy the draft. Kyrqen does not send this message.</p>
+            <label htmlFor="correction-email-language">Working language</label>
+            <select id="correction-email-language" value={correctionEmailLanguage} onChange={(event) => { setCorrectionEmailLanguage(event.target.value as CorrectionLanguage); setCorrectionEmailCopyStatus("idle"); }}>
+              <option value="en">English</option>
+              <option value="ms">Bahasa Melayu</option>
+              <option value="zh">Mandarin</option>
+              <option value="es">Spanish</option>
+            </select>
+            <label htmlFor="correction-email-subject">Subject</label>
+            <input id="correction-email-subject" readOnly value={correctionEmail.subject} />
+            <label htmlFor="correction-email-body">Message</label>
+            <textarea id="correction-email-body" readOnly rows={12} value={correctionEmail.body} />
+            <div className="workbench-modal-actions">
+              <button type="button" className="workbench-reject-cancel" onClick={() => setCorrectionEmailOpen(false)}>Close</button>
+              <button type="button" className="workbench-reject-confirm" onClick={() => {
+                void navigator.clipboard.writeText("Subject: " + correctionEmail.subject + "\\n\\n" + correctionEmail.body)
+                  .then(() => setCorrectionEmailCopyStatus("copied"))
+                  .catch(() => setCorrectionEmailCopyStatus("failed"));
+              }}>Copy message</button>
+            </div>
+            {correctionEmailCopyStatus === "copied" ? <p role="status">{correctionEmail.copyStatus}</p> : null}
+            {correctionEmailCopyStatus === "failed" ? <p role="alert">Clipboard access was blocked. Select the subject and message above and copy them manually.</p> : null}
           </section>
         </div>
       ) : null}
