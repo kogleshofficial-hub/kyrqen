@@ -413,7 +413,8 @@ export function reviewLetterOfCredit(
   );
 
   const currency = getTag(tags, "32B").match(/^([A-Z]{3})/i)?.[1]?.toUpperCase() ?? "";
-  const invoiceCurrency = docValue(documents, ["commercial_invoice"], ["declared_currency"]);
+  const invoiceCurrencySource = docValue(documents, ["commercial_invoice"], ["declared_currency"]);
+  const invoiceCurrency = invoiceCurrencySource?.value ?? "";
   if (!currency || !invoiceCurrency) {
     addCheck(checks, {
       code: "CURRENCY", label: "Credit currency vs invoice currency",
@@ -426,7 +427,7 @@ export function reviewLetterOfCredit(
       code: "CURRENCY", label: "Credit currency vs invoice currency",
       status: equal ? "MATCH" : "CONFLICT",
       message: equal ? "Invoice and credit currencies match." : "Invoice currency differs from MT700 field 32B.",
-      creditValue: currency, documentValue: invoiceCurrency, sourceDocument: invoiceCurrency ? docValue(documents, ["commercial_invoice"], ["declared_currency"])?.fileName : undefined
+      creditValue: currency, documentValue: invoiceCurrency, sourceDocument: invoiceCurrencySource?.fileName
     });
   }
 
