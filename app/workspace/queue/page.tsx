@@ -230,6 +230,7 @@ export default async function OperationalQueuePage({
         <nav className="ops-header-nav" aria-label="Workspace navigation">
           <Link className="is-current" href="/workspace/queue">Triage queue</Link>
           <Link href="/workspace/protection">Financial protection</Link>
+          <Link href="/workspace/supplier-risk">Supplier signals</Link>
           <Link href="/workspace/integrations">Integrations</Link>
           <Link href="/dashboard">Operations overview</Link>
         </nav>
