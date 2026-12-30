@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { dynamicTable } from "@/lib/supabase/dynamic";
+import { hasOrganizationRole } from "@/lib/auth/organizationRoles";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const ManageRoles = new Set(["owner", "admin", "org_admin", "ops", "senior_operator", "finance"]);
 const TierSchema = z.object({
   fromDay: z.number().int().min(0).max(365),
   dailyRate: z.number().finite().nonnegative().max(10_000_000),
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
   const { data: membership, error: membershipError } = await supabase
     .from("organization_members").select("role")
     .eq("organization_id", input.organizationId).eq("user_id", user.id).maybeSingle();
-  if (membershipError || !membership || !ManageRoles.has(String(membership.role))) {
+  if (membershipError || !membership || !hasOrganizationRole(String(membership.role), "freeTimeManagers")) {
     return NextResponse.json({ error: "Your workspace role cannot create free-time watches." }, { status: 403 });
   }
 
