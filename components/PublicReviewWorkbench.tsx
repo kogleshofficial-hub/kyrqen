@@ -97,7 +97,6 @@ export function PublicReviewWorkbench() {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const containerCheck = useMemo(() => validateISO6346ContainerNumber("MSKU9048215"), []);
   const selectedSource = documents.find((document) => document.id === selectedDocument) ?? documents[0];
-  const finding = findings.find((item) => item.id === selectedFinding) ?? findings[0];
   const expectedDigit = String(containerCheck.calculatedCheckDigit ?? "—");
   const correctionText = emailCopy[language](expectedDigit);
   const weightDifference = 18570 - 18450;

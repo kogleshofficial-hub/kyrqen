@@ -1,14 +1,21 @@
 "use client";
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useMemo,useSyncExternalStore,useState} from "react";
 import Link from "next/link";
 import {usePathname} from "next/navigation";
 
+function getThemeSnapshot(): "dark"|"light" { return document.documentElement.dataset.theme==="light"?"light":"dark"; }
+function getThemeServerSnapshot(): "dark"|"light" { return "dark"; }
+function subscribeTheme(callback:()=>void) { window.addEventListener("kyrqen-theme-change",callback); window.addEventListener("storage",callback); return ()=>{ window.removeEventListener("kyrqen-theme-change",callback); window.removeEventListener("storage",callback); }; }
+
 const destinations=[
  {label:"Overview",href:"/dashboard",description:"Workspace summary"},
+ {label:"Intake inbox",href:"/workspace/inbox",description:"Inbound packet notices"},
  {label:"Needs review",href:"/workspace/queue",description:"Pending source documents"},
- {label:"Shipment records",href:"/dashboard#shipment-records",description:"Documents and approved records"},
- {label:"Financial protection",href:"/workspace/protection",description:"Operational controls"},
- {label:"Integrations",href:"/workspace/integrations",description:"Connected workflows"},
+ {label:"Shipment archive",href:"/workspace/vault",description:"Approved records and audit activity"},
+ {label:"Supplier ledger",href:"/workspace/suppliers",description:"Source-derived counterparty activity"},
+ {label:"Financial protection",href:"/workspace/protection",description:"Trade-risk and free-time controls"},
+ {label:"Integrations",href:"/workspace/integrations",description:"Connected intake and webhook settings"},
+ {label:"Workspace settings",href:"/workspace/settings",description:"Organization access overview"},
  {label:"Security",href:"/security",description:"Platform safeguards"},
  {label:"Pricing & packet plans",href:"/pricing",description:"Compare packet tiers and estimate monthly cost"}
 ];
@@ -17,7 +24,14 @@ export default function WorkspaceNavigation() {
  const pathname=usePathname();
  const [open,setOpen]=useState(false);
  const [query,setQuery]=useState("");
+ const theme=useSyncExternalStore(subscribeTheme,getThemeSnapshot,getThemeServerSnapshot);
  const isWorkspace=pathname==="/dashboard"||pathname.startsWith("/workspace");
+ useEffect(()=>{
+  const stored=window.localStorage.getItem("kyrqen-theme");
+  const initial=stored==="light"?"light":"dark";
+  document.documentElement.dataset.theme=initial;
+  window.dispatchEvent(new Event("kyrqen-theme-change"));
+ },[]);
  useEffect(()=>{
   function handleKeyDown(event:KeyboardEvent) {
    if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();setOpen(current=>!current);}
@@ -26,6 +40,12 @@ export default function WorkspaceNavigation() {
   window.addEventListener("keydown",handleKeyDown);
   return ()=>window.removeEventListener("keydown",handleKeyDown);
  },[]);
+ function toggleTheme(){
+  const next=theme==="dark"?"light":"dark";
+  document.documentElement.dataset.theme=next;
+  window.localStorage.setItem("kyrqen-theme",next);
+  window.dispatchEvent(new Event("kyrqen-theme-change"));
+ }
  const visibleDestinations=useMemo(()=>{
   const available=isWorkspace
    ? destinations
@@ -38,15 +58,15 @@ export default function WorkspaceNavigation() {
    <Link className="brand sidebar-brand" href="/dashboard"><span className="brand-mark" aria-hidden="true"><i/><i/><i/></span><span>Kyrqen</span></Link>
    <div className="workspace-switcher"><span className="workspace-avatar">K</span><span><strong>Current workspace</strong><small>Organization access</small></span><span className="switcher-chevron" aria-hidden="true">⌄</span></div>
    <p className="sidebar-label">Workspace</p>
-   <nav className="sidebar-links">{destinations.map(item=><Link className={pathname===item.href||(item.href==="/workspace/queue"&&pathname.startsWith("/workspace/queue"))?"sidebar-link is-active":"sidebar-link"} href={item.href} key={item.href}><span className="sidebar-link-dot" aria-hidden="true"/>{item.label}</Link>)}</nav>
-   <div className="sidebar-bottom"><button className="quick-search-button" type="button" onClick={()=>setOpen(true)}><span>Search workspace</span><kbd>⌘ K</kbd></button><span className="sidebar-version">Kyrqen · Operations workspace</span></div>
+   <nav className="sidebar-links">{destinations.map(item=><Link className={pathname===item.href||(item.href!=="/dashboard"&&pathname.startsWith(item.href))?"sidebar-link is-active":"sidebar-link"} href={item.href} key={item.href}><span className="sidebar-link-dot" aria-hidden="true"/>{item.label}</Link>)}</nav>
+   <div className="sidebar-bottom"><button className="quick-search-button" type="button" onClick={()=>setOpen(true)}><span>Search workspace</span><kbd>Ctrl K</kbd></button><button className="theme-toggle-button" type="button" onClick={toggleTheme} aria-pressed={theme==="dark"}><span>{theme==="dark"?"Dark control mode":"Daylight office mode"}</span><kbd>{theme==="dark"?"Switch to light":"Switch to dark"}</kbd></button><span className="sidebar-version">Kyrqen · Operations workspace</span></div>
   </aside> : null}
   {open?<div className="command-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setOpen(false);}}>
    <section className="command-dialog" role="dialog" aria-modal="true" aria-labelledby="command-title">
     <div className="command-heading"><h2 id="command-title">Go to</h2><button type="button" aria-label="Close quick search" onClick={()=>setOpen(false)}>Esc</button></div>
     <input autoFocus value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search workspace pages…" aria-label="Search workspace pages"/>
-    <nav className="command-results" aria-label="Search results">{visibleDestinations.map(item=><Link href={item.href} key={item.href} onClick={()=>setOpen(false)}><span><strong>{item.label}</strong><small>{item.description}</small></span><span aria-hidden="true">↗</span></Link>)}{!visibleDestinations.length?<p>No matching pages.</p>:null}</nav>
-    <p className="command-hint">Press Ctrl K or ⌘ K to open this search.</p>
+    <nav className="command-results" aria-label="Search results">{visibleDestinations.map(item=><Link href={item.href} key={item.href} onClick={()=>setOpen(false)}><span><strong>{item.label}</strong><small>{item.description}</small></span></Link>)}{!visibleDestinations.length?<p>No matching pages.</p>:null}</nav>
+    <p className="command-hint">Press Ctrl K or Cmd K to open this search.</p>
    </section>
   </div>:null}
  </>;
