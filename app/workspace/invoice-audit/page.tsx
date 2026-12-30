@@ -1,0 +1,98 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { signOutAction } from "@/app/actions";
+import CarrierInvoiceAuditWorkbench from "@/components/CarrierInvoiceAuditWorkbench";
+import { createClient } from "@/lib/supabase/server";
+import { dynamicTable } from "@/lib/supabase/dynamic";
+
+export const metadata: Metadata = { title: "Carrier invoice audit" };
+export const dynamic = "force-dynamic";
+
+function rows(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item))
+    : [];
+}
+
+export default async function CarrierInvoiceAuditPage() {
+  const supabase = await createClient();
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError || !authData.user) redirect("/login");
+
+  const { data: organizations, error: organizationError } = await supabase
+    .from("organizations")
+    .select("id, name, slug")
+    .order("created_at", { ascending: true });
+
+  if (organizationError) {
+    return (
+      <main className="dashboard-shell">
+        <header className="dashboard-header">
+          <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
+          <Link className="button button-secondary" href="/dashboard">Operations overview</Link>
+        </header>
+        <section className="dashboard-main"><div className="dashboard-alert" role="alert">Workspace access could not be loaded. Refresh the page or check workspace membership.</div></section>
+      </main>
+    );
+  }
+
+  const orgs = organizations ?? [];
+  const organizationIds = orgs.map((org) => org.id);
+  if (!organizationIds.length) redirect("/dashboard");
+
+  const [shipmentResult, documentResult, chargeResult] = await Promise.all([
+    supabase.from("shipments")
+      .select("id, organization_id, reference, destination_port", { count: "exact" })
+      .in("organization_id", organizationIds)
+      .order("created_at", { ascending: false })
+      .limit(1000),
+    supabase.from("documents")
+      .select("id, organization_id, file_name, document_type, extraction_review_status", { count: "exact" })
+      .in("organization_id", organizationIds)
+      .order("created_at", { ascending: false })
+      .limit(2000),
+    dynamicTable(supabase, "shipment_financial_charge_items")
+      .select("id, organization_id, shipment_id, charge_kind, direction, description, amount, currency, reference_number, source_document_id, evidence_note, customer_billed, customer_invoice_reference, incurred_at, created_at", { count: "exact" })
+      .in("organization_id", organizationIds)
+      .order("created_at", { ascending: false })
+      .limit(2000)
+  ]);
+
+  const queryError = shipmentResult.error || documentResult.error || chargeResult.error;
+  const historyLimitReached = (shipmentResult.count ?? 0) > 1000
+    || (documentResult.count ?? 0) > 2000
+    || (chargeResult.count ?? 0) > 2000;
+
+  return (
+    <main className="dashboard-shell">
+      <header className="dashboard-header">
+        <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
+        <nav className="ops-header-nav" aria-label="Workspace navigation">
+          <Link href="/workspace/queue">Triage queue</Link>
+          <Link href="/workspace/protection">Financial protection</Link>
+          <Link className="is-current" href="/workspace/invoice-audit">Invoice audit</Link>
+          <Link href="/workspace/supplier-risk">Supplier signals</Link>
+          <Link href="/workspace/integrations">Integrations</Link>
+          <Link href="/dashboard">Operations overview</Link>
+        </nav>
+        <div className="dashboard-user">
+          <span>{authData.user.email}</span>
+          <form action={signOutAction}><button className="button button-secondary" type="submit">Sign out</button></form>
+        </div>
+      </header>
+      <section className="dashboard-main protection-main">
+        {queryError ? (
+          <div className="dashboard-alert" role="alert">Charge, shipment or document evidence could not be loaded completely. No invoice comparison is available. Refresh or check workspace access.</div>
+        ) : null}
+        <CarrierInvoiceAuditWorkbench
+          organizations={orgs as unknown as Record<string, unknown>[]}
+          shipments={rows(shipmentResult.data)}
+          documents={rows(documentResult.data)}
+          charges={queryError || historyLimitReached ? [] : rows(chargeResult.data)}
+          historyLimitReached={historyLimitReached}
+        />
+      </section>
+    </main>
+  );
+}
