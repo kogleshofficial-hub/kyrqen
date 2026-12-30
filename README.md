@@ -26,11 +26,16 @@ The long-term direction is an intelligence layer for global trade. The current a
 - Database-side completeness checks and a second ISO 6346 check-digit validation before approval writes a shipment.
 - Authenticated PDF downloads using short-lived signed URLs.
 - Read-only supplier/shipper evidence profiles derived from linked shipment, operator-reviewed document and open-discrepancy records.
+- A tenant-scoped carrier invoice evidence ledger with conservative one-to-one quote checks and unsent clarification drafts.
 - A conservative supplier document-handling signal index with explicit sample thresholds, workspace separation and published methodology.
 
 ### Supplier intelligence limits
 
 The supplier signals view groups the shipper value recorded on a shipment within its own workspace. A shipper is not necessarily the manufacturer, seller or contractual supplier. The score is suppressed until a profile has at least three linked shipments and five approved/rejected documents. It measures only internal document-review and unresolved discrepancy signals. It is not a supplier rating, default probability, legal conclusion or attribution of cause. Delivery punctuality, late-invoice patterns, independent factory audits, supplier master data and external references are not yet connected.
+
+### Carrier invoice audit limits
+
+The invoice audit compares only charge entries manually recorded in the workspace ledger. It calculates a variance only when exactly one quote and one vendor invoice share the same workspace, shipment, compatible freight category, currency and normalized description. Missing or ambiguous baselines are not guessed. The feature does not ingest carrier rate cards, contracts, GPS, terminal gate events or payment status; it does not adjudicate invoices, block payables or send dispute messages. Clarification text is an unsent operator draft.
 
 ## Technology
 
