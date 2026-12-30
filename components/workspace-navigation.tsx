@@ -61,19 +61,13 @@ export default function WorkspaceNavigation() {
     setLoading(false);
     setOpen(true);
    }
-   else if(event.key==="Escape") setOpen(false);
+   else if(event.key==="Escape"){setOpen(false);setLoading(false);}
   }
   window.addEventListener("keydown",handleKeyDown);
   return ()=>window.removeEventListener("keydown",handleKeyDown);
  },[]);
  useEffect(()=>{
-  if(!open||query.trim().length<2){
-   setRemoteResults([]);
-   setSearchError("");
-   setPartial(false);
-   setLoading(false);
-   return;
-  }
+  if(!open||query.trim().length<2) return;
   const controller=new AbortController();
   const timer=window.setTimeout(async()=>{
    setLoading(true);
@@ -124,12 +118,19 @@ export default function WorkspaceNavigation() {
    <nav className="sidebar-links">{destinations.map(item=><Link className={pathname===item.href||(item.href!=="/dashboard"&&pathname.startsWith(item.href))?"sidebar-link is-active":"sidebar-link"} href={item.href} key={item.href}><span className="sidebar-link-dot" aria-hidden="true"/>{item.label}</Link>)}</nav>
    <div className="sidebar-bottom"><button className="quick-search-button" type="button" onClick={()=>{setQuery("");setRemoteResults([]);setSearchError("");setPartial(false);setLoading(false);setOpen(true);}}><span>Search workspace</span><kbd>Ctrl K</kbd></button><button className="theme-toggle-button" type="button" onClick={toggleTheme} aria-pressed={theme==="dark"}><span>{theme==="dark"?"Dark control mode":"Daylight office mode"}</span><kbd>{theme==="dark"?"Switch to light":"Switch to dark"}</kbd></button><span className="sidebar-version">Kyrqen · Operations workspace</span></div>
   </aside> : null}
-  {open?<div className="command-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setOpen(false);}}>
+  {open?<div className="command-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget){setOpen(false);setLoading(false);}}}>
    <section className="command-dialog" role="dialog" aria-modal="true" aria-labelledby="command-title">
-    <div className="command-heading"><h2 id="command-title">Go to</h2><button type="button" aria-label="Close quick search" onClick={()=>setOpen(false)}>Esc</button></div>
-    <input autoFocus value={query} onChange={event=>setQuery(event.target.value)} placeholder="Search workspace pages…" aria-label="Search workspace pages"/>
+    <div className="command-heading"><h2 id="command-title">Go to</h2><button type="button" aria-label="Close quick search" onClick={()=>{setOpen(false);setLoading(false);}}>Esc</button></div>
+    <input autoFocus value={query} onChange={event=>{
+      const value=event.target.value;
+      setQuery(value);
+      setRemoteResults([]);
+      setSearchError("");
+      setPartial(false);
+      setLoading(false);
+     }} placeholder="Search B/L, container, booking, shipper or filename…" aria-label="Search workspace records and pages"/>
     <nav className="command-results" aria-label="Search results">
-     {visibleDestinations.map(item=><Link href={item.href} key={item.key} onClick={()=>setOpen(false)}><span><strong>{item.label}</strong><small>{item.description}</small></span><kbd>{item.group}</kbd></Link>)}
+     {visibleDestinations.map(item=><Link href={item.href} key={item.key} onClick={()=>{setOpen(false);setLoading(false);}}><span><strong>{item.label}</strong><small>{item.description}</small></span><kbd>{item.group}</kbd></Link>)}
      {!visibleDestinations.length&&!loading&&!searchError?<p>No matching pages or shipment records.</p>:null}
      {loading?<p role="status">Searching your workspace…</p>:null}
      {searchError?<p role="alert">{searchError}</p>:null}
