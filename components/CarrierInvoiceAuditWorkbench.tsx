@@ -138,7 +138,7 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
 
       {props.historyLimitReached ? (
         <div className="dashboard-alert" role="alert">
-          The workspace charge history exceeds this page's safe read limit. No complete audit has been calculated; a paginated report is required.
+          The workspace charge history exceeds this page&apos;s safe read limit. No complete audit has been calculated; a paginated report is required.
         </div>
       ) : null}
 
