@@ -10,9 +10,9 @@ import type { FinancialChargeRecord } from "@/lib/intelligence/carrier-invoice-a
 export const metadata: Metadata = { title: "Carrier invoice audit" };
 export const dynamic = "force-dynamic";
 
-function rows(value: unknown): Record<string, unknown>[] {
+function rows<T = Record<string, unknown>>(value: unknown): T[] {
   return Array.isArray(value)
-    ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item))
+    ? value.filter((item) => Boolean(item) && typeof item === "object" && !Array.isArray(item)) as T[]
     : [];
 }
 
