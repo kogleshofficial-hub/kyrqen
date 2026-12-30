@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { reviewLetterOfCredit } from "@/lib/compliance/letterOfCredit";
+import { hasOrganizationRole } from "@/lib/auth/organizationRoles";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +12,6 @@ const RequestSchema = z.object({
   creditText: z.string().trim().min(20).max(30_000)
 }).strict();
 
-const REVIEW_ROLES = new Set(["owner", "admin", "org_admin", "ops", "senior_operator", "finance"]);
 
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, {
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (membershipError || !membership || !REVIEW_ROLES.has(String(membership.role))) {
+  if (membershipError || !membership || !hasOrganizationRole(String(membership.role), "letterOfCreditReviewers")) {
     return json({ error: "Your workspace role cannot run a Letter of Credit review." }, 403);
   }
 

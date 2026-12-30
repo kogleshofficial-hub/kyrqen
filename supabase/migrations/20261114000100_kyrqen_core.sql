@@ -9,7 +9,7 @@ revoke all on schema private from public, anon, authenticated;
 grant usage on schema private to authenticated;
 
 do $$ begin
-  create type public.organization_role as enum ('owner', 'admin', 'ops', 'finance', 'viewer');
+  create type public.organization_role as enum ('owner', 'admin', 'org_admin', 'ops', 'senior_operator', 'junior_clerk', 'finance', 'viewer', 'auditor', 'compliance_auditor');
 exception when duplicate_object then null; end $$;
 
 do $$ begin

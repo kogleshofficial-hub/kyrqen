@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { dynamicTable } from "@/lib/supabase/dynamic";
+import { hasOrganizationRole } from "@/lib/auth/organizationRoles";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,9 +44,6 @@ const RequestSchema = z.object({
   incurredAt: z.string().datetime({ offset: true }).nullable().optional()
 }).strict();
 
-const WRITE_ROLES = new Set([
-  "owner", "admin", "org_admin", "ops", "senior_operator", "finance"
-]);
 
 const MAX_REQUEST_BYTES = 128_000;
 
@@ -105,7 +103,7 @@ export async function POST(request: Request) {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (membershipError || !membership || !WRITE_ROLES.has(String(membership.role))) {
+  if (membershipError || !membership || !hasOrganizationRole(String(membership.role), "financialWriters")) {
     return NextResponse.json({ error: "Your workspace role cannot record financial charge evidence." }, { status: 403 });
   }
 

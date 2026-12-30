@@ -3,11 +3,11 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { dynamicTable } from "@/lib/supabase/dynamic";
 import { normalizeRiskValue } from "@/lib/intelligence/financial-protection";
+import { hasOrganizationRole } from "@/lib/auth/organizationRoles";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const ManageRoles = new Set(["owner", "admin", "org_admin", "ops", "senior_operator"]);
 const RuleSchema = z.object({
   organizationId: z.string().uuid(),
   subjectType: z.enum(["entity", "vessel", "port", "country"]),
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
     .eq("organization_id", value.organizationId)
     .eq("user_id", user.id)
     .maybeSingle();
-  if (membershipError || !membership || !ManageRoles.has(String(membership.role))) {
+  if (membershipError || !membership || !hasOrganizationRole(String(membership.role), "tradeRiskManagers")) {
     return NextResponse.json({ error: "Your workspace role cannot edit trade-risk rules for this workspace." }, { status: 403 });
   }
 
