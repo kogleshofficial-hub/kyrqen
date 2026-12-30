@@ -746,7 +746,7 @@ export default function FinancialProtectionWorkbench(props: Props) {
 
       <section className="protection-section" aria-labelledby="amendment-title">
         <div className="protection-heading">
-          <div><div className="eyebrow">05 / EVIDENCE-BASED CORRECTION</div><h2 id="amendment-title">Discrepancy amendment generator</h2></div>
+          <div><div className="eyebrow">06 / EVIDENCE-BASED CORRECTION</div><h2 id="amendment-title">Discrepancy amendment generator</h2></div>
           <span>Draft only · never auto-sent</span>
         </div>
         <div className="panel protection-card">
