@@ -8,6 +8,10 @@ import {
   type CarrierInvoiceComparison,
   type FinancialChargeRecord
 } from "@/lib/intelligence/carrier-invoice-audit";
+import {
+  buildPassThroughRecoverySummary,
+  type PassThroughChargeRecord
+} from "@/lib/intelligence/pass-through-recovery";
 
 type Row = Record<string, unknown>;
 
@@ -29,9 +33,12 @@ function label(value: unknown): string {
   return text(value, "unknown").replaceAll("_", " ");
 }
 function currency(amount: number | null, code: string): string {
-  return amount === null
-    ? "Not comparable"
-    : amount.toLocaleString("en-US", { style: "currency", currency: code, currencyDisplay: "code" });
+  if (amount === null) return "Not comparable";
+  try {
+    return amount.toLocaleString("en-US", { style: "currency", currency: code, currencyDisplay: "code" });
+  } catch {
+    return amount.toFixed(2) + " " + code;
+  }
 }
 
 function statusLabel(status: CarrierInvoiceComparison["status"]): string {
@@ -56,6 +63,10 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
   const [error, setError] = useState("");
   const [selectedDraft, setSelectedDraft] = useState<CarrierInvoiceComparison | null>(null);
   const audit = useMemo(() => buildCarrierInvoiceAudit(props.charges), [props.charges]);
+  const recovery = useMemo(
+    () => buildPassThroughRecoverySummary(props.charges.map((charge) => ({ ...charge, customer_billed: charge.customer_billed === true }))),
+    [props.charges]
+  );
   const shipmentById = useMemo(
     () => new Map(props.shipments.map((shipment) => [String(shipment.id), shipment])),
     [props.shipments]
@@ -107,6 +118,39 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The financial charge could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markPassThroughBilled(event: FormEvent<HTMLFormElement>, charge: FinancialChargeRecord) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const data = new FormData(form);
+      const customerInvoiceReference = String(data.get("customerInvoiceReference") ?? "").trim();
+      if (customerInvoiceReference.length < 2 || customerInvoiceReference.length > 160) {
+        throw new Error("Enter a customer invoice reference between 2 and 160 characters.");
+      }
+      const response = await fetch("/api/intelligence/pass-through-recovery", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organizationId: charge.organization_id,
+          chargeId: charge.id,
+          customerInvoiceReference
+        })
+      });
+      const result = record(await response.json().catch(() => ({})));
+      if (!response.ok) throw new Error(text(result.error, "The customer billing reference could not be recorded."));
+      setMessage("Customer invoice reference recorded. Kyrqen has not issued an invoice or moved money.");
+      form.reset();
+      router.refresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The customer billing reference could not be recorded.");
     } finally {
       setBusy(false);
     }
@@ -240,6 +284,89 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
 
       {!props.historyLimitReached ? (
       <>
+      <section className="protection-section" aria-labelledby="pass-through-recovery-title">
+        <div className="protection-heading">
+          <div>
+            <div className="eyebrow">03 / CUSTOMER BILLING TRACE</div>
+            <h2 id="pass-through-recovery-title">Pass-through cost recovery</h2>
+          </div>
+          <span>Operator-confirmed references only</span>
+        </div>
+        <div className="dashboard-metrics">
+          <div className="metric-card">
+            <span>Pass-through charges</span>
+            <strong>{recovery.totalPassThroughCharges.toLocaleString("en-US")}</strong>
+            <small>Recorded in the workspace ledger</small>
+          </div>
+          <div className="metric-card">
+            <span>Awaiting customer billing</span>
+            <strong>{recovery.unbilledCount.toLocaleString("en-US")}</strong>
+            <small>Reference not yet recorded</small>
+          </div>
+          <div className="metric-card">
+            <span>Billing reference recorded</span>
+            <strong>{recovery.billedCount.toLocaleString("en-US")}</strong>
+            <small>Not a payment or settlement confirmation</small>
+          </div>
+          <div className="metric-card">
+            <span>Invalid amount entries</span>
+            <strong>{recovery.invalidAmountCount.toLocaleString("en-US")}</strong>
+            <small>Excluded from amount totals</small>
+          </div>
+        </div>
+        {recovery.currencies.length ? (
+          <div className="panel protection-card">
+            <h3>Recorded totals by currency</h3>
+            <div className="protection-list">
+              {recovery.currencies.map((item) => (
+                <article className="protection-list-item" key={item.currency}>
+                  <div>
+                    <strong>{item.currency}</strong>
+                    <small>Awaiting reference: {item.unbilledCount} line(s) · {currency(item.unbilledAmount, item.currency)}</small>
+                    <small>Reference recorded: {item.billedCount} line(s) · {currency(item.billedAmount, item.currency)}</small>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="panel protection-empty">No pass-through charges are recorded yet.</div>
+        )}
+        {props.charges.some((charge) => charge.direction === "pass_through" && charge.customer_billed !== true) ? (
+          <div className="panel protection-card">
+            <h3>Record customer invoice references</h3>
+            <p>Enter the reference of the customer invoice that contains each pass-through cost. This records an operator statement only; Kyrqen does not issue the invoice or confirm payment.</p>
+            <div className="protection-list">
+              {props.charges.filter((charge) => charge.direction === "pass_through" && charge.customer_billed !== true).slice(0, 100).map((charge) => {
+                const shipment = shipmentById.get(String(charge.shipment_id));
+                const amount = Number(charge.amount);
+                const amountLabel = Number.isFinite(amount)
+                  ? currency(amount, charge.currency)
+                  : "Invalid amount";
+                return (
+                  <article className="protection-list-item" key={charge.id}>
+                    <div>
+                      <strong>{text(charge.description)} · {amountLabel}</strong>
+                      <small>{text(shipment?.reference, "Shipment")} · {text(charge.reference_number)}</small>
+                    </div>
+                    <form className="protection-inline-form" onSubmit={(event) => void markPassThroughBilled(event, charge)}>
+                      <label>Customer invoice reference
+                        <input name="customerInvoiceReference" minLength={2} maxLength={160} required placeholder="Invoice reference" />
+                      </label>
+                      <button className="button button-secondary" type="submit" disabled={busy}>Record reference</button>
+                    </form>
+                  </article>
+                );
+              })}
+            </div>
+            {props.charges.filter((charge) => charge.direction === "pass_through" && charge.customer_billed !== true).length > 100 ? (
+              <small>Showing the latest 100 unbilled pass-through rows. Use a paginated report for the full history.</small>
+            ) : null}
+          </div>
+        ) : null}
+        <small>{recovery.methodology} Amount totals are grouped by ISO currency and are never combined across currencies.</small>
+      </section>
+
       <section className="protection-section" aria-labelledby="invoice-comparisons-title">
         <div className="protection-heading">
           <div><div className="eyebrow">03 / VARIANCE REVIEW</div><h2 id="invoice-comparisons-title">Quote-to-invoice comparisons</h2></div>
@@ -297,7 +424,7 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
 
       <section className="protection-section" aria-labelledby="charge-history-title">
         <div className="protection-heading">
-          <div><div className="eyebrow">04 / LEDGER TRACE</div><h2 id="charge-history-title">Recorded charge history</h2></div>
+          <div><div className="eyebrow">05 / LEDGER TRACE</div><h2 id="charge-history-title">Recorded charge history</h2></div>
           <span>Latest {Math.min(props.charges.length, 100)} entries</span>
         </div>
         {props.charges.length ? (

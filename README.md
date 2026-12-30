@@ -27,6 +27,7 @@ The long-term direction is an intelligence layer for global trade. The current a
 - Authenticated PDF downloads using short-lived signed URLs.
 - Read-only supplier/shipper evidence profiles derived from linked shipment, operator-reviewed document and open-discrepancy records.
 - A tenant-scoped carrier invoice evidence ledger with conservative one-to-one quote checks and unsent clarification drafts.
+- Pass-through cost recovery summaries grouped by currency, with operator-entered customer invoice references and no automatic invoice issuance.
 - A conservative supplier document-handling signal index with explicit sample thresholds, workspace separation and published methodology.
 
 ### Supplier intelligence limits
