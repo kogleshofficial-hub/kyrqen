@@ -447,7 +447,7 @@ export function reviewLetterOfCredit(
   };
   return {
     engine: "kyrqen-lc-review-v1",
-    status: counts.conflicts ? "CONFLICTS_FOUND" : counts.review ? "REVIEW_REQUIRED" : "NO_CONFLICTS_FOUND",
+    status: counts.conflicts ? "CONFLICTS_FOUND" : (counts.review || counts.notAssessed) ? "REVIEW_REQUIRED" : "NO_CONFLICTS_FOUND",
     checks,
     summary: counts,
     disclaimer: "Decision-support only. This is not a UCP 600 compliance opinion, bank examination, documentary-credit guarantee or legal advice. UCP 600 data need not be identical in every respect; documents must be read in context and must not conflict with the credit. Review every original document, all amendments, conditions and applicable bank requirements with a qualified documentary-credit professional."
