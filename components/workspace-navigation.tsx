@@ -1,7 +1,11 @@
 "use client";
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useMemo,useSyncExternalStore,useState} from "react";
 import Link from "next/link";
 import {usePathname} from "next/navigation";
+
+function getThemeSnapshot(): "dark"|"light" { return document.documentElement.dataset.theme==="light"?"light":"dark"; }
+function getThemeServerSnapshot(): "dark"|"light" { return "dark"; }
+function subscribeTheme(callback:()=>void) { window.addEventListener("kyrqen-theme-change",callback); window.addEventListener("storage",callback); return ()=>{ window.removeEventListener("kyrqen-theme-change",callback); window.removeEventListener("storage",callback); }; }
 
 const destinations=[
  {label:"Overview",href:"/dashboard",description:"Workspace summary"},
@@ -20,13 +24,13 @@ export default function WorkspaceNavigation() {
  const pathname=usePathname();
  const [open,setOpen]=useState(false);
  const [query,setQuery]=useState("");
- const [theme,setTheme]=useState<"dark"|"light">("dark");
+ const theme=useSyncExternalStore(subscribeTheme,getThemeSnapshot,getThemeServerSnapshot);
  const isWorkspace=pathname==="/dashboard"||pathname.startsWith("/workspace");
  useEffect(()=>{
   const stored=window.localStorage.getItem("kyrqen-theme");
   const initial=stored==="light"?"light":"dark";
   document.documentElement.dataset.theme=initial;
-  setTheme(initial);
+  window.dispatchEvent(new Event("kyrqen-theme-change"));
  },[]);
  useEffect(()=>{
   function handleKeyDown(event:KeyboardEvent) {
@@ -40,7 +44,7 @@ export default function WorkspaceNavigation() {
   const next=theme==="dark"?"light":"dark";
   document.documentElement.dataset.theme=next;
   window.localStorage.setItem("kyrqen-theme",next);
-  setTheme(next);
+  window.dispatchEvent(new Event("kyrqen-theme-change"));
  }
  const visibleDestinations=useMemo(()=>{
   const available=isWorkspace
