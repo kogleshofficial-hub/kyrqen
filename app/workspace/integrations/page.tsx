@@ -47,6 +47,7 @@ export default async function IntegrationsPage() {
           <Link href="/workspace/queue">Triage queue</Link>
           <Link href="/workspace/protection">Financial protection</Link>
           <Link href="/workspace/supplier-risk">Supplier signals</Link>
+          <Link href="/workspace/invoice-audit">Invoice audit</Link>
           <Link className="is-current" href="/workspace/integrations">Integrations</Link>
           <Link href="/dashboard">Operations overview</Link>
         </nav>
