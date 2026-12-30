@@ -57,10 +57,9 @@ function dependencyLabel(status: DependencyStatus): string {
 
 export default function LiveHealthStatus() {
   const [state, setState] = useState<ViewState>({ kind: "loading" });
-  const [refreshing, setRefreshing] = useState(false);
+  const [refreshing, setRefreshing] = useState(true);
 
   const refresh = useCallback(async () => {
-    setRefreshing(true);
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
@@ -143,7 +142,7 @@ export default function LiveHealthStatus() {
       )}
 
       <div className={styles.footer}>
-        <button type="button" onClick={() => void refresh()} disabled={refreshing}>
+        <button type="button" onClick={() => { setRefreshing(true); void refresh(); }} disabled={refreshing}>
           {refreshing ? "Checking…" : "Check again"}
         </button>
         <a href="/api/health" target="_blank" rel="noopener noreferrer">View JSON response ↗</a>
