@@ -40,6 +40,11 @@ export default function ChangelogPage() {
           <p>Operators can record carrier invoice charges and compare them with a compatible quote only when the shipment, workspace, category, currency and normalized description produce an unambiguous one-to-one match. Clarification text remains an unsent draft.</p>
         </article>
         <article className="page-card">
+          <p className="eyebrow">Pass-through recovery</p>
+          <h3>Currency-separated operator records</h3>
+          <p>Authorized operators can record a customer invoice reference against a pass-through charge. Unbilled amounts remain grouped by ISO currency; this workflow does not issue an invoice, confirm settlement, move money or decide contractual recoverability.</p>
+        </article>
+        <article className="page-card">
           <p className="eyebrow">Operations</p>
           <h3>Human-controlled workspace workflows</h3>
           <p>Authenticated workspace routes support role-aware access, operational queues, shipment records and explicit approval steps. Extraction and comparison do not themselves approve a document, submit a bank presentation, change a payable or move money.</p>
