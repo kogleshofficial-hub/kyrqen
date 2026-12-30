@@ -9,8 +9,7 @@ import {
   type FinancialChargeRecord
 } from "@/lib/intelligence/carrier-invoice-audit";
 import {
-  buildPassThroughRecoverySummary,
-  type PassThroughChargeRecord
+  buildPassThroughRecoverySummary
 } from "@/lib/intelligence/pass-through-recovery";
 
 type Row = Record<string, unknown>;
