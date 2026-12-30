@@ -141,7 +141,7 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
         </div>
       ) : null}
 
-      <section className="protection-section" aria-labelledby="invoice-audit-metrics">
+      {!props.historyLimitReached ? (\n      <section className="protection-section" aria-labelledby="invoice-audit-metrics">
         <div className="protection-heading">
           <div><div className="eyebrow">01 / RECORDED COST EVIDENCE</div><h2 id="invoice-audit-metrics">Carrier &amp; vendor invoice audit</h2></div>
           <span>{props.charges.length.toLocaleString("en-US")} charge row(s)</span>
@@ -235,7 +235,7 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
         </div>
       </section>
 
-      <section className="protection-section" aria-labelledby="invoice-comparisons-title">
+      {!props.historyLimitReached ? (\n      <section className="protection-section" aria-labelledby="invoice-comparisons-title">
         <div className="protection-heading">
           <div><div className="eyebrow">03 / VARIANCE REVIEW</div><h2 id="invoice-comparisons-title">Quote-to-invoice comparisons</h2></div>
           <span>Drafts only · no payment action</span>
