@@ -266,7 +266,7 @@ export default function HomePage() {
           <nav aria-label="Footer navigation">
             <Link href="/pricing">Pricing</Link><Link href="/security">Security</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link><Link href="/dpa">DPA</Link><Link href="/docs">Docs</Link><Link href="/network">Trade network</Link><Link href="/changelog">Changelog</Link><Link href="/status">Status</Link><Link href="/contact">Contact</Link>
           </nav>
-          <span>© 2026 Kyrqen</span>
+          <span>© 2027 Kyrqen</span>
         </div>
       </footer>
     </main>
