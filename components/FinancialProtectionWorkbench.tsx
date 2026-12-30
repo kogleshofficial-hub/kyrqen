@@ -118,6 +118,7 @@ export default function FinancialProtectionWorkbench(props: Props) {
   const [clock, setClock] = useState(() => Date.now());
   const [timeZone, setTimeZone] = useState("UTC");
   const [hsSuggestions, setHsSuggestions] = useState<Row | null>(null);
+  const [lcReport, setLcReport] = useState<Row | null>(null);
   const [emailDraft, setEmailDraft] = useState<{ subject: string; body: string; differences: Row[] } | null>(null);
 
   useEffect(() => {
@@ -353,6 +354,33 @@ export default function FinancialProtectionWorkbench(props: Props) {
       setHsSuggestions(payload);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Tariff suggestions could not be generated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reviewLetterOfCredit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setMessage("");
+    setLcReport(null);
+    try {
+      const data = new FormData(event.currentTarget);
+      const response = await fetch("/api/intelligence/letter-of-credit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shipmentId: formValue(data, "shipmentId"),
+          creditText: formValue(data, "creditText")
+        })
+      });
+      const payload = record(await response.json().catch(() => ({})));
+      if (!response.ok) throw new Error(text(payload.error, "The Letter of Credit review could not be completed."));
+      setLcReport(record(payload.report));
+      setMessage("Letter of Credit comparison completed. Review every finding against the original credit and source documents.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The Letter of Credit review could not be completed.");
     } finally {
       setBusy(false);
     }
@@ -673,6 +701,46 @@ export default function FinancialProtectionWorkbench(props: Props) {
               </div>
             ) : null}
           </div>
+        </div>
+      </section>
+
+      <section className="protection-section" aria-labelledby="letter-of-credit-title">
+        <div className="protection-heading">
+          <div><div className="eyebrow">05 / DOCUMENTARY CREDIT REVIEW</div><h2 id="letter-of-credit-title">Letter of Credit checker</h2></div>
+          <span>MT700 · UCP 600 decision support</span>
+        </div>
+        <div className="panel protection-card">
+          <p>Paste the tagged MT700 message and select the shipment. Kyrqen compares selected credit fields with approved invoice and transport-document extractions. It does not send the message to an AI provider or alter approved shipment data.</p>
+          <form onSubmit={reviewLetterOfCredit}>
+            <label>Shipment<select name="shipmentId" required defaultValue=""><option value="" disabled>Select shipment</option>{props.shipments.map((shipment) => <option key={String(shipment.id)} value={String(shipment.id)}>{text(shipment.reference, String(shipment.id).slice(0, 8))} · {text(shipment.destination_port)}</option>)}</select></label>
+            <label>SWIFT MT700 text<textarea name="creditText" rows={12} minLength={20} maxLength={30000} required placeholder={":20:LETTER-OF-CREDIT-REFERENCE\n:31D:270131SINGAPORE\n:32B:USD10000,00\n:44E:PORT KLANG\n:44F:SINGAPORE\n:44C:261230\n:46A:SIGNED COMMERCIAL INVOICE\nFULL SET OF BILL OF LADING"} /></label>
+            <small>Use a redacted test message first. Maximum 30,000 characters. The pasted text is processed for this request and is not saved as a new shipment document or review record.</small>
+            <button className="button button-primary" type="submit" disabled={busy || !props.shipments.length}>Compare credit with approved packet</button>
+          </form>
+          {lcReport ? (
+            <div className="protection-suggestions" aria-live="polite">
+              <div className="protection-heading">
+                <strong>{text(lcReport.status).replaceAll("_", " ")}</strong>
+                <span>{Number(record(lcReport.summary).conflicts ?? 0)} conflict(s) · {Number(record(lcReport.summary).review ?? 0)} review item(s)</span>
+              </div>
+              {Array.isArray(lcReport.checks) ? lcReport.checks.map((item, index) => {
+                const check = record(item);
+                const status = text(check.status, "NOT_ASSESSED");
+                return (
+                  <article className="protection-list-item" key={String(check.code) + index}>
+                    <div>
+                      <strong>{text(check.label)}</strong>
+                      <small>{text(check.message)}</small>
+                      {check.creditValue ? <small>Credit: {String(check.creditValue)}</small> : null}
+                      {check.documentValue ? <small>Source: {String(check.documentValue)}{check.sourceDocument ? " · " + String(check.sourceDocument) : ""}</small> : null}
+                    </div>
+                    <span className={status === "CONFLICT" ? "protection-pill is-hold" : status === "MATCH" ? "protection-pill is-cleared" : "protection-pill"}>{status.replaceAll("_", " ")}</span>
+                  </article>
+                );
+              }) : null}
+              <small>{text(lcReport.disclaimer)}</small>
+            </div>
+          ) : null}
         </div>
       </section>
 
