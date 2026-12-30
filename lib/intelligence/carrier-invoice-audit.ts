@@ -77,11 +77,15 @@ function safeAmount(value: unknown): number | null {
   return Number.isFinite(amount) && amount >= 0 ? amount : null;
 }
 
+function comparisonChargeKind(value: string): string {
+  return value === "quoted_freight" || value === "vendor_freight" ? "freight" : value;
+}
+
 function comparisonKey(record: FinancialChargeRecord): string {
   return JSON.stringify([
     record.organization_id,
     record.shipment_id,
-    record.charge_kind,
+    comparisonChargeKind(record.charge_kind),
     record.currency,
     normaliseDescription(record.description)
   ]);
