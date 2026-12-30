@@ -133,8 +133,8 @@ export default function HomePage() {
             <div className="kr-hero-actions">
               <a className="kr-button kr-button-primary kr-button-large" href="#review-workbench">Try a sample, no signup <span aria-hidden="true">↓</span></a>
               <DemoVideoModal videoUrl={process.env.NEXT_PUBLIC_DEMO_VIDEO_URL} />
-            <InstantCheckBar />
             </div>
+            <InstantCheckBar />
             <p className="kr-trust-strip">Built for freight forwarders, customs brokers and export clerks <span>·</span> Source evidence where available <span>·</span> Human sign-off before commit</p>
           </div>
           <aside className="kr-hero-aside" aria-label="Kyrqen review sequence">
