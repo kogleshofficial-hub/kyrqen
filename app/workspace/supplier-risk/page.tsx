@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOutAction } from "@/app/actions";
@@ -18,13 +19,13 @@ function scoreLabel(score: number | null): string {
   if (score >= 65) return "Monitor";
   return "Attention";
 }
-function scoreStyle(score: number | null): React.CSSProperties {
+function scoreStyle(score: number | null): CSSProperties {
   if (score === null) return { color: "#a7b0bb", background: "rgba(148,163,184,.09)", borderColor: "rgba(148,163,184,.22)" };
   if (score >= 85) return { color: "#9bd7b5", background: "rgba(62,150,104,.10)", borderColor: "rgba(62,150,104,.28)" };
   if (score >= 65) return { color: "#f0c17a", background: "rgba(192,137,52,.10)", borderColor: "rgba(192,137,52,.28)" };
   return { color: "#f0a29b", background: "rgba(189,83,76,.10)", borderColor: "rgba(189,83,76,.28)" };
 }
-const panelStyle: React.CSSProperties = {
+const panelStyle: CSSProperties = {
   border: "1px solid rgba(148,163,184,.18)",
   borderRadius: 14,
   background: "rgba(255,255,255,.025)",
