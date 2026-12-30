@@ -319,7 +319,7 @@ export default function GlobalTradeNetworkPage() {
             <div>
               <h1>Beyond documents.<br /><em>Connected trade operations.</em></h1>
               <p className={styles.heroLead}>
-                Kyrqen's long-term direction is a shared evidence layer for the people, systems and decisions involved in moving goods across borders.
+                Kyrqen&apos;s long-term direction is a shared evidence layer for the people, systems and decisions involved in moving goods across borders.
               </p>
               <p className={styles.heroNote}>
                 This is a roadmap, not a launch announcement. Engines 17–30 are concepts under evaluation. None of the modules on this page should be treated as a live service.
