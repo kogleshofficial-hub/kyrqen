@@ -157,6 +157,7 @@ export default async function DashboardPage({
           <Link className="button button-secondary" href="/workspace/queue">Triage queue</Link>
           <Link className="button button-secondary" href="/workspace/protection">Financial protection</Link>
           <Link className="button button-secondary" href="/workspace/supplier-risk">Supplier signals</Link>
+          <Link className="button button-secondary" href="/workspace/invoice-audit">Invoice audit</Link>
           <Link className="button button-secondary" href="/workspace/integrations">Integrations</Link>
           <Link className="dashboard-plan-pill" href="/pricing" aria-label="Global beta plan information and packet pricing">GLOBAL BETA · 25 PACKETS/MO ↗</Link>
           <span>{authData.user.email}</span>
