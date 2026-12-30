@@ -123,16 +123,18 @@ export default async function SupplierRiskPage() {
               ) : (
                 <div style={{ overflowX: "auto" }}>
                   <table className="shipment-table" style={{ minWidth: 900 }}>
-                    <thead><tr><th>WORKSPACE / DECLARED SHIPPER</th><th>SHIPMENTS</th><th>REVIEWED DOCS</th><th>REJECTED</th><th>INCOMPLETE</th><th>OPEN EXCEPTIONS</th><th>INDEX</th></tr></thead>
+                    <thead><tr><th>WORKSPACE / DECLARED SHIPPER</th><th>SHIPMENTS</th><th>SHIPMENT EXCEPTIONS</th><th>REVIEWED DOCS</th><th>REJECTED</th><th>INCOMPLETE</th><th>OPEN EXCEPTIONS</th><th>WEIGHT / HS SIGNALS</th><th>INDEX</th></tr></thead>
                     <tbody>
                       {index.profiles.map((profile) => (
                         <tr key={profile.organizationId + ":" + profile.supplierName}>
                           <td><strong style={{ display: "block", color: "#e8edf3", fontWeight: 600 }}>{profile.supplierName}</strong><small style={{ color: "#8492a2" }}>{profile.organizationName} · {profile.evidenceLevel}</small></td>
                           <td>{profile.shipmentCount}</td>
+                          <td>{profile.shipmentExceptionCount}</td>
                           <td>{profile.reviewedDocumentCount} <small style={{ color: "#8492a2" }}>({profile.pendingDocumentCount} pending)</small></td>
                           <td>{profile.rejectedDocumentCount}</td>
                           <td>{profile.incompleteDocumentCount}</td>
                           <td>{profile.openDiscrepancyCount}<small style={{ display: "block", color: "#8492a2" }}>{profile.openCriticalDiscrepancyCount} critical · {profile.openWarningDiscrepancyCount} warning</small></td>
+                          <td>{profile.weightDiscrepancyCount} weight · {profile.classificationDiscrepancyCount} HS</td>
                           <td><span style={{ display: "inline-flex", alignItems: "center", padding: "5px 9px", border: "1px solid", borderRadius: 999, fontSize: 11, whiteSpace: "nowrap", ...scoreStyle(profile.indexScore) }}>{profile.indexScore === null ? "—" : profile.indexScore + " / 100"} · {scoreLabel(profile.indexScore)}</span></td>
                         </tr>
                       ))}
