@@ -518,13 +518,13 @@ export default function DraftReviewWorkbench(props: Props) {
     validation: validateIso6346Container(value)
   }));
   const invalidContainers = containerChecks.filter((item) => !item.validation.valid);
-  const correctionEmail = useMemo(() => createCorrectionEmailDraft({
+  const correctionEmail = createCorrectionEmailDraft({
     language: correctionEmailLanguage,
     reference: String(activeValues.bill_of_lading_number ?? activeValues.booking_reference ?? activeValues.shipment_reference ?? activeValues.primary_reference_number ?? activeDocument.fileName),
     findings: discrepancySignals,
     missingFields: currentMissingFields,
     invalidContainers
-  }), [correctionEmailLanguage, activeValues, activeDocument.fileName, discrepancySignals, currentMissingFields, invalidContainers]);
+  });
 
   const scanReviewDocuments = props.documents.map((document) => {
     const rawPages = document.extractedData.scanned_page_numbers;
