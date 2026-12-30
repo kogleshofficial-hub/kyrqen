@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import {
   buildCarrierDisputeDraft,
   buildCarrierInvoiceAudit,
-  buildPassThroughRecoverySummary,
-  type PassThroughChargeRecord,
   type CarrierInvoiceComparison,
   type FinancialChargeRecord
 } from "@/lib/intelligence/carrier-invoice-audit";
+import {
+  buildPassThroughRecoverySummary,
+  type PassThroughChargeRecord
+} from "@/lib/intelligence/pass-through-recovery";
 
 type Row = Record<string, unknown>;
 
