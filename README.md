@@ -20,6 +20,7 @@ The long-term direction is an intelligence layer for global trade. The current a
 - AI-assisted commercial line-item candidates and document-specific fields when a compatible provider is configured.
 - Optional structured AI extraction through Groq or OpenRouter.
 - ISO 6346 container-number check-digit validation.
+- Precautionary dangerous-goods phrase screening in customs pre-flight for selected indicators in extracted source text. Matches create review warnings only, not an IMDG/IATA classification; a current SDS/MSDS and qualified human review are required.
 - Cross-document discrepancy checks for mismatched parties and numeric fields.
 - Explicit human approval/rejection status for each extracted document.
 - Transactional approval gate: no shipment is created or linked during extraction; an authorized owner/admin/ops operator must approve a complete document first.
