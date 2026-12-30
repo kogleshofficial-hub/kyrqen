@@ -16,6 +16,8 @@ export type CustomsPacketInput = {
   grossWeight?: unknown;
   packageCount?: unknown;
   riskRules?: TradeRiskRule[];
+  /** Extracted field data from the current source document; text is screened only for precautionary indicators. */
+  sourceData?: unknown;
 };
 
 export type TradeRiskRule = {
@@ -71,6 +73,85 @@ function text(value: unknown): string {
 function finiteNumber(value: unknown): number | null {
   const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value.replace(/,/g, "")) : NaN;
   return Number.isFinite(n) ? n : null;
+}
+
+
+const dangerousGoodsTextIndicators = [
+  "lithium battery",
+  "lithium batteries",
+  "lithium cell",
+  "lithium cells",
+  "aerosol",
+  "paint thinner",
+  "compressor oil",
+  "activated carbon"
+] as const;
+
+type SearchableText = { path: string; value: string };
+
+function collectSearchableText(
+  value: unknown,
+  path: string,
+  output: SearchableText[],
+  depth = 0
+): void {
+  if (output.length >= 500 || depth > 10) return;
+
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed) output.push({ path, value: trimmed.slice(0, 20_000) });
+    return;
+  }
+
+  if (Array.isArray(value)) {
+    value.slice(0, 100).forEach((item, index) => {
+      collectSearchableText(item, path + "[" + index + "]", output, depth + 1);
+    });
+    return;
+  }
+
+  if (value && typeof value === "object") {
+    Object.entries(value as Record<string, unknown>).slice(0, 100).forEach(([key, nested]) => {
+      collectSearchableText(nested, path ? path + "." + key : key, output, depth + 1);
+    });
+  }
+}
+
+function normalizeScreeningText(value: string): string {
+  return " " + value.normalize("NFKD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\\s+/g, " ") + " ";
+}
+
+function addDangerousGoodsIndicatorFindings(
+  findings: CustomsFinding[],
+  sourceData: unknown,
+  fallback: unknown
+): void {
+  const searchable: SearchableText[] = [];
+  collectSearchableText(sourceData ?? fallback, "source_document", searchable);
+  if (!searchable.length) return;
+
+  for (const indicator of dangerousGoodsTextIndicators) {
+    const phrase = " " + indicator + " ";
+    const locations = searchable
+      .filter((entry) => normalizeScreeningText(entry.value).includes(phrase))
+      .map((entry) => entry.path)
+      .slice(0, 20);
+    if (!locations.length) continue;
+
+    add(findings, {
+      code: "DG_POTENTIAL_INDICATOR_REVIEW",
+      severity: "warning",
+      field: "dangerous_goods_screening",
+      message: "A dangerous-goods screening phrase appears in the extracted source text. This is a precautionary indicator only; it does not classify the goods or establish that the shipment is regulated.",
+      observed: { indicator, sourceLocations: [...new Set(locations)] },
+      recommendation: "Obtain and review the applicable current safety data sheet (SDS/MSDS). Have a qualified dangerous-goods professional verify the goods against the current rules for the intended transport mode and carrier before booking or release. Keep the decision with an authorized operator."
+    });
+  }
 }
 
 function add(findings: CustomsFinding[], finding: CustomsFinding): void {
@@ -137,6 +218,7 @@ export function runCustomsPreflight(input: CustomsPacketInput): CustomsPreflight
   }
 
   const items = Array.isArray(input.lineItems) ? input.lineItems.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item)) : [];
+  addDangerousGoodsIndicatorFindings(findings, input.sourceData, { cargoDescription: input.cargoDescription, lineItems: input.lineItems });
   for (const [index, item] of items.entries()) {
     const qty = finiteNumber(item.quantity);
     const unitPrice = finiteNumber(item.unit_price);
@@ -264,7 +346,7 @@ export function runCustomsPreflight(input: CustomsPacketInput): CustomsPreflight
     score,
     status,
     findings,
-    disclaimer: "This is a deterministic document-quality and tenant-reference screening tool, not a customs authority decision, legal sanctions determination, tariff ruling, valuation benchmark or guarantee of clearance. Risk-list results are potential matches requiring human investigation. No customs filing or shipment commit is performed."
+    disclaimer: "This is a deterministic document-quality and tenant-reference screening tool, not a customs authority decision, legal sanctions determination, dangerous-goods classification, tariff ruling, valuation benchmark or guarantee of clearance. Dangerous-goods phrase indicators and risk-list matches are precautionary signals requiring qualified human investigation. No customs filing or shipment commit is performed."
   };
 }
 
