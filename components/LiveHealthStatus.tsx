@@ -95,7 +95,10 @@ export default function LiveHealthStatus() {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    const initialCheck = window.setTimeout(() => {
+      void refresh();
+    }, 0);
+    return () => window.clearTimeout(initialCheck);
   }, [refresh]);
 
   const payload = state.kind === "available" ? state.payload : null;
