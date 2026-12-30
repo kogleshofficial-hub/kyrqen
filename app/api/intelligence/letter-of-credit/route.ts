@@ -70,7 +70,16 @@ export async function POST(request: Request) {
   }
 
   try {
-    const report = reviewLetterOfCredit(parsed.data.creditText, documents);
+    const reviewDocuments = documents.map((document) => ({
+      file_name: document.file_name,
+      document_type: document.document_type,
+      processing_status: document.processing_status,
+      extraction_review_status: document.extraction_review_status,
+      extracted_data: document.extracted_data && typeof document.extracted_data === "object" && !Array.isArray(document.extracted_data)
+        ? document.extracted_data as Record<string, unknown>
+        : null
+    }));
+    const report = reviewLetterOfCredit(parsed.data.creditText, reviewDocuments);
     return json({
       shipmentReference: shipment.reference,
       sourceDocumentCount: documents.length,
