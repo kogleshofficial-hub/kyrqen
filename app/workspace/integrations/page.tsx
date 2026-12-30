@@ -46,6 +46,7 @@ export default async function IntegrationsPage() {
         <nav className="ops-header-nav" aria-label="Workspace navigation">
           <Link href="/workspace/queue">Triage queue</Link>
           <Link href="/workspace/protection">Financial protection</Link>
+          <Link href="/workspace/supplier-risk">Supplier signals</Link>
           <Link className="is-current" href="/workspace/integrations">Integrations</Link>
           <Link href="/dashboard">Operations overview</Link>
         </nav>
