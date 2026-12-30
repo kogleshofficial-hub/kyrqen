@@ -62,7 +62,7 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
   const [selectedDraft, setSelectedDraft] = useState<CarrierInvoiceComparison | null>(null);
   const audit = useMemo(() => buildCarrierInvoiceAudit(props.charges), [props.charges]);
   const recovery = useMemo(
-    () => buildPassThroughRecoverySummary(props.charges as PassThroughChargeRecord[]),
+    () => buildPassThroughRecoverySummary(props.charges.map((charge) => ({ ...charge, customer_billed: charge.customer_billed === true }))),
     [props.charges]
   );
   const shipmentById = useMemo(
