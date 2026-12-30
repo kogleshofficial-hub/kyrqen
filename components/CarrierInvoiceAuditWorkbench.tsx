@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import {
   buildCarrierDisputeDraft,
   buildCarrierInvoiceAudit,
-  type CarrierInvoiceComparison
+  type CarrierInvoiceComparison,
+  type FinancialChargeRecord
 } from "@/lib/intelligence/carrier-invoice-audit";
 
 type Row = Record<string, unknown>;
@@ -14,7 +15,7 @@ type Props = {
   organizations: Row[];
   shipments: Row[];
   documents: Row[];
-  charges: Row[];
+  charges: FinancialChargeRecord[];
   historyLimitReached: boolean;
 };
 
