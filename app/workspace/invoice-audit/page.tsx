@@ -73,6 +73,7 @@ export default async function CarrierInvoiceAuditPage() {
           <Link href="/workspace/queue">Triage queue</Link>
           <Link href="/workspace/protection">Financial protection</Link>
           <Link className="is-current" href="/workspace/invoice-audit">Invoice audit</Link>
+          <Link href="/workspace/cost-recovery">Cost recovery</Link>
           <Link href="/workspace/supplier-risk">Supplier signals</Link>
           <Link href="/workspace/integrations">Integrations</Link>
           <Link href="/dashboard">Operations overview</Link>
