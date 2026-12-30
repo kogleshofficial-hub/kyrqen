@@ -238,6 +238,7 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
       </section>
 
       {!props.historyLimitReached ? (
+      <>
       <section className="protection-section" aria-labelledby="invoice-comparisons-title">
         <div className="protection-heading">
           <div><div className="eyebrow">03 / VARIANCE REVIEW</div><h2 id="invoice-comparisons-title">Quote-to-invoice comparisons</h2></div>
@@ -326,6 +327,7 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
           <div className="panel protection-empty">No charge ledger records are available in this workspace.</div>
         )}
       </section>
+      </>
       ) : null}
     </div>
   );
