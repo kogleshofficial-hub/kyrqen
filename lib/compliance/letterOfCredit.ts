@@ -236,7 +236,7 @@ function compareAmount(
   if (creditAmount === null || invoiceAmount === null || creditAmount <= 0) {
     addCheck(checks, {
       code: "INVOICE_AMOUNT", label: "Credit amount vs commercial invoice",
-      status: "NOT_ASSESSED", message: "The amount format is not supported for a reliable numeric comparison.",
+      status: "NOT_ASSESSED", message: "The amount format is not supported for a reliable numeric comparison (credit parsed: " + String(creditAmount) + "; invoice parsed: " + String(invoiceAmount) + ").",
       creditValue: creditField, documentValue: invoice.value, sourceDocument: invoice.fileName
     });
     return;
