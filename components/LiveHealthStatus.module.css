@@ -1,0 +1,111 @@
+.card {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid #dbe3ec;
+  border-radius: 12px;
+  color: #0f172a;
+  background: #fff;
+}
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.eyebrow {
+  margin: 0 0 7px;
+  color: #64748b;
+  font: 700 9px var(--font-jetbrains-mono), monospace;
+  letter-spacing: .11em;
+}
+.header h3 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 17px;
+  letter-spacing: -.025em;
+}
+.badge {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.good { border-color: #a7f3d0; color: #047857; background: #ecfdf5; }
+.degraded { border-color: #fde68a; color: #92400e; background: #fffbeb; }
+.unknown { border-color: #cbd5e1; color: #475569; background: #f8fafc; }
+.checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0 0;
+}
+.checks > div {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.checks dt { color: #64748b; font-size: 10px; }
+.checks dd {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 7px 0 0;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 700;
+}
+.okDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #059669;
+}
+.valueGood { color: #047857 !important; }
+.valueWarning { color: #92400e !important; }
+.meta,.message {
+  margin: 12px 0 0;
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.6;
+}
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+.footer button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  color: #0f172a;
+  background: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.footer button:hover:not(:disabled) { background: #f8fafc; }
+.footer button:disabled { cursor: wait; opacity: .6; }
+.footer a {
+  color: #475569;
+  font-size: 10px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.disclaimer {
+  margin: 14px 0 0;
+  color: #64748b;
+  font-size: 9px;
+  line-height: 1.6;
+}
+@media (max-width: 480px) {
+  .card { padding: 15px; }
+  .checks { grid-template-columns: 1fr; }
+  .header { flex-wrap: wrap; }
+}
