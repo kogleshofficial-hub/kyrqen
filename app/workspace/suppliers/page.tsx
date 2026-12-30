@@ -23,7 +23,7 @@ export default async function SupplierLedgerPage() {
   const [shipmentsResult, documentsResult, findingsResult] = await Promise.all([
     supabase.from("shipments").select("id, organization_id, shipper, consignee, reference, created_at").in("organization_id", ids).order("created_at", { ascending: false }).limit(1000),
     supabase.from("documents").select("id, organization_id, shipment_id, extracted_data, document_type, extraction_review_status, created_at").in("organization_id", ids).order("created_at", { ascending: false }).limit(2000),
-    supabase.from("shipment_discrepancies").select("id, organization_id, shipment_id, severity, status, discrepancy_type").in("organization_id", ids).eq("status", "open").limit(2000)
+    supabase.from("shipment_discrepancies").select("id, organization_id, shipment_id, severity, status").in("organization_id", ids).eq("status", "open").limit(2000)
   ]);
   const supplierMap = new Map<string, { shipments: Set<string>; documents: number; openFindings: number; reviewed: number }>();
   const add = (name: string | null) => {
