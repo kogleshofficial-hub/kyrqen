@@ -96,7 +96,8 @@ export default async function CostRecoveryPage() {
           shipments={rows(shipmentResult.data)}
           documents={rows(documentResult.data)}
           charges={charges}
-          historyLimitReached={historyLimitReached || Boolean(queryError)}
+          historyLimitReached={historyLimitReached}
+          dataUnavailable={Boolean(queryError)}
         />
       </section>
     </main>
