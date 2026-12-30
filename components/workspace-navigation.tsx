@@ -20,7 +20,14 @@ export default function WorkspaceNavigation() {
  const pathname=usePathname();
  const [open,setOpen]=useState(false);
  const [query,setQuery]=useState("");
+ const [theme,setTheme]=useState<"dark"|"light">("dark");
  const isWorkspace=pathname==="/dashboard"||pathname.startsWith("/workspace");
+ useEffect(()=>{
+  const stored=window.localStorage.getItem("kyrqen-theme");
+  const initial=stored==="light"?"light":"dark";
+  document.documentElement.dataset.theme=initial;
+  setTheme(initial);
+ },[]);
  useEffect(()=>{
   function handleKeyDown(event:KeyboardEvent) {
    if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==="k"){event.preventDefault();setOpen(current=>!current);}
@@ -29,6 +36,12 @@ export default function WorkspaceNavigation() {
   window.addEventListener("keydown",handleKeyDown);
   return ()=>window.removeEventListener("keydown",handleKeyDown);
  },[]);
+ function toggleTheme(){
+  const next=theme==="dark"?"light":"dark";
+  document.documentElement.dataset.theme=next;
+  window.localStorage.setItem("kyrqen-theme",next);
+  setTheme(next);
+ }
  const visibleDestinations=useMemo(()=>{
   const available=isWorkspace
    ? destinations
@@ -42,7 +55,7 @@ export default function WorkspaceNavigation() {
    <div className="workspace-switcher"><span className="workspace-avatar">K</span><span><strong>Current workspace</strong><small>Organization access</small></span><span className="switcher-chevron" aria-hidden="true">⌄</span></div>
    <p className="sidebar-label">Workspace</p>
    <nav className="sidebar-links">{destinations.map(item=><Link className={pathname===item.href||(item.href!=="/dashboard"&&pathname.startsWith(item.href))?"sidebar-link is-active":"sidebar-link"} href={item.href} key={item.href}><span className="sidebar-link-dot" aria-hidden="true"/>{item.label}</Link>)}</nav>
-   <div className="sidebar-bottom"><button className="quick-search-button" type="button" onClick={()=>setOpen(true)}><span>Search workspace</span><kbd>Ctrl K</kbd></button><span className="sidebar-version">Kyrqen · Operations workspace</span></div>
+   <div className="sidebar-bottom"><button className="quick-search-button" type="button" onClick={()=>setOpen(true)}><span>Search workspace</span><kbd>Ctrl K</kbd></button><button className="theme-toggle-button" type="button" onClick={toggleTheme} aria-pressed={theme==="dark"}><span>{theme==="dark"?"Dark control mode":"Daylight office mode"}</span><kbd>{theme==="dark"?"Switch to light":"Switch to dark"}</kbd></button><span className="sidebar-version">Kyrqen · Operations workspace</span></div>
   </aside> : null}
   {open?<div className="command-overlay" role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setOpen(false);}}>
    <section className="command-dialog" role="dialog" aria-modal="true" aria-labelledby="command-title">
