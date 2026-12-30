@@ -5,14 +5,14 @@ import { PublicReviewWorkbench } from "@/components/PublicReviewWorkbench";
 import "./kyrqen-refresh.css";
 
 export const metadata: Metadata = {
-  title: "Kyrqen. Catch it before it costs you.",
+  title: "Kyrqen. Catch the mistake before the ship sails.",
   description: "Review freight documents, compare source evidence and catch shipment data issues before an operator approves the packet.",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     url: "https://kyrqenpro.vercel.app/",
     siteName: "Kyrqen",
-    title: "Kyrqen. Catch it before it costs you.",
+    title: "Kyrqen. Catch the mistake before the ship sails.",
     description: "Check freight paperwork against source evidence. Fix the mismatch before an authorized operator approves the shipment."
   }
 };
@@ -115,14 +115,14 @@ export default function HomePage() {
       <section className="kr-hero">
         <div className="kr-container kr-hero-grid">
           <div className="kr-hero-copy">
-            <p className="kr-eyebrow"><span className="kr-eyebrow-line" /> Kyrqen. Catch it before it costs you.</p>
+            <p className="kr-eyebrow"><span className="kr-eyebrow-line" /> Kyrqen. Catch the mistake before the ship sails.</p>
             <h1>Drop your shipping papers. <em>See Red, Amber, or Green</em> before the container sails.</h1>
-            <p className="kr-hero-lede">Kyrqen checks supported Bills of Lading, Commercial Invoices and Packing Lists against each other, with Air Waybill workflows rolling out in Beta. It highlights container check-digit issues, weight gaps and source differences in a reviewable draft — before an operator approves the shipment.</p>
+            <p className="kr-hero-lede">Upload a Bill of Lading, Commercial Invoice and Packing List. Kyrqen checks supported shipment fields across the packet, then links available flags to source evidence for an operator to verify before approval.</p>
             <div className="kr-hero-actions">
               <a className="kr-button kr-button-primary kr-button-large" href="#review-workbench">Try a sample, no signup <span aria-hidden="true">↓</span></a>
               <DemoVideoModal videoUrl={process.env.NEXT_PUBLIC_DEMO_VIDEO_URL} />
             </div>
-            <p className="kr-trust-strip">Built in Malaysia for Malaysia–Singapore and global trade lanes <span>·</span> Source-line evidence <span>·</span> Human sign-off before commit</p>
+            <p className="kr-trust-strip">Built for freight forwarders, customs brokers and export clerks <span>·</span> Source evidence where available <span>·</span> Human sign-off before commit</p>
           </div>
           <aside className="kr-hero-aside" aria-label="Kyrqen review sequence">
             <div className="kr-aside-top"><span className="kr-label">THE REVIEW LOOP</span><span className="kr-live-indicator"><i /> HUMAN-LED</span></div>
