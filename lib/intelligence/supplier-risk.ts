@@ -82,10 +82,6 @@ function tenantRecordKey(organizationId: string, recordId: string): string {
   return organizationId + "\u0000" + recordId;
 }
 
-function finiteCount(value: number): number {
-  return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
-}
-
 export function buildSupplierRiskIndex(input: {
   organizations: SupplierRiskOrganization[];
   shipments: SupplierRiskShipment[];
