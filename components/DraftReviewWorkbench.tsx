@@ -320,13 +320,14 @@ function requiredFieldErrors(document: DraftPacketDocument, values: Record<strin
 type CorrectionLanguage = "en" | "ms" | "zh" | "es";
 
 const correctionEmailCopy: Record<CorrectionLanguage, {
-  subject: string; greeting: string; intro: string; findings: string;
+  subject: string; greeting: string; intro: string; detailNote: string; findings: string;
   missing: string; containers: string; noFindings: string; close: string;
   thanks: string; signature: string; disclaimer: string; copied: string;
 }> = {
   en: {
     subject: "Shipment document review", greeting: "Hello,",
     intro: "Please review the source-document details below and confirm the correct values before any amendment is made.",
+    detailNote: "Technical finding details are shown in their original wording so the source comparison is not altered.",
     findings: "Cross-document details requiring review:", missing: "Fields not found in the current extraction:",
     containers: "Container identifiers requiring a check:",
     noFindings: "No cross-document differences or listed validation issues are present in this review draft.",
@@ -338,6 +339,7 @@ const correctionEmailCopy: Record<CorrectionLanguage, {
   ms: {
     subject: "Semakan dokumen penghantaran", greeting: "Salam,",
     intro: "Sila semak butiran dokumen sumber di bawah dan sahkan nilai yang betul sebelum sebarang pindaan dibuat.",
+    detailNote: "Butiran pengesahan teknikal dipaparkan dalam bahasa asal supaya perbandingan sumber tidak diubah.",
     findings: "Butiran antara dokumen yang perlu disemak:", missing: "Medan yang tidak ditemui dalam ekstrak semasa:",
     containers: "Nombor kontena yang memerlukan semakan:",
     noFindings: "Tiada perbezaan antara dokumen atau isu pengesahan yang disenaraikan dalam draf semakan ini.",
@@ -349,6 +351,7 @@ const correctionEmailCopy: Record<CorrectionLanguage, {
   zh: {
     subject: "货运文件核对", greeting: "您好，",
     intro: "请核对以下原始文件资料，并在进行任何更改前确认正确数值。",
+    detailNote: "技术核对详情保留原始表述，以免改变来源对比内容。",
     findings: "需要核对的跨文件资料：", missing: "当前提取结果中未找到的字段：",
     containers: "需要复核的集装箱编号：",
     noFindings: "本次审核草稿中没有列出跨文件差异或验证问题。",
@@ -360,6 +363,7 @@ const correctionEmailCopy: Record<CorrectionLanguage, {
   es: {
     subject: "Revisión de documentos del envío", greeting: "Hola,",
     intro: "Revise los datos de los documentos originales que aparecen a continuación y confirme los valores correctos antes de realizar cualquier modificación.",
+    detailNote: "Los detalles técnicos se conservan en su redacción original para no alterar la comparación de fuentes.",
     findings: "Datos entre documentos que requieren revisión:", missing: "Campos no encontrados en la extracción actual:",
     containers: "Identificadores de contenedor que requieren comprobación:",
     noFindings: "Este borrador no contiene diferencias entre documentos ni incidencias de validación enumeradas.",
@@ -385,6 +389,7 @@ function createCorrectionEmailDraft(input: {
     copy.greeting,
     "",
     copy.intro,
+    copy.detailNote,
     "",
     ...(input.findings.length ? [
       copy.findings,
