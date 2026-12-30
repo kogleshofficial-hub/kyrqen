@@ -56,7 +56,7 @@ function normalize(value: string): string {
 
 function numberValue(value: string): number | null {
   const raw = value.trim();
-  const negative = /^\\(.*\\)$/.test(raw);
+  const negative = /^\(.*\)$/.test(raw);
   let cleaned = raw.replace(/[()]/g, "").replace(/[^0-9,.-]/g, "");
   if (!cleaned) return null;
 
@@ -74,10 +74,10 @@ function numberValue(value: string): number | null {
       : cleaned.replace(/,/g, "");
   } else if (dot >= 0) {
     const decimals = cleaned.length - dot - 1;
-    if (decimals > 2) cleaned = cleaned.replace(/\\./g, "");
+    if (decimals > 2) cleaned = cleaned.replace(/\./g, "");
   }
 
-  if (!/^-?\\d+(?:\\.\\d+)?$/.test(cleaned)) return null;
+  if (!/^-?\d+(?:\.\d+)?$/.test(cleaned)) return null;
   const parsed = Number(cleaned) * (negative ? -1 : 1);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -236,7 +236,7 @@ function compareAmount(
   if (creditAmount === null || invoiceAmount === null || creditAmount <= 0) {
     addCheck(checks, {
       code: "INVOICE_AMOUNT", label: "Credit amount vs commercial invoice",
-      status: "NOT_ASSESSED", message: "The amount format is not supported for a reliable numeric comparison (credit parsed: " + String(creditAmount) + "; invoice parsed: " + String(invoiceAmount) + ").",
+      status: "NOT_ASSESSED", message: "The amount format is not supported for a reliable numeric comparison.",
       creditValue: creditField, documentValue: invoice.value, sourceDocument: invoice.fileName
     });
     return;
