@@ -5,6 +5,7 @@ import { signOutAction } from "@/app/actions";
 import CarrierInvoiceAuditWorkbench from "@/components/CarrierInvoiceAuditWorkbench";
 import { createClient } from "@/lib/supabase/server";
 import { dynamicTable } from "@/lib/supabase/dynamic";
+import type { FinancialChargeRecord } from "@/lib/intelligence/carrier-invoice-audit";
 
 export const metadata: Metadata = { title: "Carrier invoice audit" };
 export const dynamic = "force-dynamic";
@@ -89,7 +90,7 @@ export default async function CarrierInvoiceAuditPage() {
           organizations={orgs as unknown as Record<string, unknown>[]}
           shipments={rows(shipmentResult.data)}
           documents={rows(documentResult.data)}
-          charges={queryError || historyLimitReached ? [] : rows(chargeResult.data)}
+          charges={queryError || historyLimitReached ? [] : rows<FinancialChargeRecord>(chargeResult.data)}
           historyLimitReached={historyLimitReached}
         />
       </section>
