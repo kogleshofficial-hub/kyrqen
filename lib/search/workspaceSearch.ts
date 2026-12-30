@@ -10,5 +10,5 @@ export function normalizeWorkspaceSearchTerm(value: unknown): string | null {
 }
 
 export function workspaceIlikePattern(term: string): string {
-  return "%" + term.replace(/[%\\]/g, "\\$&") + "%";
+  return "%" + term.replace(/[%_\\]/g, "\\$&") + "%";
 }
