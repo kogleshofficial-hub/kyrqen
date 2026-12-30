@@ -141,7 +141,8 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
         </div>
       ) : null}
 
-      {!props.historyLimitReached ? (\n      <section className="protection-section" aria-labelledby="invoice-audit-metrics">
+      {!props.historyLimitReached ? (
+      <section className="protection-section" aria-labelledby="invoice-audit-metrics">
         <div className="protection-heading">
           <div><div className="eyebrow">01 / RECORDED COST EVIDENCE</div><h2 id="invoice-audit-metrics">Carrier &amp; vendor invoice audit</h2></div>
           <span>{props.charges.length.toLocaleString("en-US")} charge row(s)</span>
@@ -153,6 +154,7 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
           <div className="metric-card"><span>Ambiguous matches</span><strong>{audit.summary.ambiguousMatches.toLocaleString("en-US")}</strong><small>No variance calculated</small></div>
         </div>
       </section>
+      ) : null}
 
       <section className="protection-section" aria-labelledby="charge-entry-title">
         <div className="protection-heading">
@@ -235,7 +237,8 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
         </div>
       </section>
 
-      {!props.historyLimitReached ? (\n      <section className="protection-section" aria-labelledby="invoice-comparisons-title">
+      {!props.historyLimitReached ? (
+      <section className="protection-section" aria-labelledby="invoice-comparisons-title">
         <div className="protection-heading">
           <div><div className="eyebrow">03 / VARIANCE REVIEW</div><h2 id="invoice-comparisons-title">Quote-to-invoice comparisons</h2></div>
           <span>Drafts only · no payment action</span>
@@ -323,6 +326,7 @@ export default function CarrierInvoiceAuditWorkbench(props: Props) {
           <div className="panel protection-empty">No charge ledger records are available in this workspace.</div>
         )}
       </section>
+      ) : null}
     </div>
   );
 }
