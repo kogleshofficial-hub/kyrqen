@@ -132,6 +132,7 @@ export async function POST(request: Request) {
     : [];
 
   const result = runCustomsPreflight({
+    sourceData: extracted,
     cargoDescription: extracted.cargo_description ?? shipment.cargo_description,
     countryOfOrigin: extracted.origin_country ?? specific.origin_country,
     destinationCountry: extracted.destination_country ?? null,
