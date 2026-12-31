@@ -298,3 +298,8 @@
   color: #1e40af;
   background: #eff6ff;
 }
+
+.kr-plan-card.is-featured .kr-plan-top > span {
+  color: #065f46;
+  background: #d1fae5;
+}
