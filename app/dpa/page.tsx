@@ -19,7 +19,7 @@ export default function DpaPage() {
       </PublicPageCard>
       <PublicPageCard>
         <h2>1. Parties and roles</h2>
-        <p>The customer would usually act as the controller, or equivalent business, for personal information in freight records. Kyrqen would act as a processor or service provider only when it handles that information on the customer's written instructions. The legal names and addresses of both parties still need to be added.</p>
+        <p>The customer would usually act as the controller, or equivalent business, for personal information in freight records. Kyrqen would act as a processor or service provider only when it handles that information on the customer&apos;s written instructions. The legal names and addresses of both parties still need to be added.</p>
       </PublicPageCard>
       <PublicPageCard>
         <h2>2. What processing covers</h2>

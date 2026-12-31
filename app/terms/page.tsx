@@ -31,11 +31,11 @@ export default function TermsPage() {
       </PublicPageCard>
       <PublicPageCard>
         <h2>4. Customer data and permission</h2>
-        <p>You must have the right to upload and process all information submitted to Kyrqen. Do not upload another party's private information or personal data without the required permission and legal safeguards.</p>
+        <p>You must have the right to upload and process all information submitted to Kyrqen. Do not upload another party&apos;s private information or personal data without the required permission and legal safeguards.</p>
       </PublicPageCard>
       <PublicPageCard>
         <h2>5. Fair use</h2>
-        <p>Do not try to access another organization's records, disrupt the service, bypass access rules, upload unlawful content or use Kyrqen as the only basis for a customs, safety or financial decision.</p>
+        <p>Do not try to access another organization&apos;s records, disrupt the service, bypass access rules, upload unlawful content or use Kyrqen as the only basis for a customs, safety or financial decision.</p>
       </PublicPageCard>
       <PublicPageCard>
         <h2>6. Beta status and future prices</h2>
