@@ -274,7 +274,7 @@ export default function HomePage() {
             <Link href="/dpa">DPA</Link>
             <Link href="/contact">Contact</Link>
           </nav>
-          <span className="kr-copyright">© {new Date().getFullYear()} Kyrqen</span>
+          <span className="kr-copyright">© 2027 Kyrqen</span>
         </div>
       </footer>
     </main>
