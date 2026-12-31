@@ -236,12 +236,12 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
         <div>
           <span className="kr-local-kicker">BROWSER-LOCAL FREIGHT CHECK</span>
           <h2 id="kr-local-check-title">{mode === "workspace" ? "Check a packet before you record it." : "Check the packet before it moves."}</h2>
-          <p>Extract selectable PDF text and run deterministic freight checks in this tab. No PDF is sent to Kyrqen's server by this local checker.</p>
+          <p>Extract selectable PDF text and run deterministic freight checks in this tab. No PDF is sent to Kyrqen&apos;s server by this local checker.</p>
         </div>
         <span className="kr-local-privacy"><span aria-hidden="true">●</span> YOUR PDF STAYS IN THIS BROWSER</span>
       </div>
 
-      <div className="kr-local-steps" aria-label="Kyrqen's three-step workflow">
+      <div className="kr-local-steps" aria-label="Kyrqen&apos;s three-step workflow">
         <div><b>1</b><strong>Drop Packet</strong></div>
         <span aria-hidden="true">→</span>
         <div><b>2</b><strong>Review Flags</strong></div>
@@ -331,7 +331,7 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
           </div>
         </div>
       ) : null}
-      <p className="kr-local-disclaimer">Local mode does not save to your workspace or send a correction. To create an auditable shipment record, use the authenticated workspace's separate upload, review and human approval steps.</p>
+      <p className="kr-local-disclaimer">Local mode does not save to your workspace or send a correction. To create an auditable shipment record, use the authenticated workspace&apos;s separate upload, review and human approval steps.</p>
     </section>
   );
 }
