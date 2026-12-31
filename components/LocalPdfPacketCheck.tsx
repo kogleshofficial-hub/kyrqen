@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import Link from "next/link";
 import { extractTextItems, getDocumentProxy } from "unpdf";
 import { analyzeFreightPacket, type FreightRuleFlag, type LocalEvidencePage, type LocalFreightDocument } from "@/lib/kyrqen-rules-engine";
 import {
@@ -12,7 +13,7 @@ import { runBrowserPdfOcr } from "@/lib/extraction/browserOcr";
 type CheckState =
   | { status: "idle" }
   | { status: "working"; message: string }
-  | { status: "done"; documents: LocalFreightDocument[]; flags: FreightRuleFlag[]; engineVersion: string; pagesWithText: number; totalPages: number }
+  | { status: "done"; documents: LocalFreightDocument[]; flags: FreightRuleFlag[]; engineVersion: string; activeRuleCount: number; pagesWithText: number; totalPages: number }
   | { status: "error"; message: string };
 
 type PresetId = "ocean" | "air" | "container";
@@ -96,6 +97,69 @@ const presetLabels: Array<{ id: PresetId; label: string }> = [
 
 function riskNote(flag: FreightRuleFlag) {
   return flag.risk.label;
+}
+
+type LocalCheckProgress = {
+  checksRun: number;
+  noFlagRuns: number;
+  currentStreak: number;
+  lastCheckDate: string | null;
+};
+
+const LOCAL_PROGRESS_KEY = "kyrqen:local-check-progress:v1";
+const LOCAL_PROGRESS_EVENT = "kyrqen:local-check-completed";
+
+function localDateKey(date: Date) {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
+function recordLocalCheckProgress(noFlagsAndFullText: boolean): LocalCheckProgress {
+  const now = new Date();
+  const today = localDateKey(now);
+  const previousDate = new Date(now);
+  previousDate.setDate(previousDate.getDate() - 1);
+  const yesterday = localDateKey(previousDate);
+  let previous: LocalCheckProgress = { checksRun: 0, noFlagRuns: 0, currentStreak: 0, lastCheckDate: null };
+
+  try {
+    const raw = window.localStorage.getItem(LOCAL_PROGRESS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<LocalCheckProgress>;
+      previous = {
+        checksRun: Number.isFinite(parsed.checksRun) ? Math.max(0, Number(parsed.checksRun)) : 0,
+        noFlagRuns: Number.isFinite(parsed.noFlagRuns) ? Math.max(0, Number(parsed.noFlagRuns)) : 0,
+        currentStreak: Number.isFinite(parsed.currentStreak) ? Math.max(0, Number(parsed.currentStreak)) : 0,
+        lastCheckDate: typeof parsed.lastCheckDate === "string" ? parsed.lastCheckDate : null
+      };
+    }
+  } catch {
+    // Local progress is optional. The document check itself remains independent of storage.
+  }
+
+  const nextStreak = previous.lastCheckDate === today
+    ? previous.currentStreak
+    : previous.lastCheckDate === yesterday
+      ? previous.currentStreak + 1
+      : 1;
+  const next: LocalCheckProgress = {
+    checksRun: previous.checksRun + 1,
+    noFlagRuns: previous.noFlagRuns + (noFlagsAndFullText ? 1 : 0),
+    currentStreak: nextStreak,
+    lastCheckDate: today
+  };
+
+  try {
+    window.localStorage.setItem(LOCAL_PROGRESS_KEY, JSON.stringify(next));
+  } catch {
+    // Browser privacy settings may block storage; progress then remains session-only.
+  }
+  window.dispatchEvent(new CustomEvent(LOCAL_PROGRESS_EVENT, { detail: next }));
+  return next;
+}
+
+async function keepFeedbackVisibleFor400ms(startedAt: number) {
+  const remaining = 400 - (Date.now() - startedAt);
+  if (remaining > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, remaining));
 }
 
 function makeDocumentId(index: number, file: File) {
@@ -185,6 +249,7 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
   ), [state, selectedFlagId]);
 
   async function runCheck(files: File[]) {
+    const startedAt = Date.now();
     const usable = files.filter((file) => file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf");
     if (!usable.length) {
       setState({ status: "error", message: "Choose one or more PDF files to check." });
@@ -198,8 +263,10 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
         total + document.pages.filter((page) => page.lines.some((line) => line.text.trim().length > 0)).length
       ), 0);
       const totalPages = documents.reduce((total, document) => total + document.pages.length, 0);
+      await keepFeedbackVisibleFor400ms(startedAt);
       setSelectedFlagId(result.flags[0]?.id ?? null);
-      setState({ status: "done", documents, flags: result.flags, engineVersion: result.version, pagesWithText, totalPages });
+      recordLocalCheckProgress(result.flags.length === 0 && pagesWithText > 0 && pagesWithText === totalPages);
+      setState({ status: "done", documents, flags: result.flags, engineVersion: result.version, activeRuleCount: result.activeRuleCount, pagesWithText, totalPages });
       if (inputRef.current) inputRef.current.value = "";
     } catch (error) {
       setState({
@@ -209,15 +276,20 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
     }
   }
 
-  function loadPreset(id: PresetId) {
+  async function loadPreset(id: PresetId) {
+    const startedAt = Date.now();
+    setSelectedFlagId(null);
+    setState({ status: "working", message: "Running the selected sample through the local rules…" });
+    await keepFeedbackVisibleFor400ms(startedAt);
     const documents = samplePackets[id];
     const result = analyzeFreightPacket(documents);
-    setSelectedFlagId(result.flags[0]?.id ?? null);
     const pagesWithText = documents.reduce((total, document) => (
       total + document.pages.filter((page) => page.lines.some((line) => line.text.trim().length > 0)).length
     ), 0);
     const totalPages = documents.reduce((total, document) => total + document.pages.length, 0);
-    setState({ status: "done", documents, flags: result.flags, engineVersion: result.version, pagesWithText, totalPages });
+    setSelectedFlagId(result.flags[0]?.id ?? null);
+    recordLocalCheckProgress(result.flags.length === 0 && pagesWithText > 0 && pagesWithText === totalPages);
+    setState({ status: "done", documents, flags: result.flags, engineVersion: result.version, activeRuleCount: result.activeRuleCount, pagesWithText, totalPages });
   }
 
   function onFilesChanged(event: ChangeEvent<HTMLInputElement>) {
@@ -231,7 +303,7 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
   }
 
   return (
-    <section className={"kr-local-check " + (mode === "workspace" ? "is-workspace" : "is-public")} aria-labelledby="kr-local-check-title">
+    <section id="local-packet-check" className={"kr-local-check " + (mode === "workspace" ? "is-workspace" : "is-public")} aria-labelledby="kr-local-check-title">
       <div className="kr-local-check-top">
         <div>
           <span className="kr-local-kicker">BROWSER-LOCAL FREIGHT CHECK</span>
@@ -272,7 +344,7 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
 
       <div className="kr-local-presets" aria-label="Try a sample check">
         {presetLabels.map((preset) => (
-          <button key={preset.id} type="button" onClick={() => loadPreset(preset.id)}>{preset.label}</button>
+          <button key={preset.id} type="button" disabled={state.status === "working"} onClick={() => void loadPreset(preset.id)}>{preset.label}</button>
         ))}
       </div>
 
@@ -288,7 +360,11 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
       </div>
 
       {state.status === "working" ? (
-        <p className="kr-local-state" role="status">{state.message}</p>
+        <div className="kr-local-scan-feedback" role="status" aria-live="polite">
+          <span className="kr-local-scan-indicator" aria-hidden="true" />
+          <div><strong>{state.message}</strong><span>Checking ISO 6346 · verifying weights · cross-checking Incoterms</span></div>
+          <span className="kr-local-scan-local">LOCAL</span>
+        </div>
       ) : null}
       {state.status === "error" ? (
         <p className="kr-local-state is-error" role="alert">{state.message}</p>
@@ -297,8 +373,20 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
       {state.status === "done" ? (
         <div className="kr-local-results" aria-live="polite">
           <div className="kr-local-result-heading">
-            <div><span className="kr-local-kicker">LOCAL RULE ENGINE · v{state.engineVersion}</span><strong>{state.flags.length ? state.flags.length + " findings need review" : state.pagesWithText === 0 ? "No selectable text found in these PDFs" : "No configured rules flagged the extracted text"}</strong></div>
-            <span className={state.flags.length || state.pagesWithText === 0 ? "kr-local-status is-review" : "kr-local-status is-clear"}>{state.flags.length ? "REVIEW" : state.pagesWithText === 0 ? "TEXT NEEDED" : "NO FLAGS"}</span>
+            <div><span className="kr-local-kicker">LOCAL RULE ENGINE · v{state.engineVersion}</span><strong>{state.flags.length ? state.flags.length + " finding" + (state.flags.length === 1 ? "" : "s") + " need operator review" : state.pagesWithText === 0 ? "No selectable text found in these PDFs" : "No configured flags were raised in the readable text"}</strong></div>
+            <span className={state.flags.length || state.pagesWithText === 0 || state.pagesWithText < state.totalPages ? "kr-local-status is-review" : "kr-local-status is-clear"}>{state.flags.length ? "REVIEW" : state.pagesWithText === 0 ? "TEXT NEEDED" : state.pagesWithText < state.totalPages ? "PARTIAL" : "NO FLAGS"}</span>
+          </div>
+          <div className={"kr-local-outcome" + (state.flags.length || state.pagesWithText === 0 || state.pagesWithText < state.totalPages ? " is-review" : " is-clear")}>
+            <strong>{state.flags.length
+              ? state.flags.length + " finding" + (state.flags.length === 1 ? "" : "s") + " caught in the available source text"
+              : state.pagesWithText === 0
+                ? "Readable text is needed before this packet can be assessed"
+                : state.pagesWithText < state.totalPages
+                  ? "Some pages still need review"
+                  : state.activeRuleCount + " rule definitions evaluated · no configured flags raised"}</strong>
+            <span>{state.flags.length
+              ? "Open each finding, inspect its cited source line and confirm the authoritative value with the document owner."
+              : "A no-flag result is not shipment approval, customs clearance or proof that the source documents are complete or genuine."}</span>
           </div>
           {state.pagesWithText === 0 ? (
             <p className="kr-local-state is-error" role="alert">No readable text was extracted. Enable local OCR for scanned pages or verify the original PDF manually. This packet cannot be marked clear.</p>
@@ -335,6 +423,12 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
               <p className="kr-local-footnote">No flags means no configured rule fired on the readable text. It is not customs clearance, a dangerous-goods classification or proof that the source document is genuine. Blank or image-only pages still require manual inspection or local OCR.</p>
             </div>
           </div>
+          {mode === "public" ? (
+            <div className="kr-local-save-bridge">
+              <div><strong>Need an auditable workspace record?</strong><span>This browser-local check does not upload or save the PDF. Upload it separately after creating your free workspace.</span></div>
+              <Link href="/signup">Create a free workspace to save an approved record →</Link>
+            </div>
+          ) : null}
         </div>
       ) : null}
       <p className="kr-local-disclaimer">Local mode does not save to your workspace or send a correction. To create an auditable shipment record, use the authenticated workspace&apos;s separate upload, review and human approval steps.</p>
