@@ -379,7 +379,6 @@ function uniqueSources(values: SourceRecord[]): SourceRecord[] {
 export function analyzeFreightPacket(documents: LocalFreightDocument[]): FreightRulesResult {
   const flags: FreightRuleFlag[] = [];
   const records = flattenDocuments(documents);
-  const byDoc = (kind: FreightDocumentKind) => records.filter((record) => record.doc.kind === kind);
 
   // 01–02: ISO 6346 container identification and check digit.
   const containers = extractContainers(records);
