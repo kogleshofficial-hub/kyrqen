@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { BillingMode } from "@/lib/billing/config";
-import { estimateOperationalValue } from "@/lib/intelligence/roi-estimate";
+import { calculatePacketPlanPrice, estimateOperationalValue } from "@/lib/intelligence/roi-estimate";
 
 function currency(value: number): string {
   return new Intl.NumberFormat("en-US", {
@@ -22,14 +22,20 @@ function number(value: number, digits = 1): string {
 export default function PricingExperience({ billingMode }: { billingMode: BillingMode }) {
   const [annual, setAnnual] = useState(true);
   const [packetCount, setPacketCount] = useState(300);
-  const [minutesPerPacket, setMinutesPerPacket] = useState(25);
-  const [hourlyCost, setHourlyCost] = useState(18);
-  const [monthlyExposure, setMonthlyExposure] = useState(1200);
-  const [timeReduction, setTimeReduction] = useState(65);
-  const [exposureReduction, setExposureReduction] = useState(50);
+  const [minutesPerPacket, setMinutesPerPacket] = useState(0);
+  const [hourlyCost, setHourlyCost] = useState(0);
+  const [monthlyExposure, setMonthlyExposure] = useState(0);
+  const [timeReduction, setTimeReduction] = useState(0);
+  const [exposureReduction, setExposureReduction] = useState(0);
 
   const growthPrice = annual ? 290 : 390;
   const enterprisePrice = annual ? 1190 : 1490;
+  const growthMonthlyPrice = calculatePacketPlanPrice({
+    packetCount,
+    includedPackets: 300,
+    baseMonthlyPrice: growthPrice,
+    overagePricePerPacket: 1.2
+  });
   const estimate = useMemo(() => estimateOperationalValue({
     packetCount,
     minutesPerPacket,
@@ -37,15 +43,15 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
     workloadReductionPercent: timeReduction,
     monthlyExposure,
     exposureReductionPercent: exposureReduction,
-    plannedPlanPrice: growthPrice
-  }), [packetCount, minutesPerPacket, hourlyCost, timeReduction, monthlyExposure, exposureReduction, growthPrice]);
+    plannedPlanPrice: growthMonthlyPrice
+  }), [packetCount, minutesPerPacket, hourlyCost, timeReduction, monthlyExposure, exposureReduction, growthMonthlyPrice]);
 
   const grossModeledSavings = estimate.laborValue + estimate.exposureValue;
   const conservativeNet = Math.trunc(estimate.netModeledValue);
   const displayedGrossSavings = Math.trunc(grossModeledSavings);
   const displayedLaborValue = Math.trunc(estimate.laborValue);
   const displayedExposureValue = displayedGrossSavings - displayedLaborValue;
-  const netMultiple = growthPrice > 0 ? estimate.netModeledValue / growthPrice : 0;
+  const netMultiple = growthMonthlyPrice > 0 ? Math.abs(estimate.netModeledValue) / growthMonthlyPrice : 0;
   const betaMessage = billingMode === "beta"
     ? "Global Beta is 100% free today. No credit card is required and no payment is collected."
     : "Current Global Beta access remains free. Paid billing is not activated by this pricing preview.";
@@ -57,8 +63,8 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
       subtitle: "Catch typos on your own invoices and packing lists before your cargo reaches the port.",
       wasPrice: null,
       price: "$0",
-      period: "/ month · forever",
-      note: "Free for up to 25 packets every month.",
+      period: "/ month",
+      note: "Planned $0 tier for up to 25 packets every month.",
       items: [
         "25 shipment packets / month (B/L, Invoice & Packing List)",
         "Instant ISO 6346 container check-digit verification",
@@ -66,14 +72,14 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
         "1-click supplier correction email drafts in English, Malay, Mandarin and Spanish",
         "1 user seat · Human sign-off audit trail"
       ],
-      cta: "Start Free Forever →",
+      cta: "Try Global Beta →",
       href: "/signup",
       featured: false
     },
     {
       name: "Growth Forwarder",
       audience: "For freight forwarders and NVOCC teams handling daily shipment packets.",
-      subtitle: "Stop costly port holds and customs amendment fees across your daily operations team.",
+      subtitle: "Help your team find and resolve document discrepancies before carrier cut-off.",
       wasPrice: "$490",
       price: currency(growthPrice),
       period: "/ month",
@@ -161,27 +167,27 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
 
       <section className="kr-roi-panel" aria-labelledby="kr-roi-heading">
         <div className="kr-roi-heading">
-          <div><span className="kr-label">KYRQEN ROI CALCULATOR</span><h3 id="kr-roi-heading">What could your team get back each month?</h3></div>
-          <p>Start with a realistic example, then replace every assumption with your team&apos;s actual operating figures.</p>
+          <div><span className="kr-label">KYRQEN ROI CALCULATOR</span><h3 id="kr-roi-heading">Model your team&apos;s monthly operating scenario.</h3></div>
+          <p>Enter your own figures. Time and exposure reduction assumptions both start at zero; Kyrqen does not supply a savings benchmark.</p>
         </div>
         <div className="kr-roi-form">
           <label className="kr-roi-field kr-roi-volume"><span>PACKETS PER MONTH</span><strong>{packetCount.toLocaleString("en-US")}</strong><input type="range" min="25" max="2000" step="25" value={packetCount} onChange={(event) => setPacketCount(Number(event.target.value))}/><small>25 <span>2,000</span></small></label>
-          <label className="kr-roi-field"><span>MANUAL CHECKING TIME / PACKET</span><strong>{minutesPerPacket} mins</strong><input type="range" min="5" max="60" step="1" value={minutesPerPacket} onChange={(event) => setMinutesPerPacket(Number(event.target.value))}/><small>5 mins <span>60 mins</span></small></label>
+          <label className="kr-roi-field"><span>MANUAL CHECKING TIME / PACKET</span><strong>{minutesPerPacket} mins</strong><input type="range" min="0" max="60" step="1" value={minutesPerPacket} onChange={(event) => setMinutesPerPacket(Number(event.target.value))}/><small>0 mins <span>60 mins</span></small></label>
           <label className="kr-roi-field"><span>OPERATIONS CLERK COST (USD / HR)</span><input type="number" min="0" max="1000" step="1" value={hourlyCost} onChange={(event) => setHourlyCost(Math.min(1000, Math.max(0, Number(event.target.value) || 0)))}/></label>
           <label className="kr-roi-field"><span>MONTHLY AMENDMENT / DEMURRAGE EXPOSURE (USD)</span><input type="number" min="0" max="10000000" step="50" value={monthlyExposure} onChange={(event) => setMonthlyExposure(Math.min(10000000, Math.max(0, Number(event.target.value) || 0)))}/></label>
-          <label className="kr-roi-field"><span>ASSUMED TIME SAVED</span><strong>{timeReduction}%</strong><input type="range" min="30" max="85" step="5" value={timeReduction} onChange={(event) => setTimeReduction(Number(event.target.value))}/><small>30% <span>85%</span></small></label>
-          <label className="kr-roi-field"><span>ASSUMED HOLD / DISCREPANCY FEES PREVENTED</span><strong>{exposureReduction}%</strong><input type="range" min="20" max="80" step="5" value={exposureReduction} onChange={(event) => setExposureReduction(Number(event.target.value))}/><small>20% <span>80%</span></small></label>
+          <label className="kr-roi-field"><span>ASSUMED TIME SAVED</span><strong>{timeReduction}%</strong><input type="range" min="0" max="85" step="5" value={timeReduction} onChange={(event) => setTimeReduction(Number(event.target.value))}/><small>0% <span>85%</span></small></label>
+          <label className="kr-roi-field"><span>ASSUMED HOLD / DISCREPANCY FEES PREVENTED</span><strong>{exposureReduction}%</strong><input type="range" min="0" max="80" step="5" value={exposureReduction} onChange={(event) => setExposureReduction(Number(event.target.value))}/><small>0% <span>80%</span></small></label>
         </div>
         <div className="kr-roi-results kr-roi-results-impact">
-          <div><span>HOURS SAVED EVERY MONTH</span><strong>{number(estimate.hoursReleased, 0)} hrs / mo</strong><small>{number(estimate.hoursReleased / 40, 1)} full 40-hour work weeks returned to your team.</small></div>
-          <div><span>LABOR + HOLD FEES SAVED</span><strong className="kr-roi-positive">+{currency(displayedGrossSavings)} / mo</strong><small>{currency(displayedLaborValue)} modeled labor value + {currency(displayedExposureValue)} modeled exposure reduction.</small></div>
-          <div><span>KYRQEN GROWTH FOUNDER RATE</span><strong>{currency(growthPrice)} / mo</strong><small>$0 due today during Global Beta.</small></div>
+          <div><span>HOURS RELEASED UNDER YOUR ASSUMPTION</span><strong>{number(estimate.hoursReleased, 0)} hrs / mo</strong><small>{number(estimate.hoursReleased / 40, 1)} full 40-hour work weeks.</small></div>
+          <div><span>MODELED LABOR + EXPOSURE VALUE</span><strong>{currency(displayedGrossSavings)} / mo</strong><small>{currency(displayedLaborValue)} modeled labor value + {currency(displayedExposureValue)} modeled exposure reduction.</small></div>
+          <div><span>PLANNED MONTHLY COST AT THIS VOLUME</span><strong>{currency(growthMonthlyPrice)} / mo</strong><small>{currency(growthPrice)} base includes 300 packets; +$1.20 per additional packet. $0 due today during Beta.</small></div>
         </div>
-        <div className="kr-roi-total kr-roi-total-positive">
-          <div><span className="kr-label">NET MONTHLY SAVINGS AFTER PLAN COST</span><strong>{conservativeNet >= 0 ? "+" : "−"}{currency(Math.abs(conservativeNet))} / month {conservativeNet >= 0 ? "saved" : "net cost"}</strong><small>{netMultiple.toFixed(1)}x net savings relative to the displayed Growth plan price.</small></div>
-          <p>Catching one container check-digit error or weight mismatch before carrier cut-off may offset a meaningful part of a month&apos;s cost. Actual outcomes depend on your shipment mix, staff workflow and carrier charges.</p>
+        <div className={"kr-roi-total " + (conservativeNet >= 0 ? "kr-roi-total-positive" : "kr-roi-total-neutral")}>
+          <div><span className="kr-label">NET MODELED VALUE AFTER PLAN COST</span><strong>{conservativeNet >= 0 ? "+" : "−"}{currency(Math.abs(conservativeNet))} / month {conservativeNet >= 0 ? "modeled value" : "net cost"}</strong><small>{netMultiple.toFixed(1)}x {conservativeNet >= 0 ? "modeled net value" : "of the plan price remains uncovered"}.</small></div>
+          <p>Any time or exposure reduction is an assumption, not a measured Kyrqen result. Validate estimates in a real pilot using your own payroll records, shipment history and carrier charges.</p>
         </div>
-        <p className="kr-roi-transparency">Illustrative scenario, not a guaranteed saving or measured Kyrqen result. Adjust the sliders and clerk costs above using your team&apos;s real packet volume and local costs. Current Global Beta access is $0.</p>
+        <p className="kr-roi-transparency">Illustrative calculation only. Replace every input with your own operating data. Global Beta remains $0 and this calculator does not activate a paid subscription.</p>
       </section>
 
       <section className="kr-risk-section" aria-labelledby="kr-risk-heading">

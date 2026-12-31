@@ -724,3 +724,15 @@
   .kr-roi-results-impact { grid-template-columns: 1fr; }
   .kr-roi-results-impact > div { min-height: 0; }
 }
+
+
+/* Neutral ROI state for zero-default or net-cost scenarios. */
+.kr-roi-total-neutral {
+  align-items: center;
+  border-color: rgba(148,163,184,.25);
+  background: rgba(148,163,184,.045);
+}
+.kr-roi-total-neutral .kr-label { color: #cbd5e1; }
+.kr-roi-total-neutral > div > strong { color: #e2e8f0; font-size: clamp(24px,3.2vw,36px); }
+.kr-roi-total-neutral > div > small,
+.kr-roi-total-neutral p { color: #a3afbd; }
