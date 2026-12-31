@@ -43,7 +43,7 @@ export default function WorkspaceNavigation() {
   const [context, setContext] = useState<OperationsCopilotContext | null>(null);
   const [contextError, setContextError] = useState("");
 
-  const isWorkspace = pathname === "/dashboard" || pathname.startsWith("/workspace");
+  const isWorkspace = pathname === "/dashboard" || pathname.startsWith("/dashboard/") || pathname.startsWith("/workspace");
   const contextLoading = isWorkspace && !context && !contextError;
 
   useEffect(() => {
