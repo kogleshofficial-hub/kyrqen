@@ -78,8 +78,8 @@ export default function HomePage() {
         <div className="kr-container kr-hero-grid">
           <div className="kr-hero-copy">
             <p className="kr-eyebrow"><span className="kr-eyebrow-line" /> GLOBAL TRADE DOCUMENT VERIFICATION · OCEAN, AIR &amp; CUSTOMS PACKETS</p>
-            <h1 id="kr-hero-title">Catch shipment mismatches <em>before the vessel sails.</em></h1>
-            <p className="kr-hero-lede">Drop your Bill of Lading, Commercial Invoice, Packing List or Air Waybill. Kyrqen checks container digits, weights, seals and Incoterms directly in your browser in seconds. No cloud upload is required in Local Mode.</p>
+            <h1 id="kr-hero-title">Catch shipping mistakes <em>before the vessel sails.</em></h1>
+            <p className="kr-hero-lede">Drop your Bill of Lading, Invoice, Packing List, or Air Waybill. Kyrqen checks container numbers, weights, seals, and freight terms right in your browser in seconds. In Free Local Mode, your files stay on your device.</p>
             <div className="kr-hero-actions">
               <Link className="kr-button kr-button-primary kr-button-large" href="/signup">Start free workspace <Arrow /></Link>
               <a className="kr-button kr-button-secondary kr-button-large" href="#interactive-workbench">Launch interactive sample <span aria-hidden="true">↓</span></a>
@@ -167,7 +167,7 @@ export default function HomePage() {
               <span className="kr-ledger-status"><i /> LIVE BENCHMARK IN PROGRESS</span>
             </div>
             <div className="kr-rule-engine-proof">
-              <strong>24 deterministic rule checks available</strong>
+              <strong>25 deterministic rule checks available</strong>
               <span>ISO 6346 · IATA Mod-7 · UN/LOCODE syntax · Incoterms · VGM tolerance · seals · weights · packages · dates · HS codes</span>
             </div>
             <p>Checks run locally on extracted text. Official registry membership, contract interpretation and dangerous-goods classification still require source review. Audited pilot packet counts will publish as design-partner benchmarks complete.</p>

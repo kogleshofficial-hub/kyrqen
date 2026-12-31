@@ -431,11 +431,11 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               ))}
             </select>
             <div className="upload-step-tracker" aria-label="Three-step packet workflow">
-              <div className="upload-step is-current"><span>1</span><strong>Drop Packet</strong><small>B/L · Invoice · Packing List · AWB</small></div>
+              <div className="upload-step is-current"><span>1</span><strong>Drop files</strong><small>B/L · Invoice · Packing List · AWB</small></div>
               <i aria-hidden="true">→</i>
-              <div className="upload-step"><span>2</span><strong>Review Flags</strong><small>Container · AWB · Weight · Terms</small></div>
+              <div className="upload-step"><span>2</span><strong>Review flags</strong><small>Container · AWB · Weight · Terms</small></div>
               <i aria-hidden="true">→</i>
-              <div className="upload-step"><span>3</span><strong>Approve &amp; Send</strong><small>Authorized human sign-off</small></div>
+              <div className="upload-step"><span>3</span><strong>Approve &amp; send</strong><small>Authorized human sign-off</small></div>
             </div>
             <div className="upload-drop-actions">
               <label

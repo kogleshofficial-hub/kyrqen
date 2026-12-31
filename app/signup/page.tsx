@@ -10,10 +10,10 @@ export default async function SignupPage({searchParams}:{searchParams:Promise<{p
  return <main className="auth-shell">
   <Link className="wordmark auth-brand" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
   <section className="auth-card">
-   <div className="eyebrow">CREATE YOUR ACCESS</div><h1>Build your workspace.</h1>
+   <div className="eyebrow">CREATE YOUR ACCESS</div><h1>Create your workspace.</h1>
    <p className="auth-intro">Create an account, verify your email and establish your organization&apos;s private operating space.</p>
    <div className="auth-beta-banner" role="note">
-    <strong>100% Free During Global Beta — No Credit Card Required</strong>
+    <strong>100% Free During Global Beta. No Credit Card Required.</strong>
     <span>No payment details are requested and no paid plan is activated. Your selected plan is an expression of interest only.</span>
    </div>
    {planLabel?<p className="form-success">Selected interest: {planLabel}. This does not activate paid billing or change workspace permissions.</p>:null}

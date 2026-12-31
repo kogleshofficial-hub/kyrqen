@@ -68,8 +68,8 @@ export type FreightRuleFlag = {
 
 export type FreightRulesResult = {
   engine: "kyrqen-local-rules";
-  version: "1.0.0";
-  activeRuleCount: 24;
+  version: "1.1.0";
+  activeRuleCount: 25;
   documentCount: number;
   flags: FreightRuleFlag[];
   status: "clear" | "review_required";
@@ -108,6 +108,45 @@ type FieldValue = {
   source: SourceRecord;
 };
 
+type CarrierChargeValue = {
+  charge: string;
+  currency: string;
+  amount: number;
+  side: "quote" | "billed";
+  reference: string | null;
+  source: SourceRecord;
+};
+
+function extractCarrierCharges(records: SourceRecord[]): CarrierChargeValue[] {
+  const pattern = /\b(QUOTE(?:D)?|BILLED|INVOICE|CHARGED)\s+(OCEAN\s+FREIGHT|THC|BAF|SEAL\s+FEE|DOC(?:UMENT)?\s+FEE)\s*[:#=]?\s*(USD|RM|MYR|EUR)\s*([0-9][0-9,]*(?:\.\d{1,2})?)\b/gi;
+  const values: CarrierChargeValue[] = [];
+  const documentReferences = new Map<string, string | null>();
+  for (const source of records) {
+    if (!documentReferences.has(source.doc.id)) {
+      const documentText = source.doc.pages.flatMap((page) => page.lines.map((line) => line.text)).join(" ");
+      const referenceMatch = documentText.match(/\bBOOKING(?:\s+(?:NO|NUMBER|REF|REFERENCE))?\s*[:#=-]?\s*([A-Z0-9][A-Z0-9/-]{2,})\b/i);
+      documentReferences.set(
+        source.doc.id,
+        referenceMatch?.[1] ? referenceMatch[1].toUpperCase().replace(/[^A-Z0-9]/g, "") : null
+      );
+    }
+    const reference = documentReferences.get(source.doc.id) ?? null;
+    for (const match of source.line.text.matchAll(pattern)) {
+      const side: CarrierChargeValue["side"] = /^QUOTE/i.test(match[1]) ? "quote" : "billed";
+      const amount = Number(match[4].replace(/,/g, ""));
+      if (!Number.isFinite(amount) || amount < 0) continue;
+      values.push({
+        charge: match[2].toUpperCase().replace(/\s+/g, " "),
+        currency: match[3].toUpperCase() === "RM" ? "MYR" : match[3].toUpperCase(),
+        amount,
+        side,
+        reference,
+        source
+      });
+    }
+  }
+  return values;
+}
 const CARRIER_RISK: RuleRisk = {
   label: "Potential $100–$150 carrier amendment fee",
   detail: "Illustrative carrier amendment exposure. Actual charges depend on the carrier, contract and booking.",
@@ -146,7 +185,8 @@ export const KYRQEN_RULE_CATALOG = [
   { code: "DG_SUPPORTING_DOC", label: "Dangerous-goods document reference" },
   { code: "HS_FORMAT", label: "HS code structure" },
   { code: "HS_CROSS_DOCUMENT", label: "Cross-document HS code consistency" },
-  { code: "INVOICE_REFERENCE", label: "Invoice reference consistency" }
+  { code: "INVOICE_REFERENCE", label: "Invoice reference consistency" },
+  { code: "CARRIER_CHARGE_VARIANCE", label: "Quoted versus billed carrier charges" }
 ] as const;
 
 const INCOTERMS = new Set([
@@ -572,9 +612,94 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
     makeFlag(flags, "INVOICE_REFERENCE", "amber", "Invoice references differ across the packet", "The detected invoice references do not match exactly after punctuation normalization. Confirm that the certificate/consignment note belongs to this invoice and shipment.", referenceMismatch, CUSTOMS_RISK);
   }
 
+  // 25: Compare only clearly labelled quote and billed lines in the same currency.
+  const carrierCharges = extractCarrierCharges(records);
+  const carrierGroups = new Map<string, CarrierChargeValue[]>();
+  const missingCarrierReferenceLines: SourceRecord[] = [];
+  for (const item of carrierCharges) {
+    if (!item.reference) {
+      missingCarrierReferenceLines.push(item.source);
+      continue;
+    }
+    const key = item.reference + "|" + item.charge + "|" + item.currency;
+    const group = carrierGroups.get(key) ?? [];
+    group.push(item);
+    carrierGroups.set(key, group);
+  }
+  const carrierOverages: Array<{ quote: CarrierChargeValue; billed: CarrierChargeValue; difference: number }> = [];
+  const ambiguousCarrierLines: SourceRecord[] = [];
+  const unmatchedCarrierLines: SourceRecord[] = [];
+  for (const group of carrierGroups.values()) {
+    const quotes = group.filter((item) => item.side === "quote");
+    const billed = group.filter((item) => item.side === "billed");
+    if (!quotes.length || !billed.length) {
+      unmatchedCarrierLines.push(...group.map((item) => item.source));
+      continue;
+    }
+    if (quotes.length !== 1 || billed.length !== 1) {
+      ambiguousCarrierLines.push(...group.map((item) => item.source));
+      continue;
+    }
+    const difference = billed[0].amount - quotes[0].amount;
+    if (difference > 0.01) carrierOverages.push({ quote: quotes[0], billed: billed[0], difference });
+  }
+  if (missingCarrierReferenceLines.length) {
+    makeFlag(
+      flags,
+      "CARRIER_CHARGE_VARIANCE",
+      "amber",
+      "Carrier booking reference is missing",
+      "A quote or billed charge has no clear booking reference. Kyrqen did not compare it with another shipment.",
+      missingCarrierReferenceLines,
+      CARRIER_RISK
+    );
+  }
+  if (unmatchedCarrierLines.length) {
+    makeFlag(
+      flags,
+      "CARRIER_CHARGE_VARIANCE",
+      "amber",
+      "Carrier charge has no matching quote or invoice line",
+      "No opposite-side charge with the same booking reference, charge name and currency was found. Check the packet before comparing amounts.",
+      unmatchedCarrierLines,
+      CARRIER_RISK
+    );
+  }
+  if (ambiguousCarrierLines.length) {
+    makeFlag(
+      flags,
+      "CARRIER_CHARGE_VARIANCE",
+      "amber",
+      "Carrier charge lines need a manual match",
+      "More than one quote or billed line uses the same charge name and currency. Kyrqen did not guess which amounts belong together.",
+      ambiguousCarrierLines,
+      CARRIER_RISK
+    );
+  }
+  if (carrierOverages.length) {
+    const currencies = new Set(carrierOverages.map((item) => item.quote.currency));
+    const overageText = carrierOverages.map((item) =>
+      item.quote.charge + ": quoted " + item.quote.currency + " " + item.quote.amount.toFixed(2)
+      + ", billed " + item.billed.amount.toFixed(2)
+      + ", difference " + item.difference.toFixed(2)
+    ).join("; ");
+    const totalText = currencies.size === 1
+      ? " Total potential overage: " + carrierOverages.reduce((total, item) => total + item.difference, 0).toFixed(2) + " " + carrierOverages[0].quote.currency + "."
+      : " Differences are shown separately by currency; no mixed-currency total was calculated.";
+    makeFlag(
+      flags,
+      "CARRIER_CHARGE_VARIANCE",
+      "red",
+      "Carrier invoice is above the recorded quote",
+      overageText + "." + totalText + " Confirm the quote validity, billing units, taxes and accessorial terms before disputing.",
+      carrierOverages.flatMap((item) => [item.quote.source, item.billed.source]),
+      CARRIER_RISK
+    );
+  }
+
   return {
     engine: "kyrqen-local-rules",
-    version: "1.0.0",
+    version: "1.1.0",
     activeRuleCount: KYRQEN_RULE_CATALOG.length,
     documentCount: documents.length,
     flags,
