@@ -243,6 +243,9 @@ function respondTo(prompt: string, context: OperationsCopilotContext) {
   }
 
   const lower = prompt.toLowerCase();
+  if (lower.includes("check a master awb") || lower.includes("check an awb") || lower.includes("check awb")) {
+    return "Paste the complete 11-digit Master Air Waybill number, including its 3-digit airline prefix. Kyrqen will calculate the serial-number Mod-7 check digit locally. House AWB references use a different forwarder-defined format.";
+  }
   if (lower.includes("whatsapp") || lower.includes("wechat") || lower.includes("chat message")) {
     return "A concise four-language WhatsApp / WeChat correction draft is ready below. Choose a language, review the source details and copy it. The message is not sent.";
   }
