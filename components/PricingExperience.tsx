@@ -5,8 +5,6 @@ import Link from "next/link";
 import type { BillingMode } from "@/lib/billing/config";
 import { estimateOperationalValue } from "@/lib/intelligence/roi-estimate";
 
-type PlanChoice = "starter" | "growth" | "enterprise";
-
 function currency(value: number): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -162,7 +160,7 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
       <section className="kr-roi-panel" aria-labelledby="kr-roi-heading">
         <div className="kr-roi-heading">
           <div><span className="kr-label">KYRQEN ROI CALCULATOR</span><h3 id="kr-roi-heading">What could your team get back each month?</h3></div>
-          <p>Start with a realistic example, then replace every assumption with your team's actual operating figures.</p>
+          <p>Start with a realistic example, then replace every assumption with your team&apos;s actual operating figures.</p>
         </div>
         <div className="kr-roi-form">
           <label className="kr-roi-field kr-roi-volume"><span>PACKETS PER MONTH</span><strong>{packetCount.toLocaleString("en-US")}</strong><input type="range" min="25" max="2000" step="25" value={packetCount} onChange={(event) => setPacketCount(Number(event.target.value))}/><small>25 <span>2,000</span></small></label>
@@ -179,9 +177,9 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
         </div>
         <div className="kr-roi-total kr-roi-total-positive">
           <div><span className="kr-label">NET MONTHLY SAVINGS AFTER PLAN COST</span><strong>{conservativeNet >= 0 ? "+" : "−"}{currency(Math.abs(conservativeNet))} / month {conservativeNet >= 0 ? "saved" : "net cost"}</strong><small>{netMultiple.toFixed(1)}x net savings relative to the displayed Growth plan price.</small></div>
-          <p>Catching one container check-digit error or weight mismatch before carrier cut-off may offset a meaningful part of a month's cost. Actual outcomes depend on your shipment mix, staff workflow and carrier charges.</p>
+          <p>Catching one container check-digit error or weight mismatch before carrier cut-off may offset a meaningful part of a month&apos;s cost. Actual outcomes depend on your shipment mix, staff workflow and carrier charges.</p>
         </div>
-        <p className="kr-roi-transparency">Illustrative scenario, not a guaranteed saving or measured Kyrqen result. Adjust the sliders and clerk costs above using your team's real packet volume and local costs. Current Global Beta access is $0.</p>
+        <p className="kr-roi-transparency">Illustrative scenario, not a guaranteed saving or measured Kyrqen result. Adjust the sliders and clerk costs above using your team&apos;s real packet volume and local costs. Current Global Beta access is $0.</p>
       </section>
 
       <section className="kr-risk-section" aria-labelledby="kr-risk-heading">
@@ -199,7 +197,7 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
           <details><summary>Is Kyrqen really free right now?</summary><p>Yes. Global Beta access is currently free. No credit card is required and no payment is collected. The prices on this page are planned future prices, not an active charge.</p></details>
           <details><summary>What happens when Global Beta ends?</summary><p>Before paid plans launch, Kyrqen will confirm the final plan terms. The planned Founder terms let eligible Early Beta users retain their locked rate for the life of a continuously active paid subscription. You can move to the $0 Starter tier at any time; the downgrade control and effective date will be shown in workspace billing settings before paid plans launch.</p></details>
           <details><summary>Can I cancel anytime with zero lock-in contracts?</summary><p>There is no paid subscription to cancel during Global Beta. Future cancellation terms will be published before checkout opens. This preview does not create a contract or payment obligation.</p></details>
-          <details><summary>Is our client shipping data kept private?</summary><p>Workspace documents are handled under Kyrqen's access controls and security practices. Access is restricted to authorized workspace users; review the <Link href="/security">security overview</Link> for the current controls and data-handling details.</p></details>
+          <details><summary>Is our client shipping data kept private?</summary><p>Workspace documents are handled under Kyrqen&apos;s access controls and security practices. Access is restricted to authorized workspace users; review the <Link href="/security">security overview</Link> for the current controls and data-handling details.</p></details>
         </div>
       </section>
     </section>
