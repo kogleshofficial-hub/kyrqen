@@ -156,7 +156,8 @@ export default function PricingExperience() {
         </div>
       </div>
 
-      <div className="kr-pricing-grid">
+      <div className="kr-pricing-grid-wrap">
+        <div className="kr-pricing-grid">
         {plans.map((plan) => (
           <article className={"kr-plan-card" + (plan.featured ? " is-featured" : "")} key={plan.name}>
             <div className="kr-plan-top">
@@ -180,6 +181,7 @@ export default function PricingExperience() {
             <Link className={"kr-plan-cta" + (plan.featured ? " kr-plan-cta-primary" : "")} href={plan.href}>{plan.cta}</Link>
           </article>
         ))}
+        </div>
       </div>
       <p className="kr-plan-availability-note">
         *Reference price anchors are comparative examples, not historic Kyrqen charges. These are proposed future plan packages: feature availability, email intake, archive retention, integrations, support commitments, final pricing and Founder eligibility remain subject to implementation and published terms. Global Beta stays 100% free, with no credit card and no billing.

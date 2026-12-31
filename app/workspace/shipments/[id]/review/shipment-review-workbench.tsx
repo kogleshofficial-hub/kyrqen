@@ -203,6 +203,7 @@ export function ShipmentReviewWorkbench({
   const extraction = useMemo(() => selectedDocument?.extracted_data ?? {}, [selectedDocument]);
   const [selectedField, setSelectedField] = useState(initialField);
   const [proposedValue, setProposedValue] = useState(() => jsonForCorrection(firstDocument?.extracted_data?.[initialField]));
+  const [copiedFindingId, setCopiedFindingId] = useState<string | null>(null);
   const evidence = selectedDocument?.field_evidence?.[selectedField] as EvidenceRecord | undefined;
 
   const availableFields = useMemo(() => {
@@ -217,6 +218,24 @@ export function ShipmentReviewWorkbench({
         finding.source_document_ids.includes(selectedDocument.id) || !finding.source_document_ids.length
       )
     : findings;
+
+  async function copyFindingForChat(finding: ReviewFinding) {
+    const message = [
+      "Kyrqen shipment review",
+      "Finding: " + finding.title,
+      "Field / rule: " + (FIELD_LABELS[finding.field_key] ?? finding.field_key) + " · " + finding.rule_code,
+      "Details: " + finding.description,
+      "Observed values: " + JSON.stringify(finding.observed_values),
+      "Please compare these details with the original source document and confirm the authoritative value. This is a draft message; no document has been changed."
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopiedFindingId(finding.id);
+      window.setTimeout(() => setCopiedFindingId((current) => current === finding.id ? null : current), 1800);
+    } catch {
+      setCopiedFindingId("copy-error");
+    }
+  }
 
   function selectDocument(nextId: string) {
     setSelectedDocumentId(nextId);
@@ -478,6 +497,9 @@ export function ShipmentReviewWorkbench({
                     <strong>{FIELD_LABELS[finding.field_key] ?? finding.field_key} · {finding.rule_code}</strong>
                     <code>{JSON.stringify(finding.observed_values)}</code>
                   </div>
+                  <button type="button" className="review-chat-copy-button" onClick={() => void copyFindingForChat(finding)}>
+                    {copiedFindingId === finding.id ? "Copied ✓" : copiedFindingId === "copy-error" ? "Clipboard unavailable" : "Copy for WhatsApp / WeChat"}
+                  </button>
                   {finding.status === "open" && canReview ? (
                     <form action={resolveShipmentFindingAction} className="review-resolution-form">
                       <input type="hidden" name="shipmentId" value={shipmentId}/>

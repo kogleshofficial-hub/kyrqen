@@ -102,10 +102,10 @@ const emailCopy: Record<Language, (expected: string, route: string) => string> =
 };
 
 const chatCopy: Record<Language, (route: string, expected: string) => string> = {
-  en: (route, expected) => "Hi, could you please verify the sample shipment on " + route + "?\\n\\n• Container: MSKU9048215 (supplied digit 5, calculated " + expected + ")\\n• Gross weight: B/L 18,450 KG vs Packing List 18,570 KG\\n\\nPlease confirm the authoritative values and share revised source documents if needed. Nothing has been changed.",
-  ms: (route, expected) => "Salam, boleh sahkan penghantaran sampel bagi laluan " + route + "?\\n\\n• Kontena: MSKU9048215 (digit diberi 5, pengiraan " + expected + ")\\n• Berat kasar: B/L 18,450 KG berbanding Senarai Pembungkusan 18,570 KG\\n\\nSila sahkan nilai yang betul dan kongsi dokumen sumber yang dikemas kini jika perlu. Tiada dokumen diubah.",
-  zh: (route, expected) => "您好，请核实 " + route + " 的示例货运资料。\\n\\n• 集装箱：MSKU9048215（提供校验位 5，计算结果 " + expected + "）\\n• 毛重：提单 18,450 KG，装箱单 18,570 KG\\n\\n请确认正确数值，并在需要时提供修订后的原始文件。文件尚未更改。",
-  es: (route, expected) => "Hola, ¿podrían verificar el envío de muestra en la ruta " + route + "?\\n\\n• Contenedor: MSKU9048215 (dígito indicado 5, calculado " + expected + ")\\n• Peso bruto: B/L 18.450 KG frente a lista de empaque 18.570 KG\\n\\nConfirmen los valores correctos y compartan documentos fuente revisados si hace falta. No se ha modificado ningún documento."
+  en: (route, expected) => "Hi, could you please verify the sample shipment on " + route + "?\n\n• Container: MSKU9048215 (supplied digit 5, calculated " + expected + ")\n• Gross weight: B/L 18,450 KG vs Packing List 18,570 KG\n\nPlease confirm the authoritative values and share revised source documents if needed. Nothing has been changed.",
+  ms: (route, expected) => "Salam, boleh sahkan penghantaran sampel bagi laluan " + route + "?\n\n• Kontena: MSKU9048215 (digit diberi 5, pengiraan " + expected + ")\n• Berat kasar: B/L 18,450 KG berbanding Senarai Pembungkusan 18,570 KG\n\nSila sahkan nilai yang betul dan kongsi dokumen sumber yang dikemas kini jika perlu. Tiada dokumen diubah.",
+  zh: (route, expected) => "您好，请核实 " + route + " 的示例货运资料。\n\n• 集装箱：MSKU9048215（提供校验位 5，计算结果 " + expected + "）\n• 毛重：提单 18,450 KG，装箱单 18,570 KG\n\n请确认正确数值，并在需要时提供修订后的原始文件。文件尚未更改。",
+  es: (route, expected) => "Hola, ¿podrían verificar el envío de muestra en la ruta " + route + "?\n\n• Contenedor: MSKU9048215 (dígito indicado 5, calculado " + expected + ")\n• Peso bruto: B/L 18.450 KG frente a lista de empaque 18.570 KG\n\nConfirmen los valores correctos y compartan documentos fuente revisados si hace falta. No se ha modificado ningún documento."
 };
 
 export function PublicReviewWorkbench() {
@@ -118,6 +118,7 @@ export function PublicReviewWorkbench() {
   const [mobilePane, setMobilePane] = useState<Pane>("source");
   const [resolvedFindingIds, setResolvedFindingIds] = useState<string[]>([]);
   const [commitGateUnlocked, setCommitGateUnlocked] = useState(false);
+  const [approvalToast, setApprovalToast] = useState(false);
   const [gateMessage, setGateMessage] = useState("");
   const [emailCopyState, setEmailCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [chatCopyState, setChatCopyState] = useState<"idle" | "copied" | "failed">("idle");
@@ -197,6 +198,7 @@ export function PublicReviewWorkbench() {
     if (!activeFindings.some((item) => item.id === selectedFinding)) return;
     setResolvedFindingIds((current) => current.includes(selectedFinding) ? current : [...current, selectedFinding]);
     setCommitGateUnlocked(false);
+    setApprovalToast(false);
     setGateMessage("The selected sample flag is acknowledged in this browser.");
   }
 
@@ -206,8 +208,62 @@ export function PublicReviewWorkbench() {
       return;
     }
     setCommitGateUnlocked(true);
+    setApprovalToast(true);
     setGateMessage("Sample gate unlocked. This does not approve or write a production shipment.");
   }
+  function downloadSampleExport(format: "json" | "csv") {
+    const snapshot = {
+      sampleOnly: true,
+      packetReference: "GLOBAL-OCEAN-0148",
+      route: routeId,
+      flags: activeFindings.map((item) => ({
+        code: item.id,
+        title: item.title,
+        severity: item.severity,
+        acknowledgedInSample: resolvedFindingIds.includes(item.id)
+      })),
+      note: "Illustrative browser sample only. This is not a production shipment approval or an immutable audit record."
+    };
+    const csvCell = (value: string) => '"' + value.replaceAll('"', '""') + '"';
+    const content = format === "json"
+      ? JSON.stringify(snapshot, null, 2)
+      : [
+          "packet_reference,route,flag_code,title,severity,acknowledged_in_sample",
+          ...snapshot.flags.map((item) => [
+            snapshot.packetReference,
+            snapshot.route,
+            item.code,
+            item.title,
+            item.severity,
+            String(item.acknowledgedInSample)
+          ].map(csvCell).join(","))
+        ].join("\n");
+    const blob = new Blob([content], { type: format === "json" ? "application/json" : "text/csv;charset=utf-8" });
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = "Kyrqen-illustrative-sample-review." + format;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  }
+
+  function resetSampleReview() {
+    setSelectedDocument("bl");
+    setSelectedFinding("container");
+    setActiveEvidenceLine("CONTAINER: MSKU9048215");
+    setExplained(false);
+    setResolvedFindingIds([]);
+    setCommitGateUnlocked(false);
+    setApprovalToast(false);
+    setGateMessage("Sample review reset. Select a finding to begin again.");
+    setEmailCopyState("idle");
+    setChatCopyState("idle");
+    setShareCopyState("idle");
+    setMobilePane("source");
+  }
+
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -233,6 +289,7 @@ export function PublicReviewWorkbench() {
         event.preventDefault();
         setResolvedFindingIds((current) => current.includes(selectedFinding) ? current : [...current, selectedFinding]);
         setCommitGateUnlocked(false);
+        setApprovalToast(false);
         setGateMessage("The selected sample flag is acknowledged in this browser.");
       } else if (key === "c") {
         event.preventDefault();
@@ -241,6 +298,7 @@ export function PublicReviewWorkbench() {
         event.preventDefault();
         if (allFlagsResolved) {
           setCommitGateUnlocked(true);
+          setApprovalToast(true);
           setGateMessage("Sample gate unlocked. This does not approve or write a production shipment.");
         } else {
           setGateMessage("Resolve both active sample flags before unlocking the sample gate.");
@@ -429,6 +487,18 @@ export function PublicReviewWorkbench() {
             <span>{gateMessage || (allFlagsResolved ? "Press Enter or use the button to unlock this sample gate." : "Resolve or acknowledge each active sample flag before unlocking the gate.")}</span>
             <button type="button" onClick={unlockCommitGate} disabled={!allFlagsResolved}>Unlock commit gate <kbd>Enter</kbd></button>
           </div>
+          {approvalToast && commitGateUnlocked ? (
+            <div className="kr-approval-celebration" role="status" aria-live="polite">
+              <span className="kr-approval-stamp">✓ SAMPLE REVIEW COMPLETE</span>
+              <strong>Sample checklist acknowledged · No production record was approved or written.</strong>
+              <div className="kr-approval-actions">
+                <button type="button" onClick={() => void copyChatMessage()}>{chatCopyState === "copied" ? "Chat message copied ✓" : "Copy for WhatsApp / WeChat"}</button>
+                <button type="button" onClick={() => downloadSampleExport("json")}>Export sample JSON</button>
+                <button type="button" onClick={() => downloadSampleExport("csv")}>Export sample CSV</button>
+                <button type="button" onClick={resetSampleReview}>Review sample again →</button>
+              </div>
+            </div>
+          ) : null}
         </section>
       </div>
       <div className="kr-workbench-foot">

@@ -394,7 +394,7 @@ export default function OperationsCopilot({
                 <option value="es">Spanish</option>
               </select>
               <pre>{chatDraft}</pre>
-              <button type="button" className="copilot-copy-email" onClick={() => copyText("chat", chatDraft)}>{copied === "chat" ? "Copied to clipboard ✓" : "Copy chat message"}</button>
+              <button type="button" className="copilot-copy-email" onClick={() => copyText("chat", chatDraft)}>{copied === "chat" ? "Copied to clipboard ✓" : "Copy for WhatsApp / WeChat"}</button>
             </section>
           ) : null}
         </div>
