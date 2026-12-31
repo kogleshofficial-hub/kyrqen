@@ -194,6 +194,11 @@ export default function WorkspaceNavigation() {
                 <span className="sidebar-link-dot" aria-hidden="true" /><span>Settings &amp; Account</span>
                 <span className="sidebar-info" title={destinations[4].description} aria-label={destinations[4].description} tabIndex={0}>!</span>
               </Link>
+              <div className="sidebar-sublinks">
+                <Link className="sidebar-sublink" href="/workspace/suppliers" onClick={() => setMobileOpen(false)}>Supplier rules</Link>
+                <Link className="sidebar-sublink" href="/workspace/integrations" onClick={() => setMobileOpen(false)}>Workspace connections</Link>
+                <Link className="sidebar-sublink" href="/workspace/inbox" onClick={() => setMobileOpen(false)}>Inbound inbox</Link>
+              </div>
             </nav>
 
             <div className="sidebar-bottom">
