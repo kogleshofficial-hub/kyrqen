@@ -30,7 +30,7 @@ const samplePackets: Record<PresetId, LocalFreightDocument[]> = {
         { text: "SEAL NO: ABCD-123456", lineNumber: 20, y: 388 },
         { text: "INCOTERMS 2020: FOB PORT KLANG", lineNumber: 21, y: 406 },
         { text: "FREIGHT PREPAID", lineNumber: 22, y: 424 },
-        { text: "PORT OF LOADING: MYPKG", lineNumber: 23, y: 442 },
+        { text: "PORT OF LOADING: CNSHA", lineNumber: 23, y: 442 },
         { text: "PORT OF DISCHARGE: NLRTM", lineNumber: 24, y: 460 }
       ] }]
     },
