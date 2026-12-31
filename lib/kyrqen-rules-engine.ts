@@ -222,17 +222,20 @@ function matches(record: SourceRecord, pattern: RegExp): RegExpMatchArray[] {
 }
 
 function extractContainers(records: SourceRecord[]) {
-  return records.flatMap((source) =>
-    matches(source, CONTAINER_PATTERN).map((match) => ({
-      value: match[0].toUpperCase(),
-      source
-    }))
-  );
+  return records.flatMap((source) => {
+    const labelled = source.line.text.match(/\b(?:CONTAINER(?:\s+(?:NO|NUMBER))?|CNTR)\s*[:#=]?\s*([A-Z0-9-]{4,16})\b/i);
+    const values = labelled
+      ? [labelled[1]]
+      : matches(source, CONTAINER_PATTERN).map((match) => match[0]);
+    return values.map((value) => ({ value: value.toUpperCase(), source }));
+  });
 }
 
 function extractAirWaybills(records: SourceRecord[]) {
   return records.flatMap((source) => {
-    if (source.doc.kind !== "air_waybill" && !/\b(?:AWB|AIR\s*WAYBILL|MAWB)\b/i.test(source.line.text)) return [];
+    const labelled = source.line.text.match(/\b(?:MASTER\s+)?(?:AWB|AIR\s*WAYBILL|MAWB)(?:\s+(?:NO|NUMBER))?\s*[:#=]?\s*([0-9-]{1,16})\b/i);
+    if (labelled) return [{ value: labelled[1], source }];
+    if (source.doc.kind !== "air_waybill") return [];
     return matches(source, AWB_PATTERN).map((match) => ({ value: match[0], source }));
   });
 }
@@ -447,7 +450,7 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
 
   // 09–10: Extract seal values and compare them across source documents.
   const seals = records.flatMap((source) => {
-    const match = source.line.text.match(/\bSEAL(?:\s*(?:NO|NUMBER))?[:\s#-]*([A-Z0-9-]{4,})\b/i);
+    const match = source.line.text.match(/\bSEAL(?:\s*(?:NO|NUMBER))?[:\s#-]*([A-Z0-9-]{1,})\b/i);
     return match?.[1] ? [{ value: match[1].toUpperCase(), source }] : [];
   });
   for (const item of seals) {
