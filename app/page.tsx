@@ -182,7 +182,7 @@ export default function HomePage() {
               <p className="kr-eyebrow">SECURITY ARCHITECTURE &amp; ENGINEERING ORIGIN</p>
               <h2>Built to protect the <em>review boundary.</em></h2>
             </div>
-            <p>Organization isolation, private source storage and explicit approval controls are part of the product architecture—not a certification claim.</p>
+            <p>Organization isolation, private source storage and explicit approval controls are part of the product architecture-not a certification claim.</p>
           </div>
           <div className="kr-safeguard-grid">
             {safeguards.map((item) => (

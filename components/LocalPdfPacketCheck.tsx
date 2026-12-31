@@ -297,7 +297,7 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
       ) + ". Please confirm the applicable rate and supporting records.",
       "",
       "Thank you."
-    ].join("\\n");
+    ].join("\n");
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable.");
       await navigator.clipboard.writeText(draft);
