@@ -31,7 +31,7 @@ export default function DirectContactCard() {
       <h2 className="mt-2 text-xl font-bold text-slate-900">Talk to the Kyrqen founder</h2>
       <p className="mt-2 text-slate-700">Email: <a className="font-semibold text-blue-700 underline" href="mailto:koglesh.kyrqen@gmail.com">koglesh.kyrqen@gmail.com</a></p>
       <button type="button" onClick={copyEmail} className="mt-3 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800">{copied ? "Copied ✓" : "Copy email"}</button>
-      <p className="mt-3"><a href="https://www.linkedin.com/" target="_blank" rel="noopener noreferrer">Founder on LinkedIn ↗</a></p>
+      <p className="mt-3"><a href="https://www.linkedin.com/search/results/people/?keywords=Koglesh%20R.%20Murugan" target="_blank" rel="noopener noreferrer">Founder on LinkedIn ↗</a></p>
       <form onSubmit={submit} className="mt-6 grid gap-3">
         <h3 className="text-lg font-bold text-slate-900">Send a quick message</h3>
         <label className="grid gap-1 text-sm font-semibold text-slate-700">Your name<input name="name" required maxLength={100} className="rounded-lg border border-slate-300 bg-white px-3 py-2" /></label>
