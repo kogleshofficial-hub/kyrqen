@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 
 type DocumentId = "bl" | "invoice" | "packing";
@@ -164,14 +164,14 @@ export function PublicReviewWorkbench() {
     }
   }
 
-  async function copyChatMessage() {
+  const copyChatMessage = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(shortMessage);
       setChatCopyState("copied");
     } catch {
       setChatCopyState("failed");
     }
-  }
+  }, [shortMessage]);
 
   async function copyVerificationLink() {
     const snapshot = {
@@ -249,7 +249,7 @@ export function PublicReviewWorkbench() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedFinding, resolvedFindingIds, allFlagsResolved, shortMessage]);
+  }, [selectedFinding, resolvedFindingIds, allFlagsResolved, copyChatMessage]);
 
   return (
     <div className="kr-workbench" ref={workbenchRef} tabIndex={0} aria-label="Interactive illustrative global freight document review">
