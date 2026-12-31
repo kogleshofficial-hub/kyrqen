@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { extractTextItems, getDocumentProxy } from "unpdf";
-import { analyzeFreightPacket, buildCarrierInvoiceSampleAudit, type CarrierInvoiceAudit, type FreightRuleFlag, type LocalEvidencePage, type LocalFreightDocument } from "@/lib/kyrqen-engine";
+import { analyzeFreightPacket, buildCarrierInvoiceSampleAudit, extractFreightPacketFields, groupFreightDocumentsByReference, type CarrierInvoiceAudit, type FreightRuleFlag, type LocalEvidencePage, type LocalFreightDocument } from "@/lib/kyrqen-engine";
 import {
   groupPdfTextItemsIntoLines,
   type PositionedPdfTextItem
@@ -207,7 +207,8 @@ async function extractLocalDocuments(files: File[], useOcr: boolean, onProgress:
           y: item.y,
           x: item.x,
           width: item.width,
-          height: item.height
+          height: item.height,
+          confidence: item.confidence
         }));
       }
     }
@@ -234,6 +235,14 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
       ? state.flags.find((flag) => flag.id === selectedFlagId) ?? state.flags[0] ?? null
       : null
   ), [state, selectedFlagId]);
+  const extractedFields = useMemo(
+    () => state.status === "done" ? extractFreightPacketFields(state.documents) : [],
+    [state]
+  );
+  const linkedGroups = useMemo(
+    () => state.status === "done" ? groupFreightDocumentsByReference(state.documents) : [],
+    [state]
+  );
 
   async function runCheck(files: File[]) {
     const usable = files.filter((file) => file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf");
@@ -425,6 +434,34 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
             <div><span className="kr-local-kicker">LOCAL RULE ENGINE · v{state.engineVersion}</span><strong>{state.flags.length ? state.flags.length + " findings need review" : state.pagesWithText === 0 ? "No selectable text found in these PDFs" : "No configured rules flagged the extracted text"}</strong></div>
             <span className={state.flags.length || state.pagesWithText === 0 ? "kr-local-status is-review" : "kr-local-status is-clear"}>{state.flags.length ? "REVIEW" : state.pagesWithText === 0 ? "TEXT NEEDED" : "NO FLAGS"}</span>
           </div>
+          {extractedFields.length > 0 ? (
+            <section className="kr-local-fields" aria-label="Fields found in the packet">
+              <div className="kr-local-fields-heading">
+                <strong>Fields found</strong>
+                <small>{linkedGroups.length > 0 ? linkedGroups.length + " shared references link these files" : "Each value includes its source page and line"}</small>
+              </div>
+              {linkedGroups.length > 0 ? (
+                <div className="kr-local-reference-groups">
+                  {linkedGroups.map((group) => (
+                    <p key={group.referenceType + ":" + group.reference}>
+                      <strong>{group.referenceType} {group.reference}</strong>
+                      <span>{group.documents.map((document) => document.fileName).join(" · ")}</span>
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+              <div className="kr-local-fields-grid">
+                {extractedFields.map((field, index) => (
+                  <article className="kr-local-field" key={field.key + ":" + field.evidence.documentId + ":" + field.evidence.pageNumber + ":" + field.evidence.lineNumber + ":" + index}>
+                    <strong>{field.label}</strong>
+                    <span>{field.value}</span>
+                    <small>{field.evidence.fileName} · page {field.evidence.pageNumber} · line {field.evidence.lineNumber}</small>
+                    {field.evidence.manualReview ? <em>Not sure · Check manually</em> : null}
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : null}
           {state.pagesWithText === 0 ? (
             <p className="kr-local-state is-error" role="alert">No readable text was extracted. Enable local OCR for scanned pages or verify the original PDF manually. This packet cannot be marked clear.</p>
           ) : state.pagesWithText < state.totalPages ? (

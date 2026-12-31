@@ -23,6 +23,8 @@ export type LocalEvidenceLine = {
   x?: number;
   width?: number;
   height?: number;
+  /** Mean OCR confidence for this line, from 0 to 100. */
+  confidence?: number;
 };
 
 export type LocalEvidencePage = {
@@ -47,6 +49,7 @@ export type EvidencePointer = {
   lineNumber: number;
   yCoordinate: number | null;
   sourceLine: string;
+  ocrConfidence: number | null;
 };
 
 export type RuleRisk = {
@@ -68,8 +71,8 @@ export type FreightRuleFlag = {
 
 export type FreightRulesResult = {
   engine: "kyrqen-local-rules";
-  version: "1.0.0";
-  activeRuleCount: 24;
+  version: "1.1.0";
+  activeRuleCount: 25;
   documentCount: number;
   flags: FreightRuleFlag[];
   status: "clear" | "review_required";
@@ -146,7 +149,8 @@ export const KYRQEN_RULE_CATALOG = [
   { code: "DG_SUPPORTING_DOC", label: "Dangerous-goods document reference" },
   { code: "HS_FORMAT", label: "HS code structure" },
   { code: "HS_CROSS_DOCUMENT", label: "Cross-document HS code consistency" },
-  { code: "INVOICE_REFERENCE", label: "Invoice reference consistency" }
+  { code: "INVOICE_REFERENCE", label: "Invoice reference consistency" },
+  { code: "OCR_CONFIDENCE", label: "Low-confidence scanned text" }
 ] as const;
 
 const INCOTERMS = new Set([
@@ -159,15 +163,17 @@ const HS_PATTERN = /\b[0-9]{4}\.[0-9]{2}(?:\.[0-9]{2,4})?\b/g;
 const DG_PATTERN = /\b(?:lithium|battery|UN\s?\d{4}|flammable|aerosol|corrosive|hazmat)\b/i;
 const DANGEROUS_GOODS_REFERENCE_PATTERN = /\b(?:MSDS|SDS|IMO\s+DGD|DANGEROUS\s+GOODS\s+DECLARATION)\b/i;
 
-function inferDocumentKind(document: LocalFreightDocument): FreightDocumentKind {
+export function inferDocumentKind(document: LocalFreightDocument): FreightDocumentKind {
   if (document.kind) return document.kind;
   const name = document.fileName.toLowerCase();
-  if (/\b(?:awb|air.?waybill|mawb)\b/.test(name)) return "air_waybill";
-  if (/\b(?:invoice|commercial.?invoice|ci)\b/.test(name)) return "commercial_invoice";
-  if (/\b(?:packing|pack.?list|pl)\b/.test(name)) return "packing_list";
-  if (/\b(?:certificate|origin|form.?d|form.?e|rcep)\b/.test(name)) return "certificate_of_origin";
-  if (/\b(?:consignment|delivery.?note|cn)\b/.test(name)) return "consignment_note";
-  if (/\b(?:bill.?of.?lading|bl|bol)\b/.test(name)) return "bill_of_lading";
+  const text = document.pages.flatMap((page) => page.lines.map((line) => line.text)).join(" ").toLowerCase();
+
+  if (/\b(?:master\s+)?(?:air\s*waybill|awb|mawb)\b/.test(text) || /\b(?:awb|air.?waybill|mawb)\b/.test(name)) return "air_waybill";
+  if (/\b(?:commercial|tax)\s+invoice\b/.test(text) || /\b(?:invoice|commercial.?invoice|ci)\b/.test(name)) return "commercial_invoice";
+  if (/\bpacking\s+(?:list|note)\b/.test(text) || /\b(?:packing|pack.?list|pl)\b/.test(name)) return "packing_list";
+  if (/\bcertificate\s+of\s+origin\b|\bform\s*(?:d|e)\b|\brcep\b/.test(text) || /\b(?:certificate|origin|form.?d|form.?e|rcep)\b/.test(name)) return "certificate_of_origin";
+  if (/\bconsignment\s+note\b|\bdelivery\s+note\b/.test(text) || /\b(?:consignment|delivery.?note|cn)\b/.test(name)) return "consignment_note";
+  if (/\b(?:(?:master|house)\s+)?(?:bill\s+of\s+lading|b\/l|bol)\b|\b(?:hbl|mbl)\b/.test(text) || /\b(?:bill.?of.?lading|bl|bol)\b/.test(name)) return "bill_of_lading";
   return "other";
 }
 
@@ -186,7 +192,8 @@ function evidence(record: SourceRecord): EvidencePointer {
     pageNumber: record.page.pageNumber,
     lineNumber: record.line.lineNumber,
     yCoordinate: typeof record.line.y === "number" && Number.isFinite(record.line.y) ? record.line.y : null,
-    sourceLine: record.line.text
+    sourceLine: record.line.text,
+    ocrConfidence: typeof record.line.confidence === "number" && Number.isFinite(record.line.confidence) ? record.line.confidence : null
   };
 }
 
@@ -379,6 +386,22 @@ function uniqueSources(values: SourceRecord[]): SourceRecord[] {
 export function analyzeFreightPacket(documents: LocalFreightDocument[]): FreightRulesResult {
   const flags: FreightRuleFlag[] = [];
   const records = flattenDocuments(documents);
+
+  // Keep weak OCR reads visible instead of treating them as confirmed values.
+  for (const source of records) {
+    const confidence = source.line.confidence;
+    if (typeof confidence === "number" && Number.isFinite(confidence) && confidence < 75) {
+      makeFlag(
+        flags,
+        "OCR_CONFIDENCE",
+        "amber",
+        "Not sure · Check manually",
+        "Browser OCR read this line with " + Math.round(confidence) + "% confidence. Check the original scan before relying on this value.",
+        [source],
+        CUSTOMS_RISK
+      );
+    }
+  }
 
   // 01–02: ISO 6346 container identification and check digit.
   const containers = extractContainers(records);
@@ -574,7 +597,7 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
 
   return {
     engine: "kyrqen-local-rules",
-    version: "1.0.0",
+    version: "1.1.0",
     activeRuleCount: KYRQEN_RULE_CATALOG.length,
     documentCount: documents.length,
     flags,
