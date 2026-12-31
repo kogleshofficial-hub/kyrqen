@@ -1,18 +1,15 @@
 import type { Metadata } from "next";
 import PricingExperience from "@/components/PricingExperience";
-import { PublicSiteFooter, PublicSiteHeader } from "@/components/PublicSiteChrome";
-import { getBillingMode } from "@/lib/billing/config";
-import "../kyrqen-refresh.css";
-import "../kyrqen-global.css";
-import "../public-page-polish.css";
+import { PublicSiteHeader } from "@/components/PublicSiteHeader";
+import { PublicSiteFooter } from "@/components/PublicSiteFooter";
 
 export const metadata: Metadata = {
-  title: "Global Beta pricing | Kyrqen",
-  description: "Kyrqen is 100% free during Global Beta. Compare accessible planned shipment verification plans and model your team's operational savings.",
+  title: "Global Beta Pricing | Kyrqen",
+  description: "Try available Kyrqen workflows 100% free during Global Beta. Compare transparent planned post-Beta packages and model your own operating value.",
   alternates: { canonical: "/pricing" },
   openGraph: {
-    title: "Kyrqen Pricing | Free Global Beta",
-    description: "100% free during Global Beta. No credit card required. Transparent planned Founder pricing.",
+    title: "Kyrqen Pricing | 100% Free Global Beta",
+    description: "No credit card and no billing during Global Beta. Compare planned future pricing and model your own operating assumptions.",
     url: "https://kyrqenpro.vercel.app/pricing",
     siteName: "Kyrqen",
     type: "website"
@@ -20,17 +17,16 @@ export const metadata: Metadata = {
 };
 
 export default function PricingPage() {
-  const billingMode = getBillingMode();
   return (
-    <main className="kyrqen-home kyrqen-pricing-page">
+    <main className="kyrqen-pricing-page">
       <PublicSiteHeader />
-      <section className="kr-container kr-pricing-intro">
-        <p className="kr-eyebrow">GLOBAL PRICING · FREIGHT DOCUMENT VERIFICATION</p>
-        <h1>Clear pricing.<br /><em>Zero-risk Global Beta.</em></h1>
-        <p>Start with a free workspace today. Planned post-Beta tiers are designed for independent shippers, growing forwarders, and multi-branch broker operations.</p>
+      <section className="kr-container kr-pricing-intro" aria-labelledby="kr-pricing-page-title">
+        <p className="kr-eyebrow">KYRQEN / GLOBAL PRICING</p>
+        <h1 id="kr-pricing-page-title">Free to evaluate now.<br /><em>Clear global rates for later.</em></h1>
+        <p>All currently available Global Beta workflows are 100% free, with no credit card and no payment collected. Planned post-Beta packages are shown transparently below; future features and final terms will be confirmed before paid billing opens.</p>
       </section>
       <div className="kr-container">
-        <PricingExperience billingMode={billingMode} />
+        <PricingExperience />
       </div>
       <PublicSiteFooter />
     </main>

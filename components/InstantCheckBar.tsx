@@ -117,6 +117,7 @@ export function InstantCheckBar() {
         <button type="button" onClick={() => setPreset("valid-container")}>Test valid container <strong>CMAU1234564</strong></button>
         <button type="button" onClick={() => setPreset("weight-conflict")}>Test weight conflict <strong>Net &gt; Gross</strong></button>
       </div>
+      
 
       <form className={styles.form} onSubmit={handleSubmit}>
         <label className={styles.containerField}>

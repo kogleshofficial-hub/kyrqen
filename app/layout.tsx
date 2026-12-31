@@ -4,6 +4,9 @@ import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import WorkspaceNavigation from "@/components/workspace-navigation";
 import "./globals.css";
 import "./design-system.css";
+import "./kyrqen-refresh.css";
+import "./kyrqen-global.css";
+import "./public-light.css";
 
 const plusJakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-plus-jakarta", weight: ["400", "500", "600", "700"], display: "swap" });
 const jetBrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains-mono", weight: ["400", "500", "600"], display: "swap" });

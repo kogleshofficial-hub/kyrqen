@@ -20,7 +20,7 @@ const destinations = [
   { label: "Supplier signals", href: "/workspace/supplier-risk", description: "Source-derived supplier signals" },
   { label: "Financial protection", href: "/workspace/protection", description: "Trade-risk and free-time controls" },
   { label: "Invoice audit", href: "/workspace/invoice-audit", description: "Recorded quote and vendor charge comparisons" },
-  { label: "Integrations & Webhooks", href: "/workspace/integrations", description: "Connected intake and webhook settings" },
+  { label: "Integrations & Export", href: "/workspace/integrations", description: "Connected intake, webhook settings and packet exports" },
   { label: "Settings", href: "/workspace/settings", description: "Organization access overview" },
   { label: "Security", href: "/security", description: "Platform safeguards" },
   { label: "Intake inbox", href: "/workspace/inbox", description: "Inbound packet notices" },

@@ -24,8 +24,7 @@ export default async function ShipmentVaultPage() {
   const audits = auditResult.data ?? [];
   const errors = [shipmentsResult.error, documentsResult.error, auditResult.error].filter(Boolean).length;
   return <main className="dashboard-shell">
-    <header className="dashboard-header"><Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link><div className="dashboard-user"><span>{auth.user.email}</span><Link className="button button-secondary" href="/workspace/queue">Triage queue</Link></div></header>
-    <section className="dashboard-main">
+<section className="dashboard-main">
       <div className="eyebrow">TRADE OPERATIONS / RECORDS</div><div className="dashboard-title-row"><div><h1>Shipment archive</h1><p className="dashboard-subtitle">Approved shipment records, source documents and available audit events.</p></div></div>
       {errors ? <div className="dashboard-alert" role="alert">Some archive records could not be loaded. The table may be incomplete.</div> : null}
       <div className="dashboard-metrics"><div className="metric-card"><span>Shipment records</span><strong>{shipments.length}</strong><small>Latest 200 accessible records</small></div><div className="metric-card"><span>Approved documents</span><strong>{docs.filter((item) => item.extraction_review_status === "approved").length}</strong><small>Latest 500 source records</small></div><div className="metric-card"><span>Audit events</span><strong>{audits.length}</strong><small>Latest 500 workspace events</small></div><div className="metric-card"><span>Source coverage</span><strong>{shipments.length ? Math.round(new Set(docs.filter((item) => item.shipment_id).map((item) => item.shipment_id)).size / shipments.length * 100) + "%" : "—"}</strong><small>Records with at least one linked document</small></div></div>

@@ -1,22 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicReviewWorkbench } from "@/components/PublicReviewWorkbench";
+import { PublicSiteHeader } from "@/components/PublicSiteHeader";
+import { PublicSiteFooter } from "@/components/PublicSiteFooter";
 import { InstantCheckBar } from "@/components/InstantCheckBar";
-import { PublicSiteFooter, PublicSiteHeader } from "@/components/PublicSiteChrome";
-import "./kyrqen-refresh.css";
-import "./kyrqen-global.css";
-import "./public-page-polish.css";
+import { LocalPdfPacketCheck } from "@/components/LocalPdfPacketCheck";
 
 export const metadata: Metadata = {
   title: "Kyrqen | Global Trade Document Verification",
-  description: "Cross-check Bills of Lading, Commercial Invoices and Packing Lists. Trace every flag to source-line evidence and keep shipment approval with an authorized operator.",
+  description: "Drop Bills of Lading, Commercial Invoices, Packing Lists or Master AWBs. Run local browser checks for container digits, weights, seals and trade terms before an authorized operator approves the shipment.",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     url: "https://kyrqenpro.vercel.app/",
     siteName: "Kyrqen",
     title: "Kyrqen | Global Trade Document Verification",
-    description: "Catch shipment mismatches before the vessel sails. Draft first. Verify next. Commit last."
+    description: "Catch shipment mismatches before the vessel sails. Check freight documents in your browser, review source evidence and keep approval with an authorized operator."
   }
 };
 
@@ -80,7 +79,7 @@ export default function HomePage() {
           <div className="kr-hero-copy">
             <p className="kr-eyebrow"><span className="kr-eyebrow-line" /> GLOBAL TRADE DOCUMENT VERIFICATION · OCEAN, AIR &amp; CUSTOMS PACKETS</p>
             <h1 id="kr-hero-title">Catch shipment mismatches <em>before the vessel sails.</em></h1>
-            <p className="kr-hero-lede">Cross-check Bills of Lading, Commercial Invoices, and Packing Lists in seconds. Every flag links directly to source line evidence so operations teams resolve costly discrepancies before carrier cut-off.</p>
+            <p className="kr-hero-lede">Drop your Bill of Lading, Commercial Invoice, Packing List or Air Waybill. Kyrqen checks container digits, weights, seals and Incoterms directly in your browser in seconds. No cloud upload is required in Local Mode.</p>
             <div className="kr-hero-actions">
               <Link className="kr-button kr-button-primary kr-button-large" href="/signup">Start free workspace <Arrow /></Link>
               <a className="kr-button kr-button-secondary kr-button-large" href="#interactive-workbench">Launch interactive sample <span aria-hidden="true">↓</span></a>
@@ -91,22 +90,7 @@ export default function HomePage() {
               <span><i className="kr-trust-check">✓</i> Line-Level Source Evidence</span>
             </div>
           </div>
-          <aside className="kr-hero-aside" id="how-it-works" aria-label="Kyrqen&#39;s human-led review sequence">
-            <div className="kr-aside-top">
-              <span className="kr-label">OPERATIONAL CONTROL LOOP</span>
-              <span className="kr-live-indicator"><i /> HUMAN-LED</span>
-            </div>
-            <div className="kr-aside-sequence">
-              <div><span>01 · Check</span><strong>Compare source documents</strong><small>Bring the packet into one review view.</small></div>
-              <div><span>02 · Score</span><strong>Show the reason behind each signal</strong><small>Keep each finding tied to source evidence.</small></div>
-              <div><span>03 · Fix</span><strong>Prepare a correction request</strong><small>Draft the request; do not amend silently.</small></div>
-              <div><span>04 · Share</span><strong>Keep the decision with an operator</strong><small>Human approval remains the final gate.</small></div>
-            </div>
-            <div className="kr-aside-footer">
-              <strong>Draft first. Verify next. Commit last.</strong>
-              <span>Evidence-led decision support for international freight operations.</span>
-            </div>
-          </aside>
+          <LocalPdfPacketCheck mode="public" />
         </div>
       </section>
 
@@ -171,7 +155,7 @@ export default function HomePage() {
             <p>Test Kyrqen free during Global Beta. Shippers can verify packets at zero cost; freight forwarders and customs brokers receive hands-on onboarding and custom workflow setup in exchange for direct operational feedback.</p>
             <div className="kr-pilot-actions">
               <Link className="kr-button kr-button-primary kr-button-large" href="/signup">Apply for Global Beta Workspace <Arrow /></Link>
-              <span>International trade lanes welcome · No paid API required for homepage tools</span>
+              <span>International trade lanes welcome. Start with a browser-local packet check.</span>
             </div>
           </article>
           <article className="kr-ledger">
@@ -182,12 +166,11 @@ export default function HomePage() {
               </div>
               <span className="kr-ledger-status"><i /> LIVE BENCHMARK IN PROGRESS</span>
             </div>
-            <div className="kr-ledger-grid">
-              <div><strong>—</strong><span>Packets Audited</span><small>Pending audit</small></div>
-              <div><strong>—</strong><span>Discrepancies Flagged</span><small>Pending audit</small></div>
-              <div><strong>—</strong><span>Human Overrides</span><small>Pending audit</small></div>
+            <div className="kr-rule-engine-proof">
+              <strong>24 deterministic rule checks available</strong>
+              <span>ISO 6346 · IATA Mod-7 · UN/LOCODE syntax · Incoterms · VGM tolerance · seals · weights · packages · dates · HS codes</span>
             </div>
-            <p>No synthetic accuracy claims or invented case studies. Counts will be published only after the underlying packet set and reviewer decisions have been audited.</p>
+            <p>Checks run locally on extracted text. Official registry membership, contract interpretation and dangerous-goods classification still require source review. Audited pilot packet counts will publish as design-partner benchmarks complete.</p>
           </article>
         </div>
       </section>
