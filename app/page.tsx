@@ -241,7 +241,7 @@ export default function HomePage() {
               <span className="kr-label">ENGINEERING ORIGIN</span>
               <h3>Engineered in Malaysia.<br /><em>Built for global trade.</em></h3>
               <p>Independently engineered in Malaysia for global maritime and air cargo operations.</p>
-              <a className="kr-origin-email" href="mailto:koglesh.kyrq@gmail.com">koglesh.kyrq@gmail.com</a>
+              <a className="kr-origin-email" href="mailto:koglesh.kyrqen@gmail.com">koglesh.kyrqen@gmail.com</a>
               <a className="kr-linkedin-button" href="https://www.linkedin.com/in/koglesh-murugan" target="_blank" rel="noopener noreferrer">Founder on LinkedIn <span aria-hidden="true">↗</span></a>
             </article>
             <article className="kr-about-card kr-security-note">
