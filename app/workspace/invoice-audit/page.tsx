@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { signOutAction } from "@/app/actions";
 import CarrierInvoiceAuditWorkbench from "@/components/CarrierInvoiceAuditWorkbench";
 import { createClient } from "@/lib/supabase/server";
 import { dynamicTable } from "@/lib/supabase/dynamic";
