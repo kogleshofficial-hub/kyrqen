@@ -92,7 +92,7 @@ export default function HomePage() {
             <a href="#capabilities">Capabilities</a>
             <a href="#security">Security</a>
             <Link href="/pricing">Pricing</Link>
-            <a href="#roadmap">Roadmap</a>
+            <Link href="/roadmap">Roadmap</Link>
           </nav>
           <div className="kr-header-actions">
             <Link className="kr-signin-link" href="/login">Sign in</Link>
@@ -156,17 +156,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="kr-section kr-workflow-section" id="how-it-works">
-        <div className="kr-container kr-process-band">
-          <div>
-            <p className="kr-eyebrow">AN EXPLICIT OPERATIONAL SEQUENCE</p>
-            <h2>Draft first. Verify next. <em>Commit last.</em></h2>
-          </div>
-          <p>Automation assembles and compares evidence. Operators investigate discrepancies, request corrections and retain responsibility for the final shipment decision.</p>
-          <Link className="kr-text-link" href="/docs">Read the workflow documentation <Arrow /></Link>
-        </div>
-      </section>
-
       <section className="kr-section kr-capabilities-section" id="capabilities">
         <div className="kr-container">
           <div className="kr-section-heading">
@@ -195,7 +184,7 @@ export default function HomePage() {
               <span className="kr-label">ENGINEERING ROADMAP</span>
               <p>Building toward end-to-end trade compliance: <strong>Customs Pre-Flight (HS Rules), SWIFT MT700 L/C Review, Demurrage Free-Time Watches, and Kyrqen Trust Passports.</strong></p>
             </div>
-            <Link className="kr-roadmap-link" href="/changelog">View Global Roadmap <Arrow /></Link>
+            <Link className="kr-roadmap-link" href="/roadmap">View Full Global Roadmap <Arrow /></Link>
           </div>
         </div>
       </section>
