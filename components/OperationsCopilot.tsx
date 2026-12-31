@@ -165,6 +165,27 @@ function respondTo(prompt: string, context: OperationsCopilotContext) {
     }).join("\n\n");
   }
 
+  const conversionMatch = prompt.match(/\b([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\s*(?:to|in)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b/i);
+  if (conversionMatch) {
+    const sourceValue = Number(conversionMatch[1].replace(/,/g, ""));
+    const sourceUnit = conversionMatch[2];
+    const targetUnit = conversionMatch[3];
+    const kilograms = toKilograms(sourceValue, sourceUnit);
+    const normalizedTarget = targetUnit.toLowerCase();
+    const converted = normalizedTarget === "lb" || normalizedTarget === "lbs"
+      ? kilograms * 2.20462262185
+      : normalizedTarget === "mt" || normalizedTarget === "t" || normalizedTarget.startsWith("tonne")
+        ? kilograms / 1000
+        : kilograms;
+    const targetLabel = normalizedTarget === "lb" || normalizedTarget === "lbs" ? "lb"
+      : normalizedTarget === "mt" || normalizedTarget === "t" || normalizedTarget.startsWith("tonne") ? "mt" : "kg";
+    if (Number.isFinite(converted)) {
+      return sourceValue.toLocaleString("en-US") + " " + sourceUnit.toUpperCase()
+        + " = " + converted.toLocaleString("en-US", { maximumFractionDigits: 4 }) + " " + targetLabel
+        + "\nEquivalent: " + formatWeight(kilograms) + ". Confirm the unit against the source document.";
+    }
+  }
+
   const weightMatch = prompt.match(/gross(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b[\s,;|/–-]{0,24}net(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b/i);
   if (weightMatch) {
     const grossKg = toKilograms(Number(weightMatch[1].replace(/,/g, "")), weightMatch[2]);
@@ -283,7 +304,7 @@ export default function OperationsCopilot({
           {messages.map((message) => (
             <article className={"copilot-message copilot-message-" + message.role} key={message.id}>
               <span className="copilot-message-label">{message.role === "assistant" ? "KYRQEN" : "YOU"}</span>
-              <p>{message.content}</p>
+              <p className={/[A-Z]{3}[UJZ][0-9]{7}|Weight comparison|Equivalent:/i.test(message.content) ? "copilot-message-output" : undefined}>{message.content}</p>
               {message.role === "assistant" ? <button type="button" onClick={() => copyText(message.id, message.content)}>{copied === message.id ? "Copied" : copied === "copy-error" ? "Copy unavailable" : "Copy"}</button> : null}
             </article>
           ))}
