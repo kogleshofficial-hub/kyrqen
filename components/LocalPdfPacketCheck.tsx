@@ -277,10 +277,9 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
   }
 
   async function loadPreset(id: PresetId) {
-    const startedAt = Date.now();
     setSelectedFlagId(null);
     setState({ status: "working", message: "Running the selected sample through the local rules…" });
-    await keepFeedbackVisibleFor400ms(startedAt);
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 400));
     const documents = samplePackets[id];
     const result = analyzeFreightPacket(documents);
     const pagesWithText = documents.reduce((total, document) => (
