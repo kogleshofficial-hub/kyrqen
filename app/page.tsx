@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PublicReviewWorkbench } from "@/components/PublicReviewWorkbench";
 import { InstantCheckBar } from "@/components/InstantCheckBar";
+import { PublicSiteFooter, PublicSiteHeader } from "@/components/PublicSiteChrome";
 import "./kyrqen-refresh.css";
 import "./kyrqen-global.css";
+import "./public-page-polish.css";
 
 export const metadata: Metadata = {
   title: "Kyrqen | Global Trade Document Verification",
@@ -64,15 +66,6 @@ const safeguards = [
   }
 ];
 
-function Brand() {
-  return (
-    <Link className="kr-brand" href="/" aria-label="Kyrqen home">
-      <span className="kr-brand-mark" aria-hidden="true"><i /><i /><i /></span>
-      <span className="kr-brand-word">Kyrqen</span>
-    </Link>
-  );
-}
-
 function Arrow() {
   return <span aria-hidden="true">→</span>;
 }
@@ -80,26 +73,7 @@ function Arrow() {
 export default function HomePage() {
   return (
     <main className="kyrqen-home">
-      <header className="kr-site-header">
-        <div className="kr-container kr-header-inner">
-          <div className="kr-header-brand">
-            <Brand />
-            <span className="kr-global-badge"><i /> GLOBAL BETA</span>
-          </div>
-          <nav className="kr-nav" aria-label="Main navigation">
-            <a href="#how-it-works">How It Works</a>
-            <a href="#interactive-workbench">Interactive Workbench</a>
-            <a href="#capabilities">Capabilities</a>
-            <a href="#security">Security</a>
-            <Link href="/pricing">Pricing</Link>
-            <Link href="/roadmap">Roadmap</Link>
-          </nav>
-          <div className="kr-header-actions">
-            <Link className="kr-signin-link" href="/login">Sign in</Link>
-            <Link className="kr-button kr-button-primary kr-header-cta" href="/signup">Start free workspace <Arrow /></Link>
-          </div>
-        </div>
-      </header>
+      <PublicSiteHeader />
 
       <section className="kr-hero" aria-labelledby="kr-hero-title">
         <div className="kr-container kr-hero-grid">
@@ -117,7 +91,7 @@ export default function HomePage() {
               <span><i className="kr-trust-check">✓</i> Line-Level Source Evidence</span>
             </div>
           </div>
-          <aside className="kr-hero-aside" aria-label="Kyrqen's human-led review sequence">
+          <aside className="kr-hero-aside" id="how-it-works" aria-label="Kyrqen&#39;s human-led review sequence">
             <div className="kr-aside-top">
               <span className="kr-label">OPERATIONAL CONTROL LOOP</span>
               <span className="kr-live-indicator"><i /> HUMAN-LED</span>
@@ -241,7 +215,7 @@ export default function HomePage() {
               <span className="kr-label">ENGINEERING ORIGIN</span>
               <h3>Engineered in Malaysia.<br /><em>Built for global trade.</em></h3>
               <p>Independently engineered in Malaysia for global maritime and air cargo operations.</p>
-              <a className="kr-origin-email" href="mailto:koglesh.kyrq@gmail.com">koglesh.kyrq@gmail.com</a>
+              <a className="kr-origin-email" href="mailto:koglesh.kyrqen@gmail.com">koglesh.kyrqen@gmail.com</a>
               <a className="kr-linkedin-button" href="https://www.linkedin.com/in/koglesh-murugan" target="_blank" rel="noopener noreferrer">Founder on LinkedIn <span aria-hidden="true">↗</span></a>
             </article>
             <article className="kr-about-card kr-security-note">
@@ -255,28 +229,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <footer className="kr-footer">
-        <div className="kr-container kr-footer-inner">
-          <div className="kr-footer-brand">
-            <Brand />
-            <small>Global maritime &amp; cross-border trade verification.</small>
-          </div>
-          <p className="kr-operational-notice"><strong>Operational Notice:</strong> Kyrqen provides deterministic verification and decision-support tooling for international trade documentation. It does not issue customs rulings, execute carrier VGM filings, or replace licensed brokerage review. All shipment approvals require authorized human sign-off.</p>
-          <nav aria-label="Footer navigation">
-            <Link href="/pricing">Pricing</Link>
-            <Link href="/security">Security</Link>
-            <Link href="/roadmap">Roadmap</Link>
-            <Link href="/docs">Documentation</Link>
-            <Link href="/changelog">Changelog</Link>
-            <Link href="/status">Status</Link>
-            <Link href="/privacy">Privacy</Link>
-            <Link href="/terms">Terms</Link>
-            <Link href="/dpa">DPA</Link>
-            <Link href="/contact">Contact</Link>
-          </nav>
-          <span className="kr-copyright">© {new Date().getFullYear()} Kyrqen</span>
-        </div>
-      </footer>
+      <PublicSiteFooter />
     </main>
   );
 }
