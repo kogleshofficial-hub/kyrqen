@@ -77,7 +77,7 @@ export default function HomePage() {
         <div className="kr-container kr-hero-grid">
           <div className="kr-hero-copy">
             <p className="kr-eyebrow"><span className="kr-eyebrow-line" /> GLOBAL TRADE DOCUMENT VERIFICATION · OCEAN, AIR &amp; CUSTOMS PACKETS</p>
-            <h1 id="kr-hero-title">Catch shipment mismatches <em>before the vessel sails.</em></h1>
+            <h1 id="kr-hero-title">Catch the mistake <em>before the ship sails.</em></h1>
             <p className="kr-hero-lede">Cross-check Bills of Lading, Commercial Invoices, and Packing Lists in seconds. Every flag links directly to source line evidence so operations teams resolve costly discrepancies before carrier cut-off.</p>
             <div className="kr-hero-actions">
               <Link className="kr-button kr-button-primary kr-button-large" href="/signup">Start free workspace <Arrow /></Link>
