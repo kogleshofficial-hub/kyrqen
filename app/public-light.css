@@ -264,9 +264,9 @@
 
 
 /* Keep the raised Growth card fully visible and readable. */
-.kr-pricing-page .kr-pricing-grid { padding-top: 28px; overflow: visible; }
-.kr-pricing-page .kr-plan-card.is-featured { background: #F8FAFC !important; color: #0F172A !important; }
-.kr-pricing-page .kr-plan-card.is-featured li { color: #0F172A !important; }
+.kyrqen-pricing-page .kr-pricing-grid { padding-top: 28px; overflow: visible; }
+.kyrqen-pricing-page .kr-plan-card.is-featured { background: #F8FAFC !important; color: #0F172A !important; }
+.kyrqen-pricing-page .kr-plan-card.is-featured li { color: #0F172A !important; }
 
 
 /* Readable field extraction and source references in the local packet checker. */
