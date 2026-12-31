@@ -173,7 +173,7 @@ export function PublicReviewWorkbench() {
         <small>Automation prepares the evidence. An authorized person owns the decision.</small>
       </div>
 
-      <div className="kr-mobile-tabs" role="tablist" aria-label="Workbench panes">
+      <div className="kr-mobile-tabs lg:hidden" role="tablist" aria-label="Workbench panes">
         <button type="button" role="tab" aria-selected={mobilePane === "source"} onClick={() => setMobilePane("source")}>01 Source Files</button>
         <button type="button" role="tab" aria-selected={mobilePane === "findings"} onClick={() => setMobilePane("findings")}>02 Review Findings</button>
         <button type="button" role="tab" aria-selected={mobilePane === "correction"} onClick={() => setMobilePane("correction")}>03 Correction & Sign-Off</button>
