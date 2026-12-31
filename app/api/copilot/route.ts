@@ -15,10 +15,17 @@ function deterministicAnswer(prompt: string, docs: WorkspaceDoc[], totals: { shi
     const result = validateISO6346ContainerNumber(value);
     return result.formatValid ? value + ": " + (result.valid ? "check digit matches" : "check digit does not match") + ". Supplied digit " + result.suppliedCheckDigit + "; expected digit " + result.calculatedCheckDigit + ". This does not confirm that the container is registered." : value + ": format needs a manual check.";
   }).join("\n");
-  if (awbs.length && /awb|air waybill|airwaybill/i.test(prompt)) return awbs.map(value => {
+  if (awbs.length) return awbs.map(value => {
     const result = validateIataAirWaybillNumber(value);
     return result.formatValid ? value + ": " + (result.valid ? "Mod-7 check digit matches" : "Mod-7 check digit does not match") + ". Supplied digit " + result.suppliedCheckDigit + "; expected digit " + result.expectedCheckDigit + "." : value + ": format needs a manual check.";
   }).join("\n");
+  const weightMatch = prompt.match(/gross(?:\\s+weight)?\\s*[:=]?\\s*([\\d,.]+)\\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\\b[\\s,;|\\/-]{0,24}net(?:\\s+weight)?\\s*[:=]?\\s*([\\d,.]+)\\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\\b/i);
+  if (weightMatch) {
+    const toKg = (value: number, unit: string) => /^(lb|lbs)$/i.test(unit) ? value * 0.45359237 : /^(mt|t|tonne|tonnes)$/i.test(unit) ? value * 1000 : value;
+    const gross = toKg(Number(weightMatch[1].replace(/,/g, "")), weightMatch[2]);
+    const net = toKg(Number(weightMatch[3].replace(/,/g, "")), weightMatch[4]);
+    if (Number.isFinite(gross) && Number.isFinite(net)) return "Gross weight: " + gross.toLocaleString("en-US", { maximumFractionDigits: 3 }) + " kg. Net weight: " + net.toLocaleString("en-US", { maximumFractionDigits: 3 }) + " kg. " + (net > gross ? "Review needed: net weight is greater than gross weight by " + (net - gross).toLocaleString("en-US", { maximumFractionDigits: 3 }) + " kg." : "Net weight does not exceed gross weight. Check both values against the source files.");
+  }
   const lower = prompt.toLowerCase();
   if (/pending|flag|review|mistake|fail/.test(lower)) {
     const rows = docs.filter(d => d.extraction_review_status === "pending").slice(0, 5);
