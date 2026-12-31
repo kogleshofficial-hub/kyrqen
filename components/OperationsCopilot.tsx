@@ -322,8 +322,9 @@ export default function OperationsCopilot({
     const lower = prompt.toLowerCase();
     const wantsChat = lower.includes("whatsapp") || lower.includes("wechat") || lower.includes("chat message");
     const wantsEmail = !wantsChat && (lower.includes("draft") || lower.includes("supplier") || lower.includes("email"));
+    const assistantId = "assistant-" + sequence;
     const assistantMessage: Message = {
-      id: "assistant-" + sequence,
+      id: assistantId,
       role: "assistant",
       content: respondTo(prompt, context)
     };
@@ -331,6 +332,18 @@ export default function OperationsCopilot({
     if (wantsEmail) setShowEmail(true);
     if (wantsChat) setShowChat(true);
     setInput("");
+    fetch("/api/copilot", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ prompt })
+    }).then(async response => {
+      const payload = await response.json();
+      if (!response.ok || typeof payload.answer !== "string") return;
+      setMessages(current => current.map(message => message.id === assistantId ? { ...message, content: payload.answer } : message));
+    }).catch(() => {
+      // Keep the immediate local answer visible when the optional endpoint is unavailable.
+    });
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
