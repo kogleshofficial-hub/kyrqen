@@ -1,12 +1,58 @@
-import type {Metadata} from "next";
-import {MarketingPage} from "@/components/marketing-page";
-export const metadata:Metadata={title:"Data processing addendum",description:"A beta-stage DPA outline for procurement review and legal completion."};
-export default function DpaPage(){return <MarketingPage eyebrow="Data Processing Addendum" title="A procurement outline-not an executed DPA." description="This page summarizes data-processing terms that would need to be agreed between a customer and Kyrqen before personal or confidential records are uploaded.">
- <div className="notice-panel"><p><strong>Not ready for execution.</strong> This outline is not a signed agreement, does not identify a verified legal entity or registered address for Kyrqen, and does not complete jurisdiction-specific transfer, security or subprocessor terms. Obtain legal review and complete the schedules before production use.</p></div>
- <h2>1. Parties and roles</h2><p>The customer would ordinarily act as controller (or equivalent business) for personal data contained in freight records. The Kyrqen service provider would act as processor (or service provider) only to the extent it processes that data on documented customer instructions. The contracting legal names and addresses remain to be completed.</p>
- <h2>2. Processing description</h2><ul><li><strong>Subject matter:</strong> freight document intake, extraction, validation, review and shipment-record management.</li><li><strong>Duration:</strong> the agreed service term plus a specifically documented return/deletion period.</li><li><strong>Data categories:</strong> account identifiers, contact details where present in trade documents, shipment references, cargo and commercial details, and audit metadata.</li><li><strong>Data subjects:</strong> customer personnel and individuals whose information appears in submitted trade records.</li><li><strong>Processing operations:</strong> collection, storage, retrieval, extraction, structuring, comparison, display, review and deletion as agreed.</li></ul>
- <h2>3. Security measures to be specified</h2><p>The current application implements authenticated access, organization membership checks, PostgreSQL Row-Level Security, private document storage, short-lived signed downloads and a server/database approval boundary. These safeguards require customer verification and do not constitute an independent audit or certification.</p>
- <h2>4. Subprocessors and transfers</h2><p>Hosting and infrastructure may involve Supabase and Vercel. Optional model extraction may involve Groq or OpenRouter when configured. The actual service configuration, processing locations, transfer mechanism, subprocessor list, notice process and objection rights must be confirmed for the deployment and agreed in the executed DPA.</p>
- <h2>5. Assistance, incidents and deletion</h2><p>Response times for data-subject requests, security incidents, audit assistance, return and deletion, backups and post-termination access have not yet been committed. These must be added as enforceable schedules before customer production data is processed.</p>
- <h2>6. Completion checklist</h2><ul><li>Identify the correct contracting entities and contact points.</li><li>Confirm processing locations and the live subprocessor configuration.</li><li>Attach a technical and organizational measures schedule.</li><li>Agree retention, deletion, incident notice and assistance timeframes.</li><li>Complete applicable cross-border transfer clauses and governing law.</li></ul>
- </MarketingPage>}
+import type { Metadata } from "next";
+import { PublicPageCard, PublicPageShell } from "@/components/PublicPageShell";
+
+export const metadata: Metadata = {
+  title: "Data processing addendum",
+  description: "A beta-stage data processing outline for review and legal completion."
+};
+
+export default function DpaPage() {
+  return (
+    <PublicPageShell
+      eyebrow="Data Processing Addendum"
+      title="A procurement outline, not a signed DPA."
+      description="This page lists data processing terms a customer and Kyrqen would need to agree before personal or private business records are uploaded."
+    >
+      <PublicPageCard>
+        <h2>Not ready to sign</h2>
+        <p>This outline is not a signed agreement. It does not name a verified legal entity or registered address for Kyrqen, and it does not complete the legal terms for data transfers, security or service providers. Get legal advice and complete the schedules before production use.</p>
+      </PublicPageCard>
+      <PublicPageCard>
+        <h2>1. Parties and roles</h2>
+        <p>The customer would usually act as the controller, or equivalent business, for personal information in freight records. Kyrqen would act as a processor or service provider only when it handles that information on the customer&apos;s written instructions. The legal names and addresses of both parties still need to be added.</p>
+      </PublicPageCard>
+      <PublicPageCard>
+        <h2>2. What processing covers</h2>
+        <ul>
+          <li><strong>Subject:</strong> freight document intake, extraction, checks, review and shipment records.</li>
+          <li><strong>Duration:</strong> the agreed service period plus a written return or deletion period.</li>
+          <li><strong>Information types:</strong> account details, contact details that appear in trade records, shipment references, cargo and business details, and audit records.</li>
+          <li><strong>People:</strong> customer staff and people whose details appear in submitted trade records.</li>
+          <li><strong>Actions:</strong> collection, storage, retrieval, extraction, structuring, comparison, display, review and deletion as agreed.</li>
+        </ul>
+      </PublicPageCard>
+      <PublicPageCard>
+        <h2>3. Security steps to describe</h2>
+        <p>The current application uses sign-in, organization membership checks, PostgreSQL Row-Level Security, private document storage, short-lived download links and a separate approval step on the server and database. Customers should check these controls. They are not an independent audit or security certification.</p>
+      </PublicPageCard>
+      <PublicPageCard>
+        <h2>4. Service providers and data transfers</h2>
+        <p>Hosting and infrastructure may use Supabase and Vercel. Optional text extraction may use Groq or OpenRouter when configured. The actual setup, data locations, transfer rules, provider list, notice process and objection rights must be checked for the live deployment and included in the signed DPA.</p>
+      </PublicPageCard>
+      <PublicPageCard>
+        <h2>5. Requests, incidents and deletion</h2>
+        <p>Response times for privacy requests, security incidents, audit help, data return, deletion, backups and access after the service ends have not yet been agreed. These must be added as written terms before customer data is processed in production.</p>
+      </PublicPageCard>
+      <PublicPageCard>
+        <h2>6. Items to complete</h2>
+        <ul>
+          <li>Name the correct legal parties and contact people.</li>
+          <li>Confirm where information is processed and which service providers are used.</li>
+          <li>Attach a list of technical and organizational security steps.</li>
+          <li>Agree time limits for retention, deletion, incident notices and support.</li>
+          <li>Complete any cross-border data transfer clauses and governing law.</li>
+        </ul>
+      </PublicPageCard>
+    </PublicPageShell>
+  );
+}

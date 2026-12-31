@@ -1,70 +1,63 @@
 import type { Metadata } from "next";
-import { MarketingPage } from "@/components/marketing-page";
+import { PublicPageCard, PublicPageShell } from "@/components/PublicPageShell";
 
 export const metadata: Metadata = {
   title: "Product changelog",
-  description: "Verified Kyrqen product capabilities, workflow boundaries and engineering milestones."
+  description: "Kyrqen product updates, current workflows and their limits."
 };
 
 export default function ChangelogPage() {
   return (
-    <MarketingPage
+    <PublicPageShell
       eyebrow="Changelog"
-      title="Product notes, not vanity metrics."
-      description="The current public application is an early beta. These notes describe implemented workflows and their boundaries; they do not imply that every capability is enabled for every account or that Kyrqen is a certified enterprise freight platform."
+      title="Product notes, not vanity numbers."
+      description="Kyrqen is an early beta. These notes describe features in the code and the limits around them. They do not mean every feature is turned on for every account or that Kyrqen is a certified freight platform."
     >
-      <div className="page-card-grid">
-        <article className="page-card">
-          <p className="eyebrow">Document review</p>
-          <h3>Source-backed freight extraction</h3>
-          <p>Local PDF text parsing, deterministic freight-field extraction, page and line evidence, document classification and explicit pending review states.</p>
-        </article>
-        <article className="page-card">
-          <p className="eyebrow">Validation</p>
-          <h3>Container and cross-document checks</h3>
-          <p>ISO 6346 container check-digit validation, selected weight and package comparisons, party and port checks, and review findings that retain their source evidence.</p>
-        </article>
-        <article className="page-card">
-          <p className="eyebrow">Financial protection</p>
-          <h3>Documentary-credit review</h3>
-          <p>Operators can compare a pasted SWIFT MT700 message with approved shipment evidence, including supported party, amount and tolerance, currency, port, shipment-date, document-type and Incoterms fields. Missing evidence remains unassessed; uncertain differences require human review.</p>
-        </article>
-        <article className="page-card">
-          <p className="eyebrow">Supplier intelligence</p>
-          <h3>Workspace-scoped evidence signals</h3>
-          <p>Shipper profiles use linked shipment and operator-reviewed document records within the same workspace. Signals are suppressed below the published sample threshold and are not a supplier rating, manufacturer identity check or legal conclusion.</p>
-        </article>
-        <article className="page-card">
-          <p className="eyebrow">Carrier invoice audit</p>
-          <h3>Conservative quote-to-invoice comparison</h3>
-          <p>Operators can record carrier invoice charges and compare them with a compatible quote only when the shipment, workspace, category, currency and normalized description produce an unambiguous one-to-one match. Clarification text remains an unsent draft.</p>
-        </article>
-        <article className="page-card">
-          <p className="eyebrow">Pass-through recovery</p>
-          <h3>Currency-separated operator records</h3>
-          <p>Authorized operators can record a customer invoice reference against a pass-through charge. Unbilled amounts remain grouped by ISO currency; this workflow does not issue an invoice, confirm settlement, move money or decide contractual recoverability.</p>
-        </article>
-        <article className="page-card">
-          <p className="eyebrow">Operations</p>
-          <h3>Human-controlled workspace workflows</h3>
-          <p>Authenticated workspace routes support role-aware access, operational queues, shipment records and explicit approval steps. Extraction and comparison do not themselves approve a document, submit a bank presentation, change a payable or move money.</p>
-        </article>
-      </div>
-
-      <h2>Important boundaries</h2>
-      <p>
-        Kyrqen provides operational decision support. Its documentary-credit checker is not a UCP 600 compliance opinion, bank examination, guarantee or legal advice. Supplier evidence is not an independent audit or a judgement of supplier quality. Carrier invoice variances do not adjudicate an invoice, block payment or send a dispute automatically. Operators remain responsible for checking original documents, contracts, amendments and applicable requirements.
-      </p>
-      <p>
-        The global trade network page is a strategic roadmap. Any capability labelled as a roadmap concept is not represented as a live service until its integrations, permissions, testing and release gates are completed.
-      </p>
-
-      <h2>Engineering transparency</h2>
-      <p>
-        The source repository contains application code, regression tests and migration history. For exact changes and dates, consult the{" "}
-        <a href="https://github.com/kogleshofficial-hub/kyrqen/commits/main" target="_blank" rel="noopener noreferrer">public commit history</a>.
-      </p>
-      <p>Release notes describe implemented code paths, not uptime, adoption, savings, regulatory approval or service-level commitments.</p>
-    </MarketingPage>
+      <PublicPageCard>
+        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Document review</p>
+        <h2>Freight document extraction with source evidence</h2>
+        <p>Local PDF text reading, freight field extraction, page and line evidence, document type checks and clear pending review states.</p>
+      </PublicPageCard>
+      <PublicPageCard>
+        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Validation</p>
+        <h2>Container and cross-document checks</h2>
+        <p>ISO 6346 container check digits, selected weight and package comparisons, party and port checks, and review findings linked to their source evidence.</p>
+      </PublicPageCard>
+      <PublicPageCard>
+        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Financial protection</p>
+        <h2>Documentary credit review</h2>
+        <p>Operators can compare a pasted SWIFT MT700 message with approved shipment evidence. Supported checks include parties, amount and tolerance, currency, port, shipment date, document type and Incoterms. Missing evidence stays unassessed. Unclear differences need human review.</p>
+      </PublicPageCard>
+      <PublicPageCard>
+        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Supplier records</p>
+        <h2>Workspace-only evidence signals</h2>
+        <p>Shipper profiles use linked shipment and operator-reviewed document records within the same workspace. Signals are hidden below the stated sample limit. They are not a supplier rating, a manufacturer identity check or a legal conclusion.</p>
+      </PublicPageCard>
+      <PublicPageCard>
+        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Carrier invoice audit</p>
+        <h2>Quote and invoice comparison</h2>
+        <p>Operators can record carrier invoice charges and compare them with a matching quote only when shipment, workspace, charge type, currency and description produce one clear match. Clarification text stays as an unsent draft.</p>
+      </PublicPageCard>
+      <PublicPageCard>
+        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Pass-through costs</p>
+        <h2>Currency-based records</h2>
+        <p>Authorized operators can record a customer invoice reference against a pass-through charge. Unbilled amounts stay grouped by currency. This does not issue an invoice, confirm payment, move money or decide whether a cost can be charged back.</p>
+      </PublicPageCard>
+      <PublicPageCard>
+        <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">Operations</p>
+        <h2>Human-controlled workspace steps</h2>
+        <p>Signed-in workspace pages support role-based access, work queues, shipment records and clear approval steps. Extraction and comparison do not approve a document, submit a bank presentation, change a payable or move money.</p>
+      </PublicPageCard>
+      <PublicPageCard>
+        <h2>Important limits</h2>
+        <p>Kyrqen helps operators review records. Its documentary credit checker is not a UCP 600 compliance opinion, bank examination, guarantee or legal advice. Supplier evidence is not an independent audit or a judgement of supplier quality. Carrier invoice differences do not decide an invoice, block payment or send a dispute automatically. Operators remain responsible for checking source documents, contracts, amendments and the rules that apply to each shipment.</p>
+        <p className="mt-4">The global trade network page describes future plans. A feature shown as a plan is not a live service until its connections, permissions, tests and release checks are complete.</p>
+      </PublicPageCard>
+      <PublicPageCard>
+        <h2>Engineering changes</h2>
+        <p>The source repository contains the application code, tests and database migration history. For exact changes and dates, see the <a href="https://github.com/kogleshofficial-hub/kyrqen/commits/main" target="_blank" rel="noopener noreferrer">public commit history</a>.</p>
+        <p className="mt-4">Release notes describe code changes. They are not uptime figures, customer counts, savings results, regulatory approval or service promises.</p>
+      </PublicPageCard>
+    </PublicPageShell>
   );
 }

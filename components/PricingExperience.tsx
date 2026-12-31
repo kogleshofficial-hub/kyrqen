@@ -67,13 +67,14 @@ export default function PricingExperience() {
       subtitle: "Check your own export/import documents before sending them to your forwarder.",
       wasPrice: null,
       price: "$0",
-      note: "Free forever · 25 packets each month.",
+      note: "$0/month forever. $0 due today during Global Beta.",
       items: [
         "25 shipment packets / month (B/L, Invoice, Packing List and AWB)",
         "Browser-local PDF text checks. Your PDF stays in the browser during Local Mode.",
         "ISO 6346 container digits, Master AWB Mod-7 and weight checks",
         "Correction email and chat drafts in English, Malay, Mandarin and Spanish",
-        "1 user seat · Human approval record"
+        "1 user seat · Human approval record",
+        "Kyrqen Helper AI: 15 questions per day for container math, weight checks, and quick email or WhatsApp drafts"
       ],
       cta: "Start Free Forever →",
       href: "/signup?plan=starter",
@@ -86,14 +87,15 @@ export default function PricingExperience() {
       subtitle: "Catch container typos and weight mismatches across your daily operations team before vessel cut-off.",
       wasPrice: "Was $59/mo*",
       price: currency(growthPrice),
-      note: "$0 due today during Beta. " + (annual ? "$29/mo planned Founder annual rate." : "$39/mo planned Monthly Standard rate."),
+      note: "$0 due today during Global Beta. " + (annual ? "$29/mo planned Founder annual rate." : "$39/mo planned Monthly Standard rate."),
       items: [
         "Everything in Starter, plus:",
         "300 cloud shipment packets / month for up to 10 team members",
         "Browser-local checks do not count toward the cloud packet allowance",
         "Cross-document review with click-to-source PDF evidence",
         "Scanned PDF OCR and dedicated workspace email intake (planned)",
-        "CSV and JSON exports, with a 3-year audit archive (planned)"
+        "CSV and JSON exports, with a 3-year audit archive (planned)",
+        "Kyrqen Helper AI: Unlimited questions for full packet Q&A, supplier fix drafts in 4 languages, and invoice checks"
       ],
       cta: "Start Free Beta + Lock In $" + growthPrice + "/mo →",
       href: "/signup?plan=operations",
@@ -106,14 +108,15 @@ export default function PricingExperience() {
       subtitle: "For busy freight forwarders and customs brokers needing multi-branch workspaces and ERP webhooks.",
       wasPrice: "Was $199/mo*",
       price: currency(brokerPrice),
-      note: "$0 due today during Beta. " + (annual ? "$99/mo planned Founder annual rate." : "$129/mo planned Monthly Standard rate."),
+      note: "$0 due today during Global Beta. " + (annual ? "$99/mo planned Founder annual rate." : "$129/mo planned Monthly Standard rate."),
       items: [
         "Everything in Growth Forwarder, plus:",
         "1,500 cloud shipment packets / month",
         "Unlimited seats and branch workspaces",
         "Custom screening and invoice audit rules",
         "Signed JSON Webhooks and EDI/XML export (planned)",
-        "7-year compliance archive and founder priority support (planned)"
+        "7-year compliance archive and founder priority support (planned)",
+        "Kyrqen Helper AI: Unlimited questions plus custom company SOP rules"
       ],
       cta: "Claim Free Beta + Lock In $" + brokerPrice + "/mo →",
       href: "/signup?plan=pro",
