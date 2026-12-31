@@ -1232,3 +1232,21 @@ body{background:var(--app-canvas);color:var(--app-ink)}
   font: 10px/1.65 var(--font-jetbrains-mono), monospace;
   font-variant-numeric: tabular-nums;
 }
+
+
+/* The evidence workbench keeps its dark specialist canvas while sharing the
+   authenticated navigation frame used by every other workspace route. */
+.full-workbench-shell {
+  box-sizing: border-box;
+  width: calc(100% - 240px) !important;
+  height: calc(100dvh - 56px) !important;
+  min-height: 0 !important;
+  margin: 56px 0 0 240px;
+}
+@media (max-width: 900px) {
+  .full-workbench-shell {
+    width: 100% !important;
+    height: calc(100dvh - 56px) !important;
+    margin: 56px 0 0;
+  }
+}
