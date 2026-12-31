@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { signOutAction } from "@/app/actions";
 import { createClient } from "@/lib/supabase/server";
 import { dynamicTable } from "@/lib/supabase/dynamic";
 import { QueueTable, type QueueRow } from "./queue-table";
