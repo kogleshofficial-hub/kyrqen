@@ -15,7 +15,7 @@ type CheckState =
   | { status: "done"; documents: LocalFreightDocument[]; flags: FreightRuleFlag[]; engineVersion: string; pagesWithText: number; totalPages: number }
   | { status: "error"; message: string };
 
-type PresetId = "ocean" | "air" | "container";
+type PresetId = "ocean" | "air" | "carrier" | "clean";
 
 const samplePackets: Record<PresetId, LocalFreightDocument[]> = {
   ocean: [
@@ -73,25 +73,97 @@ const samplePackets: Record<PresetId, LocalFreightDocument[]> = {
       ] }]
     }
   ],
-  container: [
+  carrier: [
     {
-      id: "sample-container",
-      fileName: "container-weight-check.pdf",
+      id: "sample-carrier-quote",
+      fileName: "carrier-quote-0148.pdf",
+      kind: "other",
+      pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
+        { text: "CARRIER QUOTE", lineNumber: 1, y: 42 },
+        { text: "BOOKING REF: GLOBAL-OCEAN-0148", lineNumber: 8, y: 180 },
+        { text: "QUOTE OCEAN FREIGHT: USD 1,200.00", lineNumber: 16, y: 324 },
+        { text: "QUOTE THC: USD 300.00", lineNumber: 17, y: 342 }
+      ] }]
+    },
+    {
+      id: "sample-carrier-invoice",
+      fileName: "carrier-invoice-0148.pdf",
+      kind: "other",
+      pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
+        { text: "CARRIER INVOICE", lineNumber: 1, y: 42 },
+        { text: "BOOKING REF: GLOBAL-OCEAN-0148", lineNumber: 8, y: 180 },
+        { text: "BILLED OCEAN FREIGHT: USD 1,300.00", lineNumber: 16, y: 324 },
+        { text: "BILLED THC: USD 385.00", lineNumber: 17, y: 342 }
+      ] }]
+    }
+  ],
+  clean: [
+    {
+      id: "sample-clean-bl",
+      fileName: "clean-bill-of-lading.pdf",
       kind: "bill_of_lading",
       pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
         { text: "BILL OF LADING", lineNumber: 1, y: 42 },
-        { text: "CONTAINER NO: CMAU1234565", lineNumber: 10, y: 216 },
-        { text: "GROSS WEIGHT: 18,000 KG", lineNumber: 11, y: 234 },
-        { text: "NET WEIGHT: 18,500 KG", lineNumber: 12, y: 252 }
+        { text: "CONTAINER NO: CSQU3054383", lineNumber: 10, y: 216 },
+        { text: "GROSS WEIGHT: 18,450 KG", lineNumber: 11, y: 234 },
+        { text: "NET WEIGHT: 17,900 KG", lineNumber: 12, y: 252 },
+        { text: "SEAL NO: SEAL-123456", lineNumber: 13, y: 270 },
+        { text: "PORT OF LOADING: MYPKG", lineNumber: 14, y: 288 },
+        { text: "PORT OF DISCHARGE: SGSIN", lineNumber: 15, y: 306 }
+      ] }]
+    },
+    {
+      id: "sample-clean-invoice",
+      fileName: "clean-commercial-invoice.pdf",
+      kind: "commercial_invoice",
+      pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
+        { text: "COMMERCIAL INVOICE", lineNumber: 1, y: 42 },
+        { text: "INVOICE NO: INV-2027-001", lineNumber: 10, y: 216 },
+        { text: "120 CTNS", lineNumber: 11, y: 234 },
+        { text: "HS CODE: 8507.60", lineNumber: 12, y: 252 }
+      ] }]
+    },
+    {
+      id: "sample-clean-packing",
+      fileName: "clean-packing-list.pdf",
+      kind: "packing_list",
+      pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
+        { text: "PACKING LIST", lineNumber: 1, y: 42 },
+        { text: "INVOICE NO: INV-2027-001", lineNumber: 8, y: 180 },
+        { text: "CONTAINER NO: CSQU3054383", lineNumber: 9, y: 198 },
+        { text: "GROSS WEIGHT: 18,450 KG", lineNumber: 10, y: 216 },
+        { text: "NET WEIGHT: 17,900 KG", lineNumber: 11, y: 234 },
+        { text: "SEAL: SEAL-123456", lineNumber: 12, y: 252 },
+        { text: "120 CTNS", lineNumber: 13, y: 270 }
+      ] }]
+    },
+    {
+      id: "sample-clean-awb",
+      fileName: "clean-master-awb.pdf",
+      kind: "air_waybill",
+      pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
+        { text: "MASTER AIR WAYBILL", lineNumber: 1, y: 42 },
+        { text: "AWB NUMBER: 123-12345670", lineNumber: 8, y: 180 }
+      ] }]
+    },
+    {
+      id: "sample-clean-origin",
+      fileName: "clean-certificate-of-origin.pdf",
+      kind: "certificate_of_origin",
+      pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
+        { text: "CERTIFICATE OF ORIGIN", lineNumber: 1, y: 42 },
+        { text: "INVOICE NO: INV-2027-001", lineNumber: 8, y: 180 },
+        { text: "HS CODE: 8507.60", lineNumber: 9, y: 198 }
       ] }]
     }
   ]
 };
 
 const presetLabels: Array<{ id: PresetId; label: string }> = [
-  { id: "ocean", label: "Ocean Packet · SHA → RTM" },
+  { id: "ocean", label: "Ocean Packet · SHA to RTM" },
   { id: "air", label: "Air Waybill · Mod-7" },
-  { id: "container", label: "Container & Weight Check" }
+  { id: "carrier", label: "Carrier Invoice Audit · $185 over quote" },
+  { id: "clean", label: "Clean Shipment Packet" }
 ];
 
 function riskNote(flag: FreightRuleFlag) {
@@ -242,11 +314,11 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
       </div>
 
       <div className="kr-local-steps" aria-label="Kyrqen&apos;s three-step workflow">
-        <div><b>1</b><strong>Drop Packet</strong></div>
+        <div><b>1</b><strong>Drop files</strong></div>
         <span aria-hidden="true">→</span>
-        <div><b>2</b><strong>Review Flags</strong></div>
+        <div><b>2</b><strong>Review flags</strong></div>
         <span aria-hidden="true">→</span>
-        <div><b>3</b><strong>Approve &amp; Send</strong></div>
+        <div><b>3</b><strong>Approve &amp; send</strong></div>
       </div>
 
       <div
@@ -261,7 +333,7 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
         aria-label="Drop PDF files for local freight checks"
       >
         <span className="kr-local-upload-icon" aria-hidden="true">PDF</span>
-        <strong>Drop a shipment PDF here</strong>
+        <strong>Drop one or more shipment PDFs here</strong>
         <span>Bill of Lading · Commercial Invoice · Packing List · Air Waybill</span>
         <div className="kr-local-drop-actions">
           <button type="button" onClick={() => inputRef.current?.click()}>Choose PDF files</button>
