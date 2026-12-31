@@ -15,16 +15,14 @@ export function PublicSiteFooter() {
       <div className="kr-container kr-footer-inner">
         <div className="kr-footer-brand">
           <Brand />
-          <small>Global maritime &amp; cross-border trade verification.</small>
+          <small>Freight document checks for shipping teams.</small>
         </div>
-        <p className="kr-operational-notice">
-          <strong>Operational Notice:</strong> Kyrqen provides deterministic verification and decision-support tooling for international trade documentation. It does not issue customs rulings, execute carrier VGM filings, or replace licensed brokerage review. All shipment approvals require authorized human sign-off.
-        </p>
+        <p className="kr-operational-notice">Before sending a shipment, check the original files. Kyrqen points out possible mistakes, but your team must confirm the details and approve each shipment.</p>
         <nav aria-label="Footer navigation">
           <Link href="/pricing">Pricing</Link>
           <Link href="/security">Security</Link>
           <Link href="/roadmap">Roadmap</Link>
-          <Link href="/docs">Documentation</Link>
+          <Link href="/documentation">Documentation</Link>
           <Link href="/changelog">Changelog</Link>
           <Link href="/status">Status</Link>
           <Link href="/privacy">Privacy</Link>

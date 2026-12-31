@@ -746,7 +746,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                         <Link className="button button-primary review-action-button" href={document.shipment_id
                           ? "/workspace/shipments/" + document.shipment_id + "/review"
                           : "/workspace/review/" + document.id}>
-                          Review &amp; Approve →
+                          Review &amp; Approve <span className="sidebar-info" title="Open the source file, check the flagged details, then approve it." aria-label="Open the source file, check the flagged details, then approve it">!</span>
                         </Link>
                       ) : null}
                       {needsExistingShipmentLink ? (

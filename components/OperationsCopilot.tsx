@@ -38,13 +38,10 @@ export type OperationsCopilotContext = {
 type Message = { id: string; role: "assistant" | "user"; content: string };
 
 const quickActions = [
-  "Why is my document flagged?",
-  "Check a container number",
-  "Check a Master AWB number",
-  "How do I link B/L + Invoice + Packing List?",
-  "Draft correction email for supplier",
-  "Draft WhatsApp / WeChat correction",
-  "Explain ISO 6346 check digits"
+  "Check my pending file",
+  "Why did this container fail?",
+  "Write WhatsApp fix message",
+  "Explain FOB vs CIF freight terms"
 ];
 
 function label(value: string) {
@@ -68,7 +65,7 @@ function explainWorkspace(context: OperationsCopilotContext) {
     const reasons = document.missing_fields.length
       ? document.missing_fields.map(label).join(", ")
       : document.processing_error || "operator review is still pending";
-    return document.file_name + " — " + reasons + ".";
+    return document.file_name + ": " + reasons + ".";
   });
 
   return "You have " + context.pendingCount + " document(s) awaiting human review. "
@@ -187,8 +184,8 @@ function respondTo(prompt: string, context: OperationsCopilotContext) {
   if (awbNumbers.length && /\b(?:AWB|AIR\s*WAYBILL|MASTER)\b/i.test(prompt)) {
     return awbNumbers.map((number) => {
       const check = validateIataAirWaybillNumber(number);
-      if (!check.formatValid) return number + " — format needs review. " + (check.error ?? "");
-      return number + " — " + (check.valid ? "Master AWB Mod-7 check digit matches" : "Master AWB Mod-7 check-digit mismatch")
+      if (!check.formatValid) return number + ": format needs review. " + (check.error ?? "");
+      return number + ": " + (check.valid ? "Master AWB Mod-7 check digit matches" : "Master AWB Mod-7 check-digit mismatch")
         + ". Airline prefix: " + check.airlinePrefix
         + "; supplied digit: " + check.suppliedCheckDigit
         + "; expected digit: " + check.expectedCheckDigit + ". "
@@ -200,8 +197,8 @@ function respondTo(prompt: string, context: OperationsCopilotContext) {
   if (containerNumbers.length) {
     return containerNumbers.map((number) => {
       const check = validateISO6346ContainerNumber(number);
-      if (!check.formatValid) return number + " — format needs review. " + (check.error ?? "");
-      return number + " — " + (check.valid ? "check digit matches" : "check-digit mismatch")
+      if (!check.formatValid) return number + ": format needs review. " + (check.error ?? "");
+      return number + ": " + (check.valid ? "check digit matches" : "check-digit mismatch")
         + ". Supplied digit: " + check.suppliedCheckDigit
         + "; calculated digit: " + check.calculatedCheckDigit + ". "
         + "This verifies the identifier format and check digit only; it does not confirm registration or physical container identity.";
@@ -229,7 +226,7 @@ function respondTo(prompt: string, context: OperationsCopilotContext) {
     }
   }
 
-  const weightMatch = prompt.match(/gross(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b[\s,;|/–-]{0,24}net(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b/i);
+  const weightMatch = prompt.match(/gross(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b[\s,;|\/-]{0,24}net(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b/i);
   if (weightMatch) {
     const grossKg = toKilograms(Number(weightMatch[1].replace(/,/g, "")), weightMatch[2]);
     const netKg = toKilograms(Number(weightMatch[3].replace(/,/g, "")), weightMatch[4]);
@@ -243,6 +240,12 @@ function respondTo(prompt: string, context: OperationsCopilotContext) {
   }
 
   const lower = prompt.toLowerCase();
+  if (lower.includes("fob") || lower.includes("cif") || lower.includes("incoterm")) {
+    return "FOB means the seller delivers the goods on board the vessel at the named port of shipment. Under CIF, the seller also arranges and pays the cost and insurance to the named destination port. Risk usually passes to the buyer when goods are on board in both cases. Check the exact Incoterms rule, named port and contract year. Kyrqen can flag a freight payment term that appears inconsistent, but it cannot decide what your contract means.";
+  }
+  if (lower.includes("check my pending file") || lower.includes("pending file")) {
+    return workspaceFlagSummary(context);
+  }
   if (lower.includes("check a master awb") || lower.includes("check an awb") || lower.includes("check awb")) {
     return "Paste the complete 11-digit Master Air Waybill number, including its 3-digit airline prefix. Kyrqen will calculate the serial-number Mod-7 check digit locally. House AWB references use a different forwarder-defined format.";
   }
@@ -319,8 +322,9 @@ export default function OperationsCopilot({
     const lower = prompt.toLowerCase();
     const wantsChat = lower.includes("whatsapp") || lower.includes("wechat") || lower.includes("chat message");
     const wantsEmail = !wantsChat && (lower.includes("draft") || lower.includes("supplier") || lower.includes("email"));
+    const assistantId = "assistant-" + sequence;
     const assistantMessage: Message = {
-      id: "assistant-" + sequence,
+      id: assistantId,
       role: "assistant",
       content: respondTo(prompt, context)
     };
@@ -328,6 +332,18 @@ export default function OperationsCopilot({
     if (wantsEmail) setShowEmail(true);
     if (wantsChat) setShowChat(true);
     setInput("");
+    fetch("/api/copilot", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ prompt })
+    }).then(async response => {
+      const payload = await response.json();
+      if (!response.ok || typeof payload.answer !== "string") return;
+      setMessages(current => current.map(message => message.id === assistantId ? { ...message, content: payload.answer } : message));
+    }).catch(() => {
+      // Keep the immediate local answer visible when the optional endpoint is unavailable.
+    });
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -351,7 +367,7 @@ export default function OperationsCopilot({
     }}>
       <aside className="copilot-drawer" role="dialog" aria-modal="true" aria-labelledby="copilot-title">
         <header className="copilot-header">
-          <div><span className="copilot-spark">✦</span><div><h2 id="copilot-title">Kyrqen Copilot</h2><p>{context ? context.workspaceName + " · workspace-aware · no AI API required" : "Workspace operations assistant"}</p></div></div>
+          <div><span className="copilot-spark">✦</span><div><h2 id="copilot-title">Kyrqen Copilot</h2><p>{context ? context.workspaceName + " · Uses your workspace and local freight checks" : "Workspace operations assistant"}</p></div></div>
           <button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Copilot">×</button>
         </header>
         {context ? (
@@ -413,7 +429,7 @@ export default function OperationsCopilot({
           }}>{action}</button>)}
         </div>
         <form className="copilot-input-row" onSubmit={handleSubmit}>
-          <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask about a document, container or weight…" aria-label="Ask Kyrqen Copilot" disabled={!context} />
+          <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask anything about your shipment, container number, or rules..." aria-label="Ask Kyrqen Copilot" disabled={!context} />
           <button type="submit" disabled={!context || !input.trim()}>Send</button>
         </form>
         <p className="copilot-disclaimer">Rule-based assistance from workspace records. Verify source documents and keep approval decisions with an authorized operator.</p>
