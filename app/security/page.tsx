@@ -48,7 +48,7 @@ export default function SecurityPage() {
           <div>
             <span className="kr-label">DESIGNED FOR EXPLICIT HUMAN CONTROL</span>
             <h2 id="kr-security-cta-title">Review the architecture. Try the workflow.</h2>
-            <p>Global Beta workspaces remain 100% free. No credit card is required to evaluate Kyrqen's current controls and review flow.</p>
+            <p>Global Beta workspaces remain 100% free. No credit card is required to evaluate Kyrqen&apos;s current controls and review flow.</p>
           </div>
           <div className="kr-security-cta-actions">
             <Link className="kr-button kr-button-primary kr-button-large" href="/signup">Start free workspace <span aria-hidden="true">→</span></Link>
