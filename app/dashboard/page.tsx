@@ -169,7 +169,7 @@ export default async function DashboardPage({
           </div>
         ) : null}
         {createError ? <div className="dashboard-alert">{createError}</div> : null}
-        {reviewMessage ? <div className="dashboard-alert" role="status">{reviewMessage}</div> : null}
+        {reviewMessage ? <div className={"dashboard-alert" + (params.review === "approved" ? " review-banner-success" : params.review === "approved_audit_warning" ? " review-banner-warning" : "")} role="status">{reviewMessage}</div> : null}
         {reviewError ? <div className="dashboard-alert" role="alert">{reviewError}</div> : null}
         {linkMessage ? <div className="dashboard-alert" role="status">{linkMessage}</div> : null}
         {linkError ? <div className="dashboard-alert" role="alert">{linkError}</div> : null}
