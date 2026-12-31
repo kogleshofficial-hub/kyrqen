@@ -5,7 +5,7 @@ import { PublicSiteFooter } from "@/components/PublicSiteFooter";
 
 export const metadata: Metadata = {
   title: "Security Architecture & Data Boundaries",
-  description: "Kyrqen's current identity, organization isolation, private document storage, processing boundaries and human approval controls.",
+  description: "Kyrqen's browser-local PDF checks, authenticated workspace storage, organization isolation and human approval controls.",
   alternates: { canonical: "/security" }
 };
 
@@ -37,8 +37,8 @@ const safeguards = [
   {
     number: "05",
     icon: "TXT",
-    title: "Data Processing Boundaries",
-    description: "PDF text is parsed deterministically on Kyrqen's server. When optional hosted structuring is configured, the provider path receives extracted text candidates—not the original PDF bytes. Low-text or image-only pages are not treated as verified extraction and require operator inspection."
+    title: "Browser-First Privacy Boundaries",
+    description: "Local Mode reads PDF text in the browser and does not send the PDF to Kyrqen or store it in a workspace. Optional scanned-page OCR runs in the browser after the user enables it; the browser downloads the OCR script and language data. The separate authenticated workspace upload flow sends the chosen PDF to Kyrqen's private storage for an auditable draft. If hosted structuring is configured, it receives extracted text candidates rather than the original PDF bytes. Low-text scans still require operator review."
   },
   {
     number: "06",
