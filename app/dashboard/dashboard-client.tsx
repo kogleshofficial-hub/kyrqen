@@ -232,6 +232,58 @@ function severityLabel(value: Discrepancy["severity"]) {
   return "Advisory";
 }
 
+function createSamplePdf(): File {
+  const lines = [
+    "KYRQEN SAMPLE PACKET - DEMONSTRATION ONLY",
+    "NOT VALID FOR CARRIAGE - DO NOT USE FOR A REAL SHIPMENT",
+    "BILL OF LADING",
+    "Master B/L No: DEMO-BL-2026-001",
+    "Booking Reference: DEMO-BKG-001",
+    "Shipment Reference: DEMO-SHIPMENT-001",
+    "Shipper: Example Export Sdn Bhd",
+    "Consignee: Example Import BV",
+    "Vessel/Voyage: DEMO VOYAGER / 001W",
+    "Port of Loading: Port Klang",
+    "Port of Discharge: Rotterdam",
+    "Container No.: CMAU1234565",
+    "Gross Weight: 18,000 KGS",
+    "Net Weight: 18,500 KGS",
+    "Number of Packages: 240 CARTONS",
+    "Measurement CBM: 38.500 CBM",
+    "Incoterms 2020: FOB Port Klang",
+    "FOR PRODUCT DEMONSTRATION ONLY - NOT A VALID TRANSPORT DOCUMENT"
+  ];
+  const escapePdfText = (value: string) => value.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  const commands = ["BT", "/F1 9 Tf", "48 760 Td"];
+  lines.forEach((line, index) => {
+    if (index > 0) commands.push("0 -14 Td");
+    commands.push("(" + escapePdfText(line) + ") Tj");
+  });
+  commands.push("ET");
+  const stream = commands.join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Length " + new TextEncoder().encode(stream).length + " >>\nstream\n" + stream + "\nendstream"
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(new TextEncoder().encode(pdf).length);
+    pdf += (index + 1) + " 0 obj\n" + objects[index] + "\nendobj\n";
+  }
+  const xrefOffset = new TextEncoder().encode(pdf).length;
+  pdf += "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
+  for (const offset of offsets.slice(1)) pdf += String(offset).padStart(10, "0") + " 00000 n \n";
+  pdf += "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xrefOffset + "\n%%EOF";
+  return new File([new TextEncoder().encode(pdf)], "Kyrqen-Sample-Bill-of-Lading.pdf", {
+    type: "application/pdf",
+    lastModified: Date.now()
+  });
+}
+
 export function DashboardClient({ organizations, shipments, documents, shipmentError, documentError }: Props) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -242,13 +294,13 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
   const [error, setError] = useState<string | null>(null);
   const [ocrLanguage, setOcrLanguage] = useState("eng+msa");
   const [ocrProgress, setOcrProgress] = useState("");
+  const [dragActive, setDragActive] = useState(false);
 
-  async function handleUpload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function processUpload(uploadFile: File | null, useSampleTextLayer = false) {
     setError(null);
     setResult(null);
 
-    if (!file) {
+    if (!uploadFile) {
       setError("Choose a PDF document first.");
       return;
     }
@@ -256,11 +308,11 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       setError("Select an organization workspace.");
       return;
     }
-    if (file.size > 4 * 1024 * 1024) {
+    if (uploadFile.size > 4 * 1024 * 1024) {
       setError("The selected PDF is larger than 4 MB.");
       return;
     }
-    if (file.type && file.type !== "application/pdf") {
+    if (uploadFile.type && uploadFile.type !== "application/pdf") {
       setError("Choose a PDF file. Other file types are not accepted.");
       return;
     }
@@ -272,20 +324,24 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       let ocrLanguages: string[] = [];
       let ocrFallback = "";
 
-      try {
-        const ocrResult = await runBrowserPdfOcr(file, ocrLanguage, setOcrProgress);
-        ocrPages = ocrResult.pages;
-        ocrLanguages = ocrResult.languages;
-        setOcrProgress(ocrResult.attemptedPageNumbers.length
-          ? "OCR evidence prepared for page(s) " + ocrResult.attemptedPageNumbers.join(", ") + ". Submitting the draft…"
-          : "No low-text pages were found. Native PDF text extraction will be used.");
-      } catch (ocrError) {
-        ocrFallback = ocrError instanceof Error ? ocrError.message : "Browser OCR could not run.";
-        setOcrProgress("Browser OCR unavailable. Low-text pages will be held for direct operator inspection.");
+      if (useSampleTextLayer) {
+        setOcrProgress("Demo PDF has a selectable text layer. Running the normal extraction and review flow…");
+      } else {
+        try {
+          const ocrResult = await runBrowserPdfOcr(uploadFile, ocrLanguage, setOcrProgress);
+          ocrPages = ocrResult.pages;
+          ocrLanguages = ocrResult.languages;
+          setOcrProgress(ocrResult.attemptedPageNumbers.length
+            ? "OCR evidence prepared for page(s) " + ocrResult.attemptedPageNumbers.join(", ") + ". Submitting the draft…"
+            : "No low-text pages were found. Native PDF text extraction will be used.");
+        } catch (ocrError) {
+          ocrFallback = ocrError instanceof Error ? ocrError.message : "Browser OCR could not run.";
+          setOcrProgress("Browser OCR unavailable. Low-text pages will be held for direct operator inspection.");
+        }
       }
 
       const body = new FormData();
-      body.append("file", file);
+      body.append("file", uploadFile);
       body.append("organizationId", organizationId);
       const ocrJson = JSON.stringify(ocrPages);
       const ocrBytes = new TextEncoder().encode(ocrJson).byteLength;
@@ -320,10 +376,24 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
     }
   }
 
+
+  async function handleUpload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await processUpload(file);
+  }
+
+  async function handleSamplePacket() {
+    const sample = createSamplePdf();
+    setFile(sample);
+    setError(null);
+    setResult(null);
+    await processUpload(sample, true);
+  }
+
   return (
     <>
       <div className="dashboard-grid">
-        <section className="panel">
+        <section className="panel" id="shipment-register">
           <div className="panel-header"><h2>Shipment register</h2><span>RECENT RECORDS · {shipments.length} SHOWN</span></div>
           {shipmentError ? <p className="dashboard-error">{shipmentError}</p> : null}
           <div className="shipment-table-wrap">
@@ -360,23 +430,53 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 <option value={organization.id} key={organization.id}>{organization.name}</option>
               ))}
             </select>
-            <label className="upload-drop" htmlFor="shipment-pdf">
-              <span className="upload-icon">↑</span>
-              <strong>{file ? file.name : "Choose a shipping document"}</strong>
-              <span>{file ? formatFileSize(file.size) + " selected" : "PDF only · B/L, Consignment Note, Invoice, Credit Note, Packing List and more"}</span>
-              <input
-                ref={fileInputRef}
-                id="shipment-pdf"
-                type="file"
-                accept="application/pdf,.pdf"
-                onChange={(event) => {
-                  const selected = event.target.files?.[0] ?? null;
-                  setFile(selected);
+            <div className="upload-step-tracker" aria-label="Three-step packet workflow">
+              <div className="upload-step is-current"><span>01</span><strong>Drop a document</strong><small>B/L · Invoice · Packing List</small></div>
+              <i aria-hidden="true">→</i>
+              <div className="upload-step"><span>02</span><strong>Instant checks</strong><small>ISO · Weight · Fields</small></div>
+              <i aria-hidden="true">→</i>
+              <div className="upload-step"><span>03</span><strong>Human sign-off</strong><small>Review before approval</small></div>
+            </div>
+            <div className="upload-drop-actions">
+              <label
+                className={"upload-drop" + (dragActive ? " is-dragging" : "")}
+                htmlFor="shipment-pdf"
+                onDragOver={(event) => { event.preventDefault(); setDragActive(true); }}
+                onDragLeave={(event) => { event.preventDefault(); setDragActive(false); }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragActive(false);
+                  const dropped = event.dataTransfer.files?.[0] ?? null;
+                  if (!dropped) return;
+                  if ((dropped.type && dropped.type !== "application/pdf") || !dropped.name.toLowerCase().endsWith(".pdf")) {
+                    setError("Choose a PDF file. Other file types are not accepted.");
+                    return;
+                  }
+                  setFile(dropped);
                   setError(null);
                   setResult(null);
                 }}
-              />
-            </label>
+              >
+                <span className="upload-icon">↑</span>
+                <strong>{file ? file.name : "Choose a shipping document"}</strong>
+                <span>{file ? formatFileSize(file.size) + " selected" : "Drop a PDF here or browse files · up to 4 MB"}</span>
+                <input
+                  ref={fileInputRef}
+                  id="shipment-pdf"
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  onChange={(event) => {
+                    const selected = event.target.files?.[0] ?? null;
+                    setFile(selected);
+                    setError(null);
+                    setResult(null);
+                  }}
+                />
+              </label>
+              <button className="button button-secondary sample-packet-button" type="button" onClick={handleSamplePacket} disabled={busy}>
+                ✦ Try with Sample Packet (1-Click)
+              </button>
+            </div>
             <label className="field-label" htmlFor="ocr-language">Scanned document language</label>
             <select
               className="upload-select"
@@ -394,8 +494,12 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
               <option value="eng+deu">English + German</option>
               <option value="eng+spa">English + Spanish</option>
             </select>
+            <details className="upload-privacy-details">
+              <summary>How privacy &amp; OCR work ⓘ</summary>
+              <p>The original PDF is uploaded to Kyrqen&apos;s private document storage through the authenticated workspace flow. Scanned pages can be rendered and OCR-processed in your browser; only extracted text candidates and page coordinates accompany the request. If a hosted extraction provider has already been configured by the workspace, extracted text may be sent to it for structured fields. Extraction remains a draft, and low-text pages still require operator inspection before shipment approval.</p>
+            </details>
             <div className="upload-actions">
-              <span className="upload-note">Private PDF intake. Scanned pages are rendered and OCR-processed in this browser. Only text candidates and page coordinates accompany the upload. A configured third-party extraction provider may receive extracted text for structured fields. Every low-text page still requires an operator&apos;s visual inspection and recorded review before shipment approval.</span>
+              <span className="upload-note">Your PDF stays private to this workspace. Extraction creates a draft; an authorized operator reviews it before approval.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
                 {busy ? "Processing…" : "Upload & extract ↗"}
               </button>
@@ -556,7 +660,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
         </section>
       </div>
 
-      <section className="panel document-panel">
+      <section className="panel document-panel" id="document-register">
         <div className="panel-header"><h2>Document register</h2><span>LATEST {documents.length} OF ALL DOCUMENTS</span></div>
         {documentError ? <p className="dashboard-error document-error-banner">{documentError}</p> : null}
         <div className="document-table-wrap">
@@ -582,9 +686,6 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                   && document.missing_fields[0] === "existing_shipment_association_required"
                   && !document.shipment_id;
                 const organizationShipments = shipments.filter((shipment) => shipment.organization_id === document.organization_id);
-                const canApprove = pendingReview
-                  && document.processing_status === "processed"
-                  && document.missing_fields.length === 0;
                 const canReject = pendingReview && !document.shipment_id;
 
                 return (
@@ -618,40 +719,35 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                     </td>
                     <td>{formatDate(document.created_at)}</td>
                     <td>{document.shipment_id ? "Linked to shipment" : "Not linked"}</td>
-                    <td><span className={"status-tag status-tag-" + document.processing_status}>{readableStatus(document.processing_status)}</span></td>
+                    <td>
+                      <span className={"status-tag " + (document.processing_status === "processed" ? "status-pill-success" : document.processing_status === "failed" ? "status-pill-warning" : "status-pill-neutral")}>
+                        {document.processing_status === "processed" ? "Extracted ✓" : document.processing_status === "failed" ? "Needs Manual Check" : readableStatus(document.processing_status)}
+                      </span>
+                    </td>
                     <td className="document-review-cell">
                       <span className={"status-tag " + (document.extraction_review_status === "approved"
-                        ? "status-tag-processed"
+                        ? "status-pill-success"
                         : document.extraction_review_status === "rejected"
-                          ? "status-tag-failed"
-                          : "status-tag-needs_review")}>
-                        {readableStatus(document.extraction_review_status)}
+                          ? "status-pill-danger"
+                          : document.missing_fields.length > 0
+                            ? "status-pill-warning"
+                            : "status-pill-info")}>
+                        {document.extraction_review_status === "approved"
+                          ? "Approved"
+                          : document.extraction_review_status === "rejected"
+                            ? "Rejected"
+                            : document.missing_fields.length > 0
+                              ? "Missing Fields"
+                              : pendingReview
+                                ? "Ready to Review"
+                                : readableStatus(document.extraction_review_status)}
                       </span>
-                      {canApprove ? (
-                        <form action={reviewDocumentAction} className="document-review-form">
-                          <input type="hidden" name="documentId" value={document.id} />
-                          <input type="hidden" name="decision" value="approve" />
-                          <label className="field-label" htmlFor={"iso-override-" + document.id}>ISO 6346 override reason (owner/admin only)</label>
-                          <input
-                            id={"iso-override-" + document.id}
-                            name="overrideReason"
-                            className="upload-select"
-                            type="text"
-                            minLength={10}
-                            maxLength={2000}
-                            placeholder="Leave blank unless a critical check-digit mismatch has been verified"
-                          />
-                          <small className="document-review-note">Invalid container check digits block approval. Only an owner or admin may override with a written reason; malformed identifiers cannot be overridden.</small>
-                          <button className="button button-primary review-action-button" type="submit">
-                            {document.shipment_id ? "Confirm existing link" : "Approve & create shipment"}
-                          </button>
-                        </form>
-                      ) : pendingReview && !document.shipment_id ? (
-                        <small className="document-review-note">
-                          {document.missing_fields.length > 0
-                            ? "Resolve missing fields before approval."
-                            : "Awaiting validation before approval."}
-                        </small>
+                      {pendingReview ? (
+                        <Link className="button button-primary review-action-button" href={document.shipment_id
+                          ? "/workspace/shipments/" + document.shipment_id + "/review"
+                          : "/workspace/review/" + document.id}>
+                          Review &amp; Approve →
+                        </Link>
                       ) : null}
                       {needsExistingShipmentLink ? (
                         organizationShipments.length > 0 ? (
@@ -679,11 +775,14 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                         )
                       ) : null}
                       {canReject ? (
-                        <form action={reviewDocumentAction} className="document-review-form">
-                          <input type="hidden" name="documentId" value={document.id} />
-                          <input type="hidden" name="decision" value="reject" />
-                          <button className="button button-secondary review-action-button" type="submit">Reject document</button>
-                        </form>
+                        <details className="document-secondary-actions">
+                          <summary>••• More actions</summary>
+                          <form action={reviewDocumentAction} className="document-review-form">
+                            <input type="hidden" name="documentId" value={document.id} />
+                            <input type="hidden" name="decision" value="reject" />
+                            <button className="button button-secondary review-action-button" type="submit">Reject document</button>
+                          </form>
+                        </details>
                       ) : null}
                     </td>
                     <td><a className="document-download" href={"/api/documents/" + document.id + "/download"}>Download PDF ↗</a></td>
