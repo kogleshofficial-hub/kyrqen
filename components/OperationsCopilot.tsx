@@ -203,6 +203,9 @@ function respondTo(prompt: string, context: OperationsCopilotContext) {
   if (lower.includes("flag") || lower.includes("missing field") || lower.includes("why")) {
     return workspaceFlagSummary(context);
   }
+  if (lower.includes("check a container")) {
+    return "Paste the full 11-character container identifier (for example, MSKU9048215). I will check its ISO 6346 format and calculate the supplied check digit. A passing digit does not prove that the container is registered or physically present.";
+  }
   if (lower.includes("link") || lower.includes("packing list") || lower.includes("bill of lading") || lower.includes("invoice")) {
     return "Link the packet using an explicit shared shipment identity, such as the same shipment reference, B/L number or container number. Open the source draft, use the existing-shipment association only when the evidence matches, then review the invoice and packing-list values against the B/L. Do not link documents merely because the shipper or destination looks similar. Kyrqen keeps each source file and its evidence visible for operator review.";
   }
