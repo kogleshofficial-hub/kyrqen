@@ -68,8 +68,8 @@ export type FreightRuleFlag = {
 
 export type FreightRulesResult = {
   engine: "kyrqen-local-rules";
-  version: "1.0.0";
-  activeRuleCount: 24;
+  version: "1.1.0";
+  activeRuleCount: 25;
   documentCount: number;
   flags: FreightRuleFlag[];
   status: "clear" | "review_required";
@@ -117,7 +117,7 @@ type CarrierChargeValue = {
 };
 
 function extractCarrierCharges(records: SourceRecord[]): CarrierChargeValue[] {
-  const pattern = /\\b(QUOTE(?:D)?|BILLED|INVOICE|CHARGED)\\s+(OCEAN\\s+FREIGHT|THC|BAF|SEAL\\s+FEE|DOC(?:UMENT)?\\s+FEE)\\s*[:#=]?\\s*(USD|RM|MYR|EUR)\\s*([0-9][0-9,]*(?:\\.\\d{1,2})?)\\b/gi;
+  const pattern = /\b(QUOTE(?:D)?|BILLED|INVOICE|CHARGED)\s+(OCEAN\s+FREIGHT|THC|BAF|SEAL\s+FEE|DOC(?:UMENT)?\s+FEE)\s*[:#=]?\s*(USD|RM|MYR|EUR)\s*([0-9][0-9,]*(?:\.\d{1,2})?)\b/gi;
   const values: CarrierChargeValue[] = [];
   for (const source of records) {
     for (const match of source.line.text.matchAll(pattern)) {
@@ -125,7 +125,7 @@ function extractCarrierCharges(records: SourceRecord[]): CarrierChargeValue[] {
       const amount = Number(match[4].replace(/,/g, ""));
       if (!Number.isFinite(amount) || amount < 0) continue;
       values.push({
-        charge: match[2].toUpperCase().replace(/\\s+/g, " "),
+        charge: match[2].toUpperCase().replace(/\s+/g, " "),
         currency: match[3].toUpperCase() === "RM" ? "MYR" : match[3].toUpperCase(),
         amount,
         side,
@@ -135,7 +135,6 @@ function extractCarrierCharges(records: SourceRecord[]): CarrierChargeValue[] {
   }
   return values;
 }
-
 const CARRIER_RISK: RuleRisk = {
   label: "Potential $100–$150 carrier amendment fee",
   detail: "Illustrative carrier amendment exposure. Actual charges depend on the carrier, contract and booking.",
