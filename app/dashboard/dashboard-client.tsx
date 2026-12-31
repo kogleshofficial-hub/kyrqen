@@ -239,6 +239,7 @@ function createSamplePdf(): File {
     "BILL OF LADING",
     "Master B/L No: DEMO-BL-2026-001",
     "Booking Reference: DEMO-BKG-001",
+    "Shipment Reference: DEMO-SHIPMENT-001",
     "Shipper: Example Export Sdn Bhd",
     "Consignee: Example Import BV",
     "Vessel/Voyage: DEMO VOYAGER / 001W",
