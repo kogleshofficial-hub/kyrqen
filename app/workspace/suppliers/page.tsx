@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
@@ -53,8 +52,7 @@ export default async function SupplierLedgerPage() {
   const suppliers = [...supplierMap.entries()].map(([key, value]) => ({ key, ...value })).sort((a, b) => b.openFindings - a.openFindings || b.shipments.size - a.shipments.size);
   const errorCount = [shipmentsResult.error, documentsResult.error, findingsResult.error].filter(Boolean).length;
   return <main className="dashboard-shell">
-    <header className="dashboard-header"><Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link><div className="dashboard-user"><span>{auth.user.email}</span><Link className="button button-secondary" href="/workspace/queue">Triage queue</Link></div></header>
-    <section className="dashboard-main">
+<section className="dashboard-main">
       <div className="eyebrow">TRADE OPERATIONS / COUNTERPARTIES</div><div className="dashboard-title-row"><div><h1>Supplier ledger</h1><p className="dashboard-subtitle">A source-derived view of shipper names, linked packets and unresolved findings.</p></div></div>
       {errorCount ? <div className="dashboard-alert" role="alert">Some supplier source data could not be loaded. This ledger is incomplete until all three queries succeed.</div> : null}
       <div className="dashboard-metrics"><div className="metric-card"><span>Identified shippers</span><strong>{suppliers.length}</strong><small>Names found in shipment and document records</small></div><div className="metric-card"><span>Shipment records</span><strong>{shipmentsResult.data?.length ?? 0}</strong><small>Latest 1,000 records</small></div><div className="metric-card"><span>Open findings</span><strong>{findingsResult.data?.length ?? 0}</strong><small>Unresolved discrepancy records</small></div><div className="metric-card"><span>Approved source documents</span><strong>{(documentsResult.data ?? []).filter((item) => item.extraction_review_status === "approved").length}</strong><small>Latest 2,000 documents</small></div></div>
