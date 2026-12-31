@@ -112,15 +112,7 @@ export default async function ShipmentRecordPage({
 
   return (
     <main className="dashboard-shell">
-      <header className="dashboard-header">
-        <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
-        <div className="dashboard-user">
-          <Link className="button button-secondary" href="/workspace/queue">Triage queue</Link>
-          <span>{authData.user.email}</span>
-        </div>
-      </header>
-
-      <section className="review-page-main shipment-record-main">
+<section className="review-page-main shipment-record-main">
         <div className="review-breadcrumb"><Link href="/workspace/queue">Triage queue</Link><span>/</span><span>Shipment record</span></div>
         {reviewNotice ? <div className="review-banner review-banner-success" role="status">{reviewNotice}</div> : null}
         {dataError ? <div className="review-banner review-banner-error" role="alert">Some record history could not be loaded. The shipment summary is visible, but do not treat the history panel as complete until refreshed.</div> : null}

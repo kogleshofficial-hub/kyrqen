@@ -33,6 +33,8 @@ export type ReviewDocument = {
   document_type: string;
   processing_status: string;
   extraction_review_status: string;
+  approved_at: string | null;
+  approved_by: string | null;
   file_name: string;
   content_type: string;
   file_size: number;
@@ -182,7 +184,7 @@ export default async function ShipmentEvidenceReviewPage({
       .maybeSingle(),
     supabase
       .from("documents")
-      .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, file_name, content_type, file_size, sha256, extracted_data, field_evidence, missing_fields, created_at")
+      .select("id, organization_id, shipment_id, document_type, processing_status, extraction_review_status, approved_at, approved_by, file_name, content_type, file_size, sha256, extracted_data, field_evidence, missing_fields, created_at")
       .eq("organization_id", organizationId)
       .eq("shipment_id", shipment.id)
       .order("created_at", { ascending: false }),
@@ -246,14 +248,7 @@ export default async function ShipmentEvidenceReviewPage({
 
   return (
     <main className="dashboard-shell">
-      <header className="dashboard-header">
-        <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
-        <div className="dashboard-user">
-          <Link className="button button-secondary" href="/dashboard">Back to operations</Link>
-          <span>{authData.user.email}</span>
-        </div>
-      </header>
-      <section className="review-page-main">
+<section className="review-page-main">
         <div className="review-breadcrumb"><Link href="/dashboard">Operations</Link><span>/</span><span>Shipment review</span></div>
         <div className="review-page-heading">
           <div>

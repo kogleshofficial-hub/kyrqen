@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createOrganizationAction } from "@/app/actions";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardClient } from "./dashboard-client";
+import { LocalPdfPacketCheck } from "@/components/LocalPdfPacketCheck";
 import "../pricing.css";
 
 export const metadata: Metadata = { title: "Operations" };
@@ -162,6 +163,8 @@ export default async function DashboardPage({
             <div className="workspace-select">{organizations.length} workspace{organizations.length === 1 ? "" : "s"} available</div>
           ) : null}
         </div>
+
+        <LocalPdfPacketCheck mode="workspace" />
 
         {organizationError ? (
           <div className="dashboard-alert">

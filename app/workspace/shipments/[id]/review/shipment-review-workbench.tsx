@@ -192,6 +192,11 @@ export function ShipmentReviewWorkbench({
   events
 }: Props) {
   const firstDocument = documents[0] ?? null;
+  const allSourceDocumentsApproved = documents.length > 0 && documents.every((document) => (
+    document.processing_status === "processed"
+    && document.extraction_review_status === "approved"
+    && Boolean(document.approved_at)
+  ));
   const initialField = Object.keys(firstDocument?.extracted_data ?? {}).find((key) => Boolean(FIELD_LABELS[key])) ?? "shipper";
   const [selectedDocumentId, setSelectedDocumentId] = useState(firstDocument?.id ?? "");
   const selectedDocument = documents.find((document) => document.id === selectedDocumentId) ?? firstDocument;
@@ -611,6 +616,29 @@ export function ShipmentReviewWorkbench({
         <div className="review-audit-footnote">
           Review events are append-only at the database layer. The original source PDF, original extraction and each correction proposal are retained as separate records.
         </div>
+      </section>
+      <section className="review-audit-panel review-export-panel">
+        <div className="review-panel-header">
+          <div>
+            <span className="review-kicker">06 / APPROVED PACKET EXPORT</span>
+            <h2>Export shipment record</h2>
+          </div>
+          <span className={"review-source-count " + (allSourceDocumentsApproved ? "is-approved" : "")}>
+            {allSourceDocumentsApproved ? "READY" : "LOCKED"}
+          </span>
+        </div>
+        {allSourceDocumentsApproved ? (
+          <>
+            <div className="review-export-actions">
+              <a href={"/api/workspace/shipments/" + encodeURIComponent(shipmentId) + "/export?format=json"}>Export JSON</a>
+              <a href={"/api/workspace/shipments/" + encodeURIComponent(shipmentId) + "/export?format=csv"}>Export CSV</a>
+              <a href={"/api/workspace/shipments/" + encodeURIComponent(shipmentId) + "/export?format=xml"}>Export XML · Kyrqen schema</a>
+            </div>
+            <p className="review-export-note">Exports are generated from the approved shipment record and its audit trail. The XML file uses Kyrqen&apos;s generic shipment schema. A CargoWise-specific mapping has not been configured, so do not treat this file as a CargoWise import format.</p>
+          </>
+        ) : (
+          <p className="review-export-note">Exports remain locked until every linked source document is processed and approved by an authorized operator. {documents.length === 0 ? "No source documents are linked yet." : "Review the pending documents above and record the required sign-off."}</p>
+        )}
       </section>
     </div>
   );

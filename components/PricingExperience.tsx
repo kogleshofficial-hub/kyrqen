@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import type { BillingMode } from "@/lib/billing/config";
 import { calculatePacketPlanPrice, estimateOperationalValue } from "@/lib/intelligence/roi-estimate";
 
 function currency(value: number): string {
@@ -13,13 +12,7 @@ function currency(value: number): string {
   }).format(value);
 }
 
-function number(value: number, digits = 1): string {
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: digits
-  }).format(value);
-}
-
-export default function PricingExperience({ billingMode }: { billingMode: BillingMode }) {
+export default function PricingExperience() {
   const [annual, setAnnual] = useState(true);
   const [packetCount, setPacketCount] = useState(200);
   const [minutesPerPacket, setMinutesPerPacket] = useState(20);
@@ -28,13 +21,13 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
   const [timeReduction, setTimeReduction] = useState(65);
   const [exposureReduction, setExposureReduction] = useState(50);
 
-  const growthBasePrice = annual ? 49 : 69;
-  const proBasePrice = annual ? 149 : 199;
+  const growthPrice = annual ? 29 : 39;
+  const brokerPrice = annual ? 99 : 129;
   const growthMonthlyPrice = calculatePacketPlanPrice({
     packetCount,
     includedPackets: 300,
-    baseMonthlyPrice: growthBasePrice,
-    overagePricePerPacket: 0.25
+    baseMonthlyPrice: growthPrice,
+    overagePricePerPacket: 0.15
   });
 
   const estimate = useMemo(() => estimateOperationalValue({
@@ -47,128 +40,158 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
     plannedPlanPrice: growthMonthlyPrice
   }), [packetCount, minutesPerPacket, hourlyCost, timeReduction, monthlyExposure, exposureReduction, growthMonthlyPrice]);
 
-  // Round released hours down before valuing labour to keep the example conservative.
-  const hoursSaved = Math.floor(estimate.hoursReleased);
-  const laborValue = hoursSaved * hourlyCost;
-  const holdFeesAvoided = estimate.exposureValue;
-  const grossSavings = Math.round(laborValue + holdFeesAvoided);
-  const netSavings = Math.round(grossSavings - growthMonthlyPrice);
-  const roiMultiple = growthMonthlyPrice > 0 ? Math.max(0, netSavings) / growthMonthlyPrice : 0;
-  const perPacket = growthBasePrice / 300;
-  const betaMessage = billingMode === "beta"
-    ? "100% Free During Global Beta — No Credit Card Required. No payment is collected today."
-    : "Global Beta remains 100% free. Paid billing is not active and no payment is collected today.";
+  const displayedHoursReleased = Math.floor(estimate.hoursReleased);
+  const displayedLaborValue = Math.trunc(displayedHoursReleased * hourlyCost);
+  const displayedExposureValue = Math.trunc(estimate.exposureValue);
+  const displayedGrossSavings = displayedLaborValue + displayedExposureValue;
+  const netSavings = displayedGrossSavings - growthMonthlyPrice;
+  const netMultiple = growthMonthlyPrice > 0 && netSavings >= 0
+    ? netSavings / growthMonthlyPrice
+    : 0;
+  const grossValueMultiple = growthMonthlyPrice > 0
+    ? displayedGrossSavings / growthMonthlyPrice
+    : 0;
+  const workWeekNote = displayedHoursReleased >= 40
+    ? "More than one full 40-hour work week released every month."
+    : "Based on the time-saving assumption you selected. Hours are rounded down before labor value is shown.";
+  const feeEquivalentMonths = growthMonthlyPrice > 0 ? 100 / growthMonthlyPrice : 0;
+  const amendmentNote = growthMonthlyPrice <= 100
+    ? "A $100 carrier amendment fee is about " + feeEquivalentMonths.toFixed(1) + " months of the planned Growth price at this packet volume."
+    : "At " + packetCount.toLocaleString("en-US") + " packets per month, the planned Growth price including overage is " + currency(growthMonthlyPrice) + ". Compare any fee reduction with that amount.";
 
   const plans = [
     {
+      number: "01",
       name: "Starter Shipper",
+      badge: "FREE FOREVER",
       subtitle: "Check your own export/import documents before sending them to your forwarder.",
-      wasPrice: null as string | null,
+      wasPrice: null,
       price: "$0",
-      note: "Free Forever",
-      features: [
-        "25 shipment packets / month (B/L, Invoice & Packing List)",
-        "Instant ISO 6346 container check-digit math",
-        "Automatic Gross vs. Net weight & unit checks (KG / LB / MT)",
-        "1-click correction email drafts (English, Malay, Mandarin, Spanish)",
-        "1 user seat · Full human sign-off log"
+      note: "Free forever · 25 packets each month.",
+      items: [
+        "25 shipment packets / month (B/L, Invoice, Packing List and AWB)",
+        "Browser-local PDF text checks. Your PDF stays in the browser during Local Mode.",
+        "ISO 6346 container digits, Master AWB Mod-7 and weight checks",
+        "Correction email and chat drafts in English, Malay, Mandarin and Spanish",
+        "1 user seat · Human approval record"
       ],
       cta: "Start Free Forever →",
+      href: "/signup?plan=starter",
       featured: false
     },
     {
+      number: "02",
       name: "Growth Forwarder",
+      badge: "MOST POPULAR · BEST VALUE",
       subtitle: "Catch container typos and weight mismatches across your daily operations team before vessel cut-off.",
-      wasPrice: "$99/mo",
-      price: currency(growthBasePrice),
-      note: annual ? "$0 due today during Beta · Save $600/yr" : "$0 due today during Beta",
-      features: [
+      wasPrice: "Was $59/mo*",
+      price: currency(growthPrice),
+      note: "$0 due today during Beta. " + (annual ? "$29/mo planned Founder annual rate." : "$39/mo planned Monthly Standard rate."),
+      items: [
         "Everything in Starter, plus:",
-        "300 shipment packets / month for up to 10 team members",
-        "Cross-document mismatch engine (compares B/L, Invoice & Packing List side-by-side)",
-        "Click-to-source PDF line highlighting (jump straight to the exact flagged line)",
-        "Dedicated workspace email intake (forward supplier PDFs straight to your queue)",
-        "3-year encrypted shipment archive with operator audit trail"
+        "300 cloud shipment packets / month for up to 10 team members",
+        "Browser-local checks do not count toward the cloud packet allowance",
+        "Cross-document review with click-to-source PDF evidence",
+        "Scanned PDF OCR and dedicated workspace email intake (planned)",
+        "CSV and JSON exports, with a 3-year audit archive (planned)"
       ],
-      cta: "Start Free Beta + Lock In " + currency(growthBasePrice) + "/mo →",
+      cta: "Start Free Beta + Lock In $" + growthPrice + "/mo →",
+      href: "/signup?plan=operations",
       featured: true
     },
     {
+      number: "03",
       name: "Multi-Branch & Broker Pro",
+      badge: "MULTI-BRANCH OPERATIONS",
       subtitle: "For busy freight forwarders and customs brokers needing multi-branch workspaces and ERP webhooks.",
-      wasPrice: "$299/mo",
-      price: currency(proBasePrice),
-      note: "$0 due today during Beta",
-      features: [
+      wasPrice: "Was $199/mo*",
+      price: currency(brokerPrice),
+      note: "$0 due today during Beta. " + (annual ? "$99/mo planned Founder annual rate." : "$129/mo planned Monthly Standard rate."),
+      items: [
         "Everything in Growth Forwarder, plus:",
-        "1,500 shipment packets / month & unlimited team seats",
-        "Multi-branch workspaces (separate branches or client desks cleanly)",
-        "Custom screening & invoice audit rules",
-        "Signed JSON Webhooks & API to push approved packets into CargoWise, SAP, or your TMS",
-        "7-year compliance archive + direct founder priority support"
+        "1,500 cloud shipment packets / month",
+        "Unlimited seats and branch workspaces",
+        "Custom screening and invoice audit rules",
+        "Signed JSON Webhooks and EDI/XML export (planned)",
+        "7-year compliance archive and founder priority support (planned)"
       ],
-      cta: "Claim Free Beta + Lock In " + currency(proBasePrice) + "/mo →",
+      cta: "Claim Free Beta + Lock In $" + brokerPrice + "/mo →",
+      href: "/signup?plan=pro",
       featured: false
     }
   ];
 
   return (
     <section className="kr-pricing-section" aria-labelledby="kr-pricing-heading">
-      <div className="kr-pricing-special">
-        <span className="kr-special-badge">GLOBAL BETA SPECIAL</span>
-        <p><strong>$0 today (no credit card).</strong> Lock in Founder pricing for life when paid plans launch.</p>
-        <Link className="kr-button kr-button-primary" href="/signup">Start free workspace <span aria-hidden="true">→</span></Link>
+      <div className="kr-pricing-beta">
+        <div>
+          <span className="kr-label">GLOBAL BETA SPECIAL · NO BILLING</span>
+          <h2 id="kr-pricing-heading">100% Free During Global Beta. No Credit Card Required.</h2>
+          <p>Pay $0 today. The rates below are proposed post-Beta prices, not active charges or a live checkout offer. Founder-rate eligibility and final terms will be published before billing opens.</p>
+        </div>
+        <Link className="kr-button kr-button-primary" href="/signup">Start free workspace →</Link>
+      </div>
+
+      <div className="kr-founder-callout" role="note">
+        <span className="kr-founder-spark" aria-hidden="true">✦</span>
+        <div>
+          <strong>GLOBAL BETA SPECIAL: $0 TODAY · NO CREDIT CARD</strong>
+          <p>Test available Kyrqen workflows for free during Global Beta. The Founder pricing shown is a planned post-Beta rate for eligible participants; no paid plan is activated and no payment is collected today.</p>
+        </div>
       </div>
 
       <div className="kr-pricing-heading kr-pricing-heading-toggle">
         <div>
           <span className="kr-label">PLANNED POST-BETA PLANS</span>
-          <h2 id="kr-pricing-heading">One clear plan for every freight operation.</h2>
-          <p className="kr-pricing-subheading">{betaMessage}</p>
+          <h3>Plain-English plans for every shipment desk.</h3>
         </div>
         <div className="kr-billing-toggle-wrap">
           <div className="kr-billing-toggle" role="group" aria-label="Choose pricing display">
             <button type="button" className={!annual ? "is-active" : ""} aria-pressed={!annual} onClick={() => setAnnual(false)}>Monthly Standard</button>
-            <button type="button" className={annual ? "is-active" : ""} aria-pressed={annual} onClick={() => setAnnual(true)}>Annual / Beta Founder Lock-In (Save 30%)</button>
+            <button type="button" className={annual ? "is-active" : ""} aria-pressed={annual} onClick={() => setAnnual(true)}>
+              Annual / Beta Founder Lock-In <span>Lower Founder Rate</span>
+            </button>
           </div>
-          <small>Annual Founder rates are shown per month. Switch to Monthly Standard to compare the standard monthly rate.</small>
+          <small>Planned Founder annual rates: Growth is 25.6% below the $39 monthly rate; Broker Pro is 23.3% below the $129 monthly rate. Reference prices are comparisons, not previous Kyrqen charges.</small>
         </div>
       </div>
 
       <div className="kr-pricing-grid">
-        {plans.map((plan, index) => (
+        {plans.map((plan) => (
           <article className={"kr-plan-card" + (plan.featured ? " is-featured" : "")} key={plan.name}>
-            {plan.featured ? <span className="kr-popular-badge">MOST POPULAR · BEST VALUE</span> : null}
-            <p className="kr-plan-tier">TIER {index + 1}</p>
-            <h3>{plan.name}</h3>
+            <div className="kr-plan-top">
+              <span className={plan.featured ? "kr-plan-badge kr-plan-badge-featured" : "kr-plan-badge"}>{plan.badge}</span>
+            </div>
+            <span className="kr-plan-number">{plan.number} / PLAN</span>
+            <h4>{plan.name}</h4>
             <p className="kr-plan-audience">{plan.subtitle}</p>
             <div className="kr-plan-price">
-              {plan.wasPrice ? <del>Was {plan.wasPrice}</del> : <span className="kr-plan-free-tag">FREE FOREVER</span>}
+              {plan.wasPrice ? <del>{plan.wasPrice}</del> : null}
               <strong>{plan.price}</strong>
               <span>/month</span>
             </div>
             <p className="kr-plan-annual">{plan.note}</p>
             {plan.featured ? (
               <div className="kr-cost-anchor">
-                <strong>{perPacket < 0.17 ? "Less than $0.17" : "$" + perPacket.toFixed(2)}</strong>
-                <span> per shipment packet (300 packets/mo included, then $0.25/packet)</span>
+                {annual ? "Under $0.10" : "$0.13"} per included cloud packet · 300 packets/month included, then $0.15/packet. Browser-local checks are not counted.
               </div>
             ) : null}
-            <ul>{plan.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>
-            <Link className={"kr-plan-cta" + (plan.featured ? " kr-plan-cta-primary" : "")} href="/signup">{plan.cta}</Link>
+            <ul>{plan.items.map((feature) => <li key={feature}>{feature}</li>)}</ul>
+            <Link className={"kr-plan-cta" + (plan.featured ? " kr-plan-cta-primary" : "")} href={plan.href}>{plan.cta}</Link>
           </article>
         ))}
       </div>
-
-      <p className="kr-plan-availability-note">Plan features describe intended post-Beta packaging and remain subject to release validation and published terms. Kyrqen is 100% free during Global Beta: no credit card, no billing and no payment collected today.</p>
+      <p className="kr-plan-availability-note">
+        *Reference price anchors are comparative examples, not historic Kyrqen charges. These are proposed future plan packages: feature availability, email intake, archive retention, integrations, support commitments, final pricing and Founder eligibility remain subject to implementation and published terms. Global Beta stays 100% free, with no credit card and no billing.
+      </p>
 
       <section className="kr-roi-panel" aria-labelledby="kr-roi-heading">
         <div className="kr-roi-heading">
           <div>
             <span className="kr-label">KYRQEN ROI CALCULATOR</span>
-            <h2 id="kr-roi-heading">See what a cleaner document check could return.</h2>
+            <h3 id="kr-roi-heading">See what a month of manual checking may cost.</h3>
           </div>
-          <p>Start with a practical example, then adjust every input to match your own operation. Savings percentages are assumptions, not measured Kyrqen outcomes.</p>
+          <p>Adjust the inputs to match your operation. Time saved and avoided fees are assumptions for your own scenario, not measured Kyrqen outcomes or guaranteed savings.</p>
         </div>
 
         <div className="kr-roi-form">
@@ -186,75 +209,89 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
           </label>
           <label className="kr-roi-field">
             <span>CLERK HOURLY COST (USD)</span>
-            <input aria-label="Clerk hourly cost in USD" type="number" min="0" max="1000" step="1" value={hourlyCost} onChange={(event) => setHourlyCost(Math.min(1000, Math.max(0, Number(event.target.value) || 0)))} />
+            <input aria-label="Clerk hourly cost in US dollars" type="number" min="0" max="1000" step="1" value={hourlyCost} onChange={(event) => setHourlyCost(Math.min(1000, Math.max(0, Number(event.target.value) || 0)))} />
           </label>
           <label className="kr-roi-field">
-            <span>MONTHLY CUSTOMS AMENDMENT / DEMURRAGE HOLD FEES (USD)</span>
-            <input aria-label="Monthly customs amendment and demurrage hold fees in USD" type="number" min="0" max="10000000" step="50" value={monthlyExposure} onChange={(event) => setMonthlyExposure(Math.min(10000000, Math.max(0, Number(event.target.value) || 0)))} />
+            <span>MONTHLY AMENDMENT / HOLD FEES (USD)</span>
+            <input aria-label="Monthly customs amendment and hold fees in US dollars" type="number" min="0" max="10000000" step="50" value={monthlyExposure} onChange={(event) => setMonthlyExposure(Math.min(10000000, Math.max(0, Number(event.target.value) || 0)))} />
           </label>
           <label className="kr-roi-field">
-            <span>TIME SAVED WITH KYRQEN</span>
+            <span>ASSUMED TIME SAVED</span>
             <strong>{timeReduction}%</strong>
-            <input aria-label="Assumed time saved" type="range" min="0" max="85" step="5" value={timeReduction} onChange={(event) => setTimeReduction(Number(event.target.value))} />
+            <input aria-label="Assumed time saved percentage" type="range" min="0" max="85" step="5" value={timeReduction} onChange={(event) => setTimeReduction(Number(event.target.value))} />
             <small>0% <span>85%</span></small>
           </label>
           <label className="kr-roi-field">
-            <span>AMENDMENT &amp; HOLD FEES AVOIDED</span>
+            <span>ASSUMED AMENDMENT / HOLD FEES AVOIDED</span>
             <strong>{exposureReduction}%</strong>
-            <input aria-label="Assumed amendment and hold fees avoided" type="range" min="0" max="80" step="5" value={exposureReduction} onChange={(event) => setExposureReduction(Number(event.target.value))} />
+            <input aria-label="Assumed amendment and hold fee reduction percentage" type="range" min="0" max="80" step="5" value={exposureReduction} onChange={(event) => setExposureReduction(Number(event.target.value))} />
             <small>0% <span>80%</span></small>
           </label>
         </div>
 
-        <div className="kr-roi-results">
-          <article>
+        <div className="kr-roi-results kr-roi-results-impact">
+          <div>
             <span>HOURS SAVED PER MONTH</span>
-            <strong>{number(hoursSaved, 0)} hrs / mo</strong>
-            <small>{hoursSaved >= 40 ? "Over 1 full work week saved every month" : number(hoursSaved / 40, 1) + " of a 40-hour work week."}</small>
-          </article>
-          <article>
-            <span>TOTAL LABOR + HOLD FEES SAVED</span>
-            <strong>+{currency(grossSavings)} / mo</strong>
-            <small>{currency(laborValue)} labor value + {currency(holdFeesAvoided)} assumed fees avoided.</small>
-          </article>
-          <article>
-            <span>KYRQEN GROWTH PLAN (LOCKED-IN RATE)</span>
+            <strong>{displayedHoursReleased} hrs / mo</strong>
+            <small>{workWeekNote}</small>
+          </div>
+          <div>
+            <span>LABOR + HOLD FEES SAVED</span>
+            <strong>+{currency(displayedGrossSavings)} / mo</strong>
+            <small>{currency(displayedLaborValue)} estimated labor value + {currency(displayedExposureValue)} assumed fee reduction.</small>
+          </div>
+          <div>
+            <span>GROWTH FORWARDER · FOUNDER RATE</span>
             <strong>{currency(growthMonthlyPrice)} / mo</strong>
-            <small>$0 during Beta. No credit card required and no payment collected.</small>
-          </article>
+            <small>$0 during Global Beta. 300 cloud packets included, then $0.15 per additional packet. Browser-local checks are not counted.</small>
+          </div>
         </div>
 
         <div className={"kr-roi-total " + (netSavings >= 0 ? "kr-roi-total-positive" : "kr-roi-total-neutral")}>
           <div>
-            <span className="kr-label">NET MONTHLY SAVINGS</span>
-            <strong>{netSavings >= 0 ? "+" : "−"}{currency(Math.abs(netSavings))} / month ({roiMultiple.toFixed(1)}x ROI)</strong>
-            <small>Avoiding just ONE carrier B/L amendment fee ($100+) pays for two full months of Kyrqen.</small>
+            <span className="kr-label">{estimate.netModeledValue >= 0 ? "NET MONTHLY SAVINGS · ILLUSTRATIVE" : "NET MONTHLY VALUE · ILLUSTRATIVE"}</span>
+            <strong>{netSavings >= 0 ? "+" : "−"}{currency(Math.abs(netSavings))} / month</strong>
+            <small>{netMultiple.toFixed(1)}x net ROI. Gross value is {grossValueMultiple.toFixed(1)}x the selected plan price.</small>
           </div>
-          <p>Illustrative model, not a guarantee. The default scenario uses 43 whole hours (rounded down), $12/hour labour, and a 50% reduction assumption on $450 of monthly fees. Replace these assumptions with your own payroll and carrier-cost data.</p>
+          <p>{amendmentNote}</p>
         </div>
-        <p className="kr-roi-transparency">The calculator is a planning tool only. Its inputs do not affect your workspace, create a subscription or activate billing. Global Beta remains $0.</p>
+        <p className="kr-roi-transparency">
+          Illustrative model, not a performance guarantee. At the default inputs, 200 packets × 20 minutes × 65% releases 43.3 hours. The display rounds this down to 43 hours before valuing labor: 43 × $12 = $516. The assumed fee reduction is 50% of $450 = $225. That gives $741 modeled gross value, less the $29 planned annual Founder rate, for $712 net modeled value. Net ROI is 24.6x; gross value is 25.6x the plan price. Replace every input with actual operating records.
+        </p>
       </section>
 
       <section className="kr-risk-section" aria-labelledby="kr-risk-heading">
         <div className="kr-pricing-heading">
-          <div><span className="kr-label">START WITHOUT THE RISK</span><h2 id="kr-risk-heading">A practical way to try Kyrqen.</h2></div>
+          <div><span className="kr-label">START WITHOUT THE RISK</span><h3 id="kr-risk-heading">Try available workflows before paying.</h3></div>
         </div>
         <div className="kr-risk-grid">
-          <article><span className="kr-risk-icon">01</span><h3>$0 Today · No Credit Card</h3><p>Test current Global Beta workflows without entering billing details. No payment is collected.</p></article>
-          <article><span className="kr-risk-icon">02</span><h3>Set Up in 60 Seconds</h3><p>Create a workspace and begin with your first document packet. You can evaluate the review flow before connecting other systems.</p></article>
-          <article><span className="kr-risk-icon">03</span><h3>Cancel Anytime · Keep Your Data</h3><p>There is no paid subscription during Beta. Future cancellation and data-export terms will be published before checkout launches.</p></article>
+          <article><span className="kr-risk-icon">01</span><h4>$0 Today · No Credit Card</h4><p>Global Beta is free. No billing details or payment are required.</p></article>
+          <article><span className="kr-risk-icon">02</span><h4>Start With One PDF</h4><p>Begin with an available freight document workflow. No ERP connection is needed to explore the manual review experience.</p></article>
+          <article><span className="kr-risk-icon">03</span><h4>No Paid Contract During Beta</h4><p>There is no paid subscription to cancel during Global Beta. Your organization remains in control of workspace access.</p></article>
         </div>
       </section>
 
       <section className="kr-faq-section" aria-labelledby="kr-faq-heading">
         <div className="kr-pricing-heading">
-          <div><span className="kr-label">STRAIGHT ANSWERS</span><h2 id="kr-faq-heading">Four things to know before you start.</h2></div>
+          <div><span className="kr-label">STRAIGHT ANSWERS</span><h3 id="kr-faq-heading">Questions before you start.</h3></div>
         </div>
         <div className="kr-faq-list">
-          <details><summary>Is Kyrqen actually free during Global Beta?</summary><p>Yes. Kyrqen is 100% free during Global Beta. No credit card is required, no billing is active, and no payment is collected today.</p></details>
-          <details><summary>When will the paid plans launch?</summary><p>Paid billing is not active. Kyrqen will publish the final plan terms and notify users before checkout becomes available. The prices on this page are planned post-Beta prices.</p></details>
-          <details><summary>How does the Founder rate lock-in work?</summary><p>Users who qualify during Global Beta can retain the displayed Founder monthly rate for the life of their continuously active paid subscription when paid plans launch. Final eligibility, billing cadence and terms will be shown before checkout; there is no charge or commitment today.</p></details>
-          <details><summary>Can I cancel, and what happens to our documents?</summary><p>There is no paid subscription to cancel during Beta. Future cancellation and data-export terms will be published before checkout. Current workspace access remains governed by Kyrqen&apos;s security and data-handling controls.</p></details>
+          <details>
+            <summary>Is Kyrqen really free right now?</summary>
+            <p>Yes. Global Beta access is 100% free. No credit card is required and no payment is collected. The paid prices shown are planned future rates, not active charges.</p>
+          </details>
+          <details>
+            <summary>What happens when Global Beta ends?</summary>
+            <p>Kyrqen will publish final tiers, eligibility and payment terms before billing begins. The displayed Founder rates are planned for eligible Beta participants; any rate-lock commitment will be stated in those published terms.</p>
+          </details>
+          <details>
+            <summary>Can I cancel anytime?</summary>
+            <p>There is no paid subscription to cancel during Global Beta. Future cancellation and data-export terms will be shown before paid checkout opens. This page does not create a contract or payment obligation.</p>
+          </details>
+          <details>
+            <summary>Who can access our shipping documents?</summary>
+            <p>Workspace data is protected by authentication and organization-level access controls. See the <Link href="/security">Security Architecture page</Link> for the current data and approval boundaries.</p>
+          </details>
         </div>
       </section>
     </section>
