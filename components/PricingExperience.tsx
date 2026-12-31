@@ -254,7 +254,7 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
           <details><summary>Is Kyrqen actually free during Global Beta?</summary><p>Yes. Kyrqen is 100% free during Global Beta. No credit card is required, no billing is active, and no payment is collected today.</p></details>
           <details><summary>When will the paid plans launch?</summary><p>Paid billing is not active. Kyrqen will publish the final plan terms and notify users before checkout becomes available. The prices on this page are planned post-Beta prices.</p></details>
           <details><summary>How does the Founder rate lock-in work?</summary><p>Users who qualify during Global Beta can retain the displayed Founder monthly rate for the life of their continuously active paid subscription when paid plans launch. Final eligibility, billing cadence and terms will be shown before checkout; there is no charge or commitment today.</p></details>
-          <details><summary>Can I cancel, and what happens to our documents?</summary><p>There is no paid subscription to cancel during Beta. Future cancellation and data-export terms will be published before checkout. Current workspace access remains governed by Kyrqen's security and data-handling controls.</p></details>
+          <details><summary>Can I cancel, and what happens to our documents?</summary><p>There is no paid subscription to cancel during Beta. Future cancellation and data-export terms will be published before checkout. Current workspace access remains governed by Kyrqen&apos;s security and data-handling controls.</p></details>
         </div>
       </section>
     </section>
