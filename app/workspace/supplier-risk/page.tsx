@@ -43,11 +43,7 @@ export default async function SupplierRiskPage() {
   if (organizationError) {
     return (
       <main className="dashboard-shell">
-        <header className="dashboard-header">
-          <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
-          <Link className="button button-secondary" href="/dashboard">Operations overview</Link>
-        </header>
-        <section className="dashboard-main"><div className="dashboard-alert" role="alert">Workspace access could not be loaded. Refresh the page or check workspace membership.</div></section>
+<section className="dashboard-main"><div className="dashboard-alert" role="alert">Workspace access could not be loaded. Refresh the page or check workspace membership.</div></section>
       </main>
     );
   }
@@ -79,20 +75,7 @@ export default async function SupplierRiskPage() {
 
   return (
     <main className="dashboard-shell">
-      <header className="dashboard-header">
-        <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
-        <nav className="ops-header-nav" aria-label="Workspace navigation">
-          <Link href="/workspace/queue">Triage queue</Link>
-          <Link href="/workspace/protection">Financial protection</Link>
-          <Link href="/workspace/invoice-audit">Invoice audit</Link>
-          <Link className="is-current" href="/workspace/supplier-risk">Supplier signals</Link>
-          <Link href="/workspace/integrations">Integrations</Link>
-          <Link href="/dashboard">Operations overview</Link>
-        </nav>
-        <div className="dashboard-user"><span>{authData.user.email}</span><form action={signOutAction}><button className="button button-secondary" type="submit">Sign out</button></form></div>
-      </header>
-
-      <section className="dashboard-main protection-main">
+<section className="dashboard-main protection-main">
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 20, flexWrap: "wrap", marginBottom: 26 }}>
           <div>
             <div className="eyebrow">TRADE OPERATIONS / ENGINE 13</div>
