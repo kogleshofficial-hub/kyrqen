@@ -458,7 +458,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                 }}
               >
                 <span className="upload-icon">↑</span>
-                <strong>{file ? file.name : "Choose a shipping document"}</strong>
+                <strong>{file ? file.name : "Drop a shipment PDF here"}</strong>
                 <span>{file ? formatFileSize(file.size) + " selected" : "Drop a PDF here or browse files · up to 4 MB"}</span>
                 <input
                   ref={fileInputRef}
@@ -501,9 +501,15 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
             <div className="upload-actions">
               <span className="upload-note">Your PDF stays private to this workspace. Extraction creates a draft; an authorized operator reviews it before approval.</span>
               <button className="button button-primary" type="submit" disabled={busy || !file}>
-                {busy ? "Processing…" : "Upload & extract ↗"}
+                {busy ? "Processing…" : "Upload & review draft →"}
               </button>
             </div>
+            {busy ? (
+              <div className="upload-scan-pulse" role="status" aria-live="polite">
+                <span className="upload-scan-indicator" aria-hidden="true" />
+                <div><strong>Preparing your document review…</strong><small>Extracting readable text, preparing source evidence and checking available shipment fields.</small></div>
+              </div>
+            ) : null}
             {ocrProgress ? <p className="upload-result" role="status">{ocrProgress}</p> : null}
             {error ? <p className="upload-result error" role="alert">{error}</p> : null}
             {result ? (
@@ -534,6 +540,14 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                     ? "Review required: resolve the missing fields or validation issues. No shipment record has been created."
                     : "Extraction is awaiting an authorized operator's approval. No shipment record has been created yet."}
                 </p>
+                <div className={"extraction-outcome-banner " + (((result.discrepancies?.length ?? 0) + (result.invalid_container_numbers?.length ?? 0)) > 0 || result.validation?.requires_human_review ? "is-review" : "is-pending")}>
+                  <strong>{(result.discrepancies?.length ?? 0) + (result.invalid_container_numbers?.length ?? 0) > 0
+                    ? ((result.discrepancies?.length ?? 0) + (result.invalid_container_numbers?.length ?? 0)) + " review signal(s) need operator attention"
+                    : result.validation?.requires_human_review
+                      ? "Manual review is still required"
+                      : "No current validation signals · awaiting operator sign-off"}</strong>
+                  <span>These are extraction and validation results for this document draft. Confirm the source evidence; nothing is approved or committed yet.</span>
+                </div>
 
                 {result.validation?.missing_fields?.length ? (
                   <div className="extraction-warning">
