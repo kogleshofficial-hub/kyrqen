@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
@@ -18,8 +17,7 @@ export default async function WorkspaceSettingsPage() {
   const memberRows = memberships ?? [];
   const roleCounts = memberRows.reduce<Record<string, number>>((counts, row) => { counts[row.role] = (counts[row.role] ?? 0) + 1; return counts; }, {});
   return <main className="dashboard-shell">
-    <header className="dashboard-header"><Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link><div className="dashboard-user"><span>{auth.user.email}</span><Link className="button button-secondary" href="/workspace/queue">Triage queue</Link></div></header>
-    <section className="dashboard-main">
+<section className="dashboard-main">
       <div className="eyebrow">WORKSPACE / CONFIGURATION</div><div className="dashboard-title-row"><div><h1>Workspace settings</h1><p className="dashboard-subtitle">Organization access and account information currently available to this session.</p></div></div>
       {membershipError ? <div className="dashboard-alert" role="alert">Membership details could not be loaded. Ask a workspace owner to check access.</div> : null}
       <section className="panel"><div className="panel-header"><h2>Organizations</h2><span>{organizations?.length ?? 0} ACCESSIBLE</span></div><div className="protection-list">{(organizations ?? []).map((organization) => <article className="protection-list-item" key={organization.id}><div><strong>{organization.name}</strong><p>Workspace slug: {organization.slug}</p><small>Created {new Date(organization.created_at).toLocaleDateString("en-GB", { timeZone: "Asia/Kuala_Lumpur" })}</small></div><span className="status-tag">Available</span></article>)}</div></section>
