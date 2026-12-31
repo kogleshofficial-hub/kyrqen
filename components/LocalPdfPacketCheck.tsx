@@ -276,10 +276,16 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
         ))}
       </div>
 
-      <label className="kr-local-ocr">
-        <input type="checkbox" checked={ocrEnabled} onChange={(event) => setOcrEnabled(event.target.checked)} />
-        <span><strong>Scanned PDF OCR Mode</strong><small>Run Tesseract locally in your browser. The OCR script and language data are fetched by the browser; your PDF pixels are not uploaded.</small></span>
-      </label>
+      <div className="kr-local-modes" role="group" aria-label="Choose local PDF extraction mode">
+        <label className={"kr-local-ocr" + (!ocrEnabled ? " is-selected" : "")}>
+          <input type="radio" name="local-pdf-mode" checked={!ocrEnabled} onChange={() => setOcrEnabled(false)} />
+          <span><strong>Fast Text PDF Extraction (Instant)</strong><small>Read selectable text in this browser. Best for digitally generated PDFs.</small></span>
+        </label>
+        <label className={"kr-local-ocr" + (ocrEnabled ? " is-selected" : "")}>
+          <input type="radio" name="local-pdf-mode" checked={ocrEnabled} onChange={() => setOcrEnabled(true)} />
+          <span><strong>Scanned PDF OCR Mode (Local Tesseract.js)</strong><small>Run OCR in this browser. The OCR script and language data are fetched by the browser; your PDF pixels are not uploaded.</small></span>
+        </label>
+      </div>
 
       {state.status === "working" ? (
         <p className="kr-local-state" role="status">{state.message}</p>
