@@ -221,6 +221,7 @@ body{background:var(--app-canvas);color:var(--app-ink)}
   --app-red: #B91C1C;
   --app-focus: #2563EB;
   min-height: 100vh;
+  color-scheme: light;
   padding: 56px 0 0 240px !important;
   color: #0F172A !important;
   background: #F8FAFC !important;
@@ -1209,4 +1210,25 @@ body{background:var(--app-canvas);color:var(--app-ink)}
   .upload-step-tracker > i {
     font-size: 10px;
   }
+}
+
+.dashboard-shell .dashboard-alert.review-banner-success {
+  animation: kyrqen-reward-in .28s ease-out both;
+  border-color: #A7F3D0 !important;
+  color: #047857 !important;
+  background: #ECFDF5 !important;
+}
+.dashboard-shell .dashboard-alert.review-banner-warning {
+  border-color: #FDE68A !important;
+  color: #92400E !important;
+  background: #FFFBEB !important;
+}
+.copilot-message .copilot-message-output {
+  border: 1px solid #BFDBFE;
+  border-radius: 7px;
+  padding: 8px;
+  color: #1E3A8A;
+  background: #EFF6FF;
+  font: 10px/1.65 var(--font-jetbrains-mono), monospace;
+  font-variant-numeric: tabular-nums;
 }
