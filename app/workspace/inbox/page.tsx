@@ -26,7 +26,6 @@ export default async function IntakeInboxPage() {
     return { id: String(row.id ?? ""), title: String(row.title ?? "Inbound packet"), body: String(row.body ?? ""), created_at: String(row.created_at ?? ""), read_at: typeof row.read_at === "string" ? row.read_at : null, document_ids: Array.isArray(row.document_ids) ? row.document_ids.filter((value): value is string => typeof value === "string") : [] };
   });
   return <main className="dashboard-shell">
-    <header className="dashboard-header"><Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link><div className="dashboard-user"><span>{auth.user.email}</span><Link className="button button-secondary" href="/workspace/queue">Open triage queue</Link></div></header>
     <section className="dashboard-main">
       <div className="eyebrow">TRADE OPERATIONS / INTAKE</div><div className="dashboard-title-row"><div><h1>Intake inbox</h1><p className="dashboard-subtitle">Review inbound packet notices and open the source document before taking action.</p></div><Link className="button button-primary" href="/workspace/queue">Review pending documents</Link></div>
       {noticeResult.error ? <div className="dashboard-alert" role="alert">The notification ledger could not be loaded. The pending document count may still be available.</div> : null}
