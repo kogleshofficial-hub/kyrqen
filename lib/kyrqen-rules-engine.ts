@@ -518,12 +518,17 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
 
   // 19: Chronology guard for packing/cargo receipt/on-board dates.
   const dates = extractDates(records);
+  const invoice = dates.find((item) => item.kind === "invoice");
   const packing = dates.find((item) => item.kind === "packing");
   const shipped = dates.find((item) => item.kind === "shipped_on_board");
   const received = dates.find((item) => item.kind === "cargo_receipt");
+  if (invoice && shipped && shipped.timestamp < invoice.timestamp) {
+    makeFlag(flags, "DATE_CHRONOLOGY", "amber", "On-board date precedes invoice date", "The shipped-on-board date is earlier than the invoice date. This can happen with late paperwork, but the chronology should be checked against the booking and original records.", [invoice.source, shipped.source], CUSTOMS_RISK);
+  }
   if (packing && shipped && shipped.timestamp < packing.timestamp) {
     makeFlag(flags, "DATE_CHRONOLOGY", "amber", "On-board date precedes packing-list date", "The shipped-on-board date is earlier than the packing-list date. Confirm the dates and whether a revised packing list was issued.", [packing.source, shipped.source], CUSTOMS_RISK);
-  } else if (packing && received && received.timestamp < packing.timestamp) {
+  }
+  if (packing && received && received.timestamp < packing.timestamp) {
     makeFlag(flags, "DATE_CHRONOLOGY", "amber", "Cargo receipt date precedes packing-list date", "The recorded cargo-receipt date is earlier than the packing-list date. Confirm the document versions and timestamps.", [packing.source, received.source], CUSTOMS_RISK);
   }
 
