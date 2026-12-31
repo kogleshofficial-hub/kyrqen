@@ -5,6 +5,13 @@ import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 
 type DocumentId = "bl" | "invoice" | "packing";
 type Language = "en" | "ms" | "zh" | "es";
+type Pane = "source" | "findings" | "correction";
+
+const routeOptions = [
+  { id: "asia-europe", label: "SHA (Shanghai) → RTM (Rotterdam)" },
+  { id: "intra-asia", label: "PKG (Port Klang) → SIN (Singapore)" },
+  { id: "trans-pacific", label: "BUS (Busan) → LAX (Los Angeles)" }
+] as const;
 
 const documents: Array<{
   id: DocumentId;
@@ -22,9 +29,9 @@ const documents: Array<{
     name: "master-bill-of-lading.pdf",
     status: "Amber",
     statusLabel: "Review",
-    pageLine: "Page 1 · Line 18",
+    pageLine: "Page 1 · Lines 18–20",
     excerpt: "GROSS WEIGHT: 18,450.00 KG\nCONTAINER: MSKU9048215\nFREIGHT: PREPAID",
-    note: "The container number needs a check-digit review. The gross weight is the reference value used in the sample comparison."
+    note: "The Bill of Lading is the comparison reference in this illustrative packet. The container check digit and gross-weight value both require source-owner confirmation."
   },
   {
     id: "invoice",
@@ -32,9 +39,9 @@ const documents: Array<{
     name: "commercial-invoice.pdf",
     status: "Green",
     statusLabel: "No sample flag",
-    pageLine: "Page 1 · Line 16",
-    excerpt: "INVOICE TOTAL: USD 42,800.00\nCURRENCY: USD\nTRADE TERM: FOB PORT KLANG",
-    note: "The sample invoice values shown here have no displayed exception. This is not a live customer document."
+    pageLine: "Page 1 · Lines 14–16",
+    excerpt: "INVOICE TOTAL: USD 42,800.00\nCURRENCY: USD\nTRADE TERM: FOB SHANGHAI",
+    note: "The displayed invoice fields have no sample exception. A clean sample field is not a guarantee that every invoice field is complete or correct."
   },
   {
     id: "packing",
@@ -42,9 +49,9 @@ const documents: Array<{
     name: "packing-list.pdf",
     status: "Red",
     statusLabel: "Variance",
-    pageLine: "Page 1 · Line 14",
+    pageLine: "Page 1 · Lines 14–16",
     excerpt: "GROSS WEIGHT: 18,570.00 KG\nNET WEIGHT: 17,900.00 KG\nCONTAINER: MSKU9048215",
-    note: "The gross weight differs from the Bill of Lading by 120.00 KG. Confirm the authoritative value with the shipper before making any change."
+    note: "The Packing List gross weight differs from the Bill of Lading by 120.00 KG. Confirm the authoritative figure with the shipper before changing either document."
   }
 ];
 
@@ -52,60 +59,81 @@ const findings = [
   {
     id: "container",
     docId: "bl" as DocumentId,
+    evidenceLine: "CONTAINER: MSKU9048215",
     title: "Container check digit needs review",
     severity: "Red",
     summary: "MSKU9048215 has a supplied check digit of 5. The ISO 6346 calculation returns 1.",
-    explanation: "A container number has a built-in check digit at the end. It helps catch typing mistakes, but it does not prove that the physical container exists or belongs to the shipment.",
-    lesson: "The check digit is a quick arithmetic check over the first ten characters. Always compare the printed identifier with the source document or equipment plate before requesting an amendment."
+    explanation: "A container number ends with a check digit calculated from the preceding characters. It catches many typing errors, but it does not prove that a physical container exists or belongs to this shipment.",
+    lesson: "Compare the printed equipment identifier with the source document and equipment plate. A mathematical pass is one validation signal, not proof of physical identity."
   },
   {
     id: "weight",
-    docId: "packing" as DocumentId,
+    docId: "bl" as DocumentId,
+    evidenceLine: "GROSS WEIGHT: 18,450.00 KG",
     title: "Gross weight does not match",
     severity: "Amber",
     summary: "The Bill of Lading shows 18,450.00 KG. The Packing List shows 18,570.00 KG. Difference: +120.00 KG.",
-    explanation: "Two documents describe the same shipment but give different total weights. Kyrqen can point out the difference; your team must confirm which document contains the correct figure.",
-    lesson: "Gross weight includes the cargo and its packaging. Do not change a shipping document just to make two numbers match. Ask the responsible party to confirm the source value first."
+    explanation: "Two documents describe the same shipment but give different total weights. Kyrqen can identify the variance and show the source line; your team must confirm which figure is authoritative.",
+    lesson: "Do not change a document merely to make two values match. Ask the responsible source owner to confirm the correct gross weight and provide revised source documents where necessary."
   },
   {
     id: "confidence",
     docId: "invoice" as DocumentId,
-    title: "Not sure — verify unclear scans",
+    evidenceLine: null,
+    title: "Unclear source — verify manually",
     severity: "Not sure",
-    summary: "Example uncertainty state: a blurry stamp or unclear scan should be sent to a person for review, not guessed.",
-    explanation: "When a scan is difficult to read, an extraction system should say that it is uncertain. It should not turn a blurry character into a confident-looking value.",
-    lesson: "Check the original page at readable zoom. Record the value only when the source is clear; otherwise keep it marked for manual verification."
+    summary: "Example uncertainty state: an unclear scan or stamp should be reviewed by a person, not silently guessed.",
+    explanation: "An extraction process should preserve uncertainty when the source is difficult to read. A confident-looking value is not a substitute for legible source evidence.",
+    lesson: "Open the original page at readable zoom. Record a value only when the source supports it; otherwise keep the field marked for manual verification."
   }
 ];
 
-const emailCopy: Record<Language, (expected: string) => string> = {
-  en: (expected) =>
-    "Subject: Please verify shipment document details | DEMO-OCEAN-0148\n\nHello,\n\nPlease check the following sample shipment details against your original records before any amendment is made.\n\n1. Container number: the Bill of Lading shows MSKU9048215. Its supplied check digit is 5; the ISO 6346 calculation returns " + expected + ". Please verify the printed container identifier.\n2. Gross weight: the Bill of Lading shows 18,450.00 KG, while the Packing List shows 18,570.00 KG. Please confirm the correct gross weight and provide revised source documents if needed.\n\nNo document has been changed by this request. Please confirm the authoritative values.\n\nThank you,\nOperations Team\n\nIllustrative sample text only.",
-  ms: (expected) =>
-    "Subjek: Sila sahkan butiran dokumen penghantaran | DEMO-OCEAN-0148\n\nSalam,\n\nSila semak butiran sampel berikut dengan rekod asal sebelum sebarang pindaan dibuat.\n\n1. Nombor kontena: Bil Muatan menunjukkan MSKU9048215. Digit semakan yang dibekalkan ialah 5; pengiraan ISO 6346 memberikan " + expected + ". Sila sahkan nombor pada kontena atau dokumen asal.\n2. Berat kasar: Bil Muatan menunjukkan 18,450.00 KG, manakala Senarai Pembungkusan menunjukkan 18,570.00 KG. Sila sahkan berat kasar yang betul dan berikan dokumen sumber yang dikemas kini jika perlu.\n\nTiada dokumen diubah melalui permintaan ini. Sila sahkan nilai yang tepat.\n\nTerima kasih,\nPasukan Operasi\n\nTeks sampel ilustrasi sahaja.",
-  zh: (expected) =>
-    "主题：请核实货运文件资料 | DEMO-OCEAN-0148\n\n您好，\n\n在修改任何文件之前，请先根据原始记录核实以下示例货运资料。\n\n1. 集装箱号码：提单显示 MSKU9048215。提供的校验位为 5；ISO 6346 计算结果为 " + expected + "。请核对集装箱标识或原始文件。\n2. 毛重：提单显示 18,450.00 KG，装箱单显示 18,570.00 KG。请确认正确毛重；如有需要，请提供修订后的原始文件。\n\n本请求不会自动修改任何文件。请确认权威数值。\n\n谢谢，\n运营团队\n\n仅供演示的示例文本。",
-  es: (expected) =>
-    "Asunto: Verificación de los documentos del envío | DEMO-OCEAN-0148\n\nHola:\n\nAntes de modificar cualquier documento, comprueben estos datos de ejemplo con los registros originales.\n\n1. Número de contenedor: el conocimiento de embarque muestra MSKU9048215. El dígito de control indicado es 5; el cálculo ISO 6346 devuelve " + expected + ". Verifiquen el identificador impreso del contenedor.\n2. Peso bruto: el conocimiento de embarque indica 18.450,00 KG y la lista de empaque indica 18.570,00 KG. Confirmen el peso bruto correcto y envíen documentos fuente revisados si corresponde.\n\nEsta solicitud no modifica ningún documento. Confirmen los valores originales correctos.\n\nGracias,\nEquipo de Operaciones\n\nTexto de ejemplo ilustrativo."
+const emailCopy: Record<Language, (expected: string, route: string) => string> = {
+  en: (expected, route) =>
+    "Subject: Please verify shipment document details | GLOBAL-OCEAN-0148\n\nHello,\n\nPlease check the following sample shipment details for " + route + " against your original records before any amendment is made.\n\n1. Container number: the Bill of Lading shows MSKU9048215. Its supplied check digit is 5; the ISO 6346 calculation returns " + expected + ". Please verify the printed container identifier.\n2. Gross weight: the Bill of Lading shows 18,450.00 KG, while the Packing List shows 18,570.00 KG. Please confirm the correct gross weight and provide revised source documents if needed.\n\nNo document has been changed by this request. Please confirm the authoritative values.\n\nThank you,\nOperations Team\n\nIllustrative sample text only.",
+  ms: (expected, route) =>
+    "Subjek: Sila sahkan butiran dokumen penghantaran | GLOBAL-OCEAN-0148\n\nSalam,\n\nSila semak butiran sampel bagi laluan " + route + " dengan rekod asal sebelum sebarang pindaan dibuat.\n\n1. Nombor kontena: Bil Muatan menunjukkan MSKU9048215. Digit semakan yang dibekalkan ialah 5; pengiraan ISO 6346 memberikan " + expected + ". Sila sahkan nombor pada kontena atau dokumen asal.\n2. Berat kasar: Bil Muatan menunjukkan 18,450.00 KG, manakala Senarai Pembungkusan menunjukkan 18,570.00 KG. Sila sahkan berat kasar yang betul dan berikan dokumen sumber yang dikemas kini jika perlu.\n\nTiada dokumen diubah melalui permintaan ini. Sila sahkan nilai yang tepat.\n\nTerima kasih,\nPasukan Operasi\n\nTeks sampel ilustrasi sahaja.",
+  zh: (expected, route) =>
+    "主题：请核实货运文件资料 | GLOBAL-OCEAN-0148\n\n您好，\n\n在修改任何文件之前，请根据原始记录核实 " + route + " 航线的以下示例货运资料。\n\n1. 集装箱号码：提单显示 MSKU9048215。提供的校验位为 5；ISO 6346 计算结果为 " + expected + "。请核对集装箱标识或原始文件。\n2. 毛重：提单显示 18,450.00 KG，装箱单显示 18,570.00 KG。请确认正确毛重；如有需要，请提供修订后的原始文件。\n\n本请求不会自动修改任何文件。请确认权威数值。\n\n谢谢，\n运营团队\n\n仅供演示的示例文本。",
+  es: (expected, route) =>
+    "Asunto: Verificación de los documentos del envío | GLOBAL-OCEAN-0148\n\nHola:\n\nAntes de modificar cualquier documento, comprueben los siguientes datos de ejemplo de la ruta " + route + " con los registros originales.\n\n1. Número de contenedor: el conocimiento de embarque muestra MSKU9048215. El dígito de control indicado es 5; el cálculo ISO 6346 devuelve " + expected + ". Verifiquen el identificador impreso del contenedor.\n2. Peso bruto: el conocimiento de embarque indica 18.450,00 KG y la lista de empaque indica 18.570,00 KG. Confirmen el peso bruto correcto y envíen documentos fuente revisados si corresponde.\n\nEsta solicitud no modifica ningún documento. Confirmen los valores originales correctos.\n\nGracias,\nEquipo de Operaciones\n\nTexto de ejemplo ilustrativo."
 };
 
 export function PublicReviewWorkbench() {
   const [selectedDocument, setSelectedDocument] = useState<DocumentId>("bl");
   const [selectedFinding, setSelectedFinding] = useState("container");
+  const [activeEvidenceLine, setActiveEvidenceLine] = useState<string | null>("CONTAINER: MSKU9048215");
   const [explained, setExplained] = useState(false);
   const [language, setLanguage] = useState<Language>("en");
+  const [routeId, setRouteId] = useState<(typeof routeOptions)[number]["id"]>("asia-europe");
+  const [mobilePane, setMobilePane] = useState<Pane>("source");
+  const [acknowledged, setAcknowledged] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+
   const containerCheck = useMemo(() => validateISO6346ContainerNumber("MSKU9048215"), []);
   const selectedSource = documents.find((document) => document.id === selectedDocument) ?? documents[0];
+  const selectedFindingData = findings.find((item) => item.id === selectedFinding) ?? findings[0];
   const expectedDigit = String(containerCheck.calculatedCheckDigit ?? "—");
-  const correctionText = emailCopy[language](expectedDigit);
+  const routeLabel = routeOptions.find((route) => route.id === routeId)?.label ?? routeOptions[0].label;
+  const routeEmailLabel = routeLabel.replace(" → ", " to ");
+  const correctionText = emailCopy[language](expectedDigit, routeEmailLabel);
   const weightDifference = 18570 - 18450;
+  const sourceLines = selectedSource.excerpt.split("\n");
 
   function chooseFinding(id: string) {
     const next = findings.find((item) => item.id === id);
+    if (!next) return;
     setSelectedFinding(id);
-    if (next) setSelectedDocument(next.docId);
+    setSelectedDocument(next.docId);
+    setActiveEvidenceLine(next.evidenceLine);
     setExplained(false);
+    setCopyState("idle");
+    setMobilePane("source");
+  }
+
+  function chooseDocument(id: DocumentId) {
+    setSelectedDocument(id);
+    setActiveEvidenceLine(null);
     setCopyState("idle");
   }
 
@@ -119,45 +147,59 @@ export function PublicReviewWorkbench() {
   }
 
   return (
-    <div className="kr-workbench" aria-label="Interactive fictional freight document review">
+    <div className="kr-workbench" aria-label="Interactive illustrative global freight document review">
       <div className="kr-passport-bar">
         <div className="kr-passport-main">
-          <span className="kr-label">SAMPLE TRUST PASSPORT</span>
-          <strong><span className="kr-status-dot kr-dot-amber" /> Amber review state</strong>
-          <small>Packet-level sample signal · Not a supplier rating</small>
+          <span className="kr-label">GLOBAL SAMPLE PACKET</span>
+          <strong><span className="kr-status-dot kr-dot-amber" /> Amber review state · Packet-level</strong>
+          <small>Draft first. Verify next. Commit last.</small>
         </div>
         <div className="kr-passport-detail">
-          <span className="kr-label">SHIPMENT</span>
-          <strong>DEMO-OCEAN-0148</strong>
-          <small>MYPKG Port Klang → SGSIN Singapore</small>
+          <span className="kr-label">PACKET REFERENCE</span>
+          <strong>GLOBAL-OCEAN-0148</strong>
+          <label className="kr-route-label" htmlFor="kr-route-switcher">GLOBAL TRADE LANE</label>
+          <select id="kr-route-switcher" className="kr-route-switcher" value={routeId} onChange={(event) => { setRouteId(event.target.value as typeof routeId); setCopyState("idle"); }}>
+            {routeOptions.map((route) => <option key={route.id} value={route.id}>{route.label}</option>)}
+          </select>
         </div>
         <div className="kr-cutoff-detail">
           <span className="kr-label">CARRIER CUT-OFF</span>
           <strong>Not connected in this sample</strong>
-          <small>Use the confirmed carrier booking and SI/VGM cut-off.</small>
+          <small>· Use the confirmed carrier booking and SI/VGM cut-off.</small>
         </div>
       </div>
 
-      <div className="kr-column-headings" aria-hidden="true">
-        <span>01 / SOURCE DOCUMENTS</span>
-        <span>02 / REVIEW FINDINGS</span>
-        <span>03 / CORRECTION & SIGN-OFF</span>
+      <div className="kr-workflow-line" id="how-it-works">
+        <strong>01 · Draft</strong><span>→</span><strong>02 · Verify</strong><span>→</span><strong>03 · Commit after operator approval</strong>
+        <small>Automation prepares the evidence. An authorized person owns the decision.</small>
       </div>
 
-      <div className="kr-workbench-grid">
-        <section className="kr-workbench-panel kr-source-panel" aria-label="Source documents">
+      <div className="kr-mobile-tabs" role="tablist" aria-label="Workbench panes">
+        <button type="button" role="tab" aria-selected={mobilePane === "source"} onClick={() => setMobilePane("source")}>01 Source Files</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "findings"} onClick={() => setMobilePane("findings")}>02 Review Findings</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "correction"} onClick={() => setMobilePane("correction")}>03 Correction & Sign-Off</button>
+      </div>
+
+      <div className={"kr-column-headings"} aria-hidden="true">
+        <span>01 · Source Files</span>
+        <span>02 · Review Findings</span>
+        <span>03 · Correction & Sign-Off</span>
+      </div>
+
+      <div className="kr-workbench-grid" data-mobile-pane={mobilePane}>
+        <section className="kr-workbench-panel kr-source-panel" id="kr-source-pane" aria-label="Source documents">
           <div className="kr-panel-heading">
-            <div><span className="kr-label">DOCUMENTS LEFT</span><h3>Source files</h3></div>
+            <div><span className="kr-label">PANE 01</span><h3>Source files</h3></div>
             <span className="kr-count">03 files</span>
           </div>
-          <p className="kr-panel-intro">Choose a file to inspect its illustrative source excerpt.</p>
+          <p className="kr-panel-intro">Select a source file or choose a finding to jump to its cited evidence line.</p>
           <div className="kr-document-list">
             {documents.map((document) => (
               <button
                 className={"kr-document-row" + (selectedDocument === document.id ? " is-selected" : "")}
                 key={document.id}
                 type="button"
-                onClick={() => { setSelectedDocument(document.id); setCopyState("idle"); }}
+                onClick={() => chooseDocument(document.id)}
                 aria-pressed={selectedDocument === document.id}
               >
                 <span className="kr-file-type">{document.type}</span>
@@ -168,21 +210,24 @@ export function PublicReviewWorkbench() {
           </div>
           <div className="kr-source-excerpt" aria-live="polite">
             <div className="kr-source-excerpt-head">
-              <span className="kr-label">HIGHLIGHTED SOURCE EXCERPT</span>
+              <span className="kr-label">SOURCE LINE EVIDENCE</span>
               <span>{selectedSource.pageLine}</span>
             </div>
-            <pre>{selectedSource.excerpt}</pre>
+            <pre><code>{sourceLines.map((line) => (
+              <span className={"kr-source-line" + (activeEvidenceLine === line ? " is-pulsing" : "")} key={line}>{line}</span>
+            ))}</code></pre>
             <p>{selectedSource.note}</p>
+            {activeEvidenceLine ? <span className="kr-evidence-anchor">Selected evidence · {activeEvidenceLine}</span> : null}
           </div>
-          <p className="kr-demo-note">Fictional file names and values. No customer PDF is loaded in this public demo.</p>
+          <p className="kr-demo-note">Illustrative source excerpts and filenames only. No production customer PDF is loaded in this public sample.</p>
         </section>
 
-        <section className="kr-workbench-panel kr-findings-panel" aria-label="Flagged mistakes">
+        <section className="kr-workbench-panel kr-findings-panel" id="kr-findings-pane" aria-label="Review findings">
           <div className="kr-panel-heading">
-            <div><span className="kr-label">MISTAKES MIDDLE</span><h3>Review findings</h3></div>
-            <span className="kr-count">2 checks + 1 example</span>
+            <div><span className="kr-label">PANE 02</span><h3>Review findings</h3></div>
+            <span className="kr-count">2 active flags</span>
           </div>
-          <p className="kr-panel-intro">Select a finding to jump to its source. Kyrqen flags; an operator verifies.</p>
+          <p className="kr-panel-intro">Select a finding to open its source file and highlight the exact cited line.</p>
           <div className="kr-findings-list">
             {findings.map((item) => (
               <article className={"kr-finding-card" + (selectedFinding === item.id ? " is-active" : "")} key={item.id}>
@@ -193,17 +238,17 @@ export function PublicReviewWorkbench() {
                     ? "MSKU9048215 · supplied 5 / calculated " + expectedDigit
                     : item.id === "weight"
                       ? "18,450.00 KG vs 18,570.00 KG · +" + weightDifference.toFixed(2) + " KG"
-                      : "Illustrative low-confidence OCR handling"}</span>
+                      : "Illustrative low-confidence source handling"}</span>
                 </button>
                 <p>{item.summary}</p>
-                <button className="kr-explain-button" type="button" onClick={() => { setSelectedFinding(item.id); setSelectedDocument(item.docId); setExplained(!explained || selectedFinding !== item.id); }}>
-                  {explained && selectedFinding === item.id ? "Hide beginner explanation" : "Explain like I’m new"}
+                <button className="kr-explain-button" type="button" onClick={() => { setSelectedFinding(item.id); setExplained(!explained || selectedFinding !== item.id); }}>
+                  {explained && selectedFinding === item.id ? "Hide explanation" : "Explain the reason"}
                   <span aria-hidden="true">{explained && selectedFinding === item.id ? "−" : "+"}</span>
                 </button>
                 {explained && selectedFinding === item.id ? (
                   <div className="kr-explanation" aria-live="polite">
                     <p>{item.explanation}</p>
-                    <strong>1-minute lesson</strong>
+                    <strong>Operator review note</strong>
                     <p>{item.lesson}</p>
                   </div>
                 ) : null}
@@ -212,17 +257,17 @@ export function PublicReviewWorkbench() {
           </div>
           <div className="kr-not-sure-callout">
             <span className="kr-status-pill kr-status-not-sure">Not sure</span>
-            <p>When a scan is unclear, the right result is “Please verify manually” — not a confident guess.</p>
+            <p>When a source scan is unclear, use “verify manually” rather than guessing a value.</p>
           </div>
         </section>
 
-        <section className="kr-workbench-panel kr-fix-panel" aria-label="Correction email and approval checklist">
+        <section className="kr-workbench-panel kr-fix-panel" id="kr-correction-pane" aria-label="Correction and sign-off">
           <div className="kr-panel-heading">
-            <div><span className="kr-label">FIX RIGHT</span><h3>Prepare the correction</h3></div>
+            <div><span className="kr-label">PANE 03</span><h3>Correction & sign-off</h3></div>
             <span className="kr-count">Human-led</span>
           </div>
-          <p className="kr-panel-intro">Create a clear request for the source owner. Nothing is sent or amended automatically.</p>
-          <label className="kr-select-label" htmlFor="kr-language">Working language</label>
+          <p className="kr-panel-intro">Prepare a source-owner request. Nothing is sent, amended or committed by this sample.</p>
+          <label className="kr-select-label" htmlFor="kr-language">WORKING LANGUAGE</label>
           <select id="kr-language" className="kr-language-select" value={language} onChange={(event) => { setLanguage(event.target.value as Language); setCopyState("idle"); }}>
             <option value="en">English</option>
             <option value="ms">Bahasa Melayu</option>
@@ -230,24 +275,34 @@ export function PublicReviewWorkbench() {
             <option value="es">Español</option>
           </select>
           <div className="kr-email-preview">
-            <span className="kr-label">CORRECTION EMAIL PREVIEW</span>
+            <span className="kr-label">FULL CORRECTION EMAIL PREVIEW</span>
             <pre>{correctionText}</pre>
           </div>
-          <button className="kr-copy-button" type="button" onClick={copyCorrection}>{copyState === "copied" ? "Copied correction text" : copyState === "failed" ? "Copy unavailable — select text above" : "Copy correction email"}</button>
+          <button className="kr-copy-button" type="button" onClick={copyCorrection}>
+            {copyState === "copied" ? "Copied to clipboard ✓" : copyState === "failed" ? "Clipboard unavailable — select the text above" : "Copy correction email"}
+          </button>
+          <p className="kr-copy-feedback" aria-live="polite">{copyState === "copied" ? "The complete translated email was copied." : copyState === "failed" ? "Your browser blocked clipboard access. Select and copy the preview text." : "Copy includes the subject, both findings, route and sign-off note."}</p>
 
           <div className="kr-checklist">
-            <div className="kr-checklist-heading"><span className="kr-label">PILOT CHECKLIST</span><span className="kr-status-pill kr-status-red">Not ready</span></div>
-            <div><span>Container number check</span><strong className="kr-check-fail">Review required</strong></div>
-            <div><span>Gross weights aligned</span><strong className="kr-check-warn">Difference found</strong></div>
-            <div><span>Bank details verified</span><strong>Not checked</strong></div>
-            <div><span>Operator sign-off</span><strong>Required</strong></div>
+            <div className="kr-checklist-heading"><span className="kr-label">REVIEW CHECKLIST</span><span className={"kr-status-pill " + (acknowledged ? "kr-status-green" : "kr-status-red")}>{acknowledged ? "Acknowledged" : "2 unresolved flags"}</span></div>
+            <div><span>Container number check</span><strong className={acknowledged ? "kr-check-pass" : "kr-check-fail"}>{acknowledged ? "Operator override recorded" : "Review required"}</strong></div>
+            <div><span>Gross weight variance</span><strong className={acknowledged ? "kr-check-pass" : "kr-check-warn"}>{acknowledged ? "Fix acknowledged" : "120.00 KG difference"}</strong></div>
+            <div><span>Source owner response</span><strong>Not received in sample</strong></div>
+            <label className="kr-ack-toggle">
+              <input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
+              <span><strong>Acknowledge & Override / Confirm Fix</strong><small>Demonstration toggle only. Records an operator acknowledgement in this browser.</small></span>
+            </label>
           </div>
-          <div className="kr-commit-gate"><strong>Commit gate stays closed.</strong><span>This sample cannot approve a shipment, update source files or write to a production ledger.</span></div>
+          <div className={"kr-commit-gate" + (acknowledged ? " is-ready" : "")} aria-live="polite">
+            <span className="kr-label">COMMIT GATE</span>
+            <strong>{acknowledged ? "READY FOR OPERATOR COMMIT" : "LOCKED · 2 UNRESOLVED FLAGS"}</strong>
+            <span>{acknowledged ? "The sample gate is ready for a separately authorized operator action. No production shipment is committed here." : "Resolve or explicitly acknowledge both sample findings before the gate can become ready."}</span>
+          </div>
         </section>
       </div>
       <div className="kr-workbench-foot">
-        <span>CHECK → SCORE → FIX → SHARE</span>
-        <span>Source evidence first · Human sign-off before commit</span>
+        <span>DRAFT → VERIFY → HUMAN APPROVAL</span>
+        <span>Every flag links to source-line evidence</span>
         <span>Illustrative sample only</span>
       </div>
     </div>
