@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PricingExperience } from "@/components/PricingExperience";
+import PricingExperience from "@/components/PricingExperience";
 import { PublicSiteHeader } from "@/components/PublicSiteHeader";
 import { PublicSiteFooter } from "@/components/PublicSiteFooter";
 
