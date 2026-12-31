@@ -58,9 +58,10 @@ export default function PricingExperience() {
   const workWeekNote = estimate.hoursReleased >= 40
     ? "More than one full 40-hour work week released every month."
     : "Based on the time-saving assumption you selected.";
-  const amendmentNote = growthMonthlyPrice === 49
-    ? "Avoiding one $100+ carrier B/L amendment fee can cover about two months at the planned $49 Founder rate."
-    : "Avoiding one $100+ carrier B/L amendment fee can offset at least one month of the selected planned Growth rate.";
+  const feeEquivalentMonths = Math.max(1, Math.round(100 / growthMonthlyPrice));
+  const amendmentNote = growthMonthlyPrice <= 100
+    ? "A $100 fee reduction is about " + feeEquivalentMonths + " month" + (feeEquivalentMonths === 1 ? "" : "s") + " at the current planned Growth price."
+    : "At " + packetCount.toLocaleString("en-US") + " packets per month, the planned Growth price including overage is " + currency(growthMonthlyPrice) + ". Compare any fee reduction with that amount.";
 
   const plans = [
     {
