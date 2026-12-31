@@ -274,26 +274,26 @@ export function PublicReviewWorkbench() {
       </div>
 
       <div className="kr-workflow-line" id="how-it-works">
-        <strong>01 · Draft</strong><span>→</span><strong>02 · Verify</strong><span>→</span><strong>03 · Commit after operator approval</strong>
-        <small>Automation prepares the evidence. An authorized person owns the decision.</small>
+        <strong>1. Drop Packet</strong><span>→</span><strong>2. Review Flags</strong><span>→</span><strong>3. Approve &amp; Send</strong>
+        <small>Local checks prepare evidence. An authorized person owns the decision.</small>
       </div>
 
-      <div className="kr-mobile-tabs lg:hidden" role="tablist" aria-label="Workbench panes">
-        <button type="button" role="tab" aria-selected={mobilePane === "source"} onClick={() => setMobilePane("source")}>01 Source Files</button>
-        <button type="button" role="tab" aria-selected={mobilePane === "findings"} onClick={() => setMobilePane("findings")}>02 Review Findings</button>
-        <button type="button" role="tab" aria-selected={mobilePane === "correction"} onClick={() => setMobilePane("correction")}>03 Correction & Sign-Off</button>
+      <div className="kr-mobile-tabs lg:hidden" role="tablist" aria-label="Kyrqen workflow steps">
+        <button type="button" role="tab" aria-selected={mobilePane === "source"} onClick={() => setMobilePane("source")}>1 Drop Packet</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "findings"} onClick={() => setMobilePane("findings")}>2 Review Flags</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "correction"} onClick={() => setMobilePane("correction")}>3 Approve &amp; Send</button>
       </div>
 
       <div className={"kr-column-headings"} aria-hidden="true">
-        <span>01 · Source Files</span>
-        <span>02 · Review Findings</span>
-        <span>03 · Correction & Sign-Off</span>
+        <span>Source Files</span>
+        <span>Review Flags</span>
+        <span>Correction &amp; Approval</span>
       </div>
 
       <div className="kr-workbench-grid" data-mobile-pane={mobilePane}>
         <section className="kr-workbench-panel kr-source-panel" id="kr-source-pane" aria-label="Source documents">
           <div className="kr-panel-heading">
-            <div><span className="kr-label">PANE 01</span><h3>Source files</h3></div>
+            <div><span className="kr-label">SOURCE DOCUMENTS</span><h3>Source files</h3></div>
             <span className="kr-count">03 files</span>
           </div>
           <p className="kr-panel-intro">Select a source file or choose a finding to jump to its cited evidence line.</p>
@@ -328,8 +328,8 @@ export function PublicReviewWorkbench() {
 
         <section className="kr-workbench-panel kr-findings-panel" id="kr-findings-pane" aria-label="Review findings">
           <div className="kr-panel-heading">
-            <div><span className="kr-label">PANE 02</span><h3>Review findings</h3></div>
-            <span className="kr-count">2 active flags</span>
+            <div><span className="kr-label">RULE ENGINE OUTPUT</span><h3>Review flags</h3></div>
+            <span className="kr-count">{unresolvedCount} unresolved</span>
           </div>
           <p className="kr-panel-intro">Select a finding to open its source file and highlight the exact cited line.</p>
           <div className="kr-findings-list">
@@ -367,12 +367,12 @@ export function PublicReviewWorkbench() {
 
         <section className="kr-workbench-panel kr-fix-panel" id="kr-correction-pane" aria-label="Correction and sign-off">
           <div className="kr-panel-heading">
-            <div><span className="kr-label">PANE 03</span><h3>Correction & sign-off</h3></div>
+            <div><span className="kr-label">CORRECTION DRAFT</span><h3>Correction &amp; approval</h3></div>
             <span className="kr-count">Human-led</span>
           </div>
           <p className="kr-panel-intro">Prepare a source-owner request. Nothing is sent, amended or committed by this sample.</p>
           <label className="kr-select-label" htmlFor="kr-language">WORKING LANGUAGE</label>
-          <select id="kr-language" className="kr-language-select" value={language} onChange={(event) => { setLanguage(event.target.value as Language); setCopyState("idle"); }}>
+          <select id="kr-language" className="kr-language-select" value={language} onChange={(event) => { setLanguage(event.target.value as Language); setEmailCopyState("idle"); setChatCopyState("idle"); }}>
             <option value="en">English</option>
             <option value="ms">Bahasa Melayu</option>
             <option value="zh">中文 · Mandarin</option>
@@ -382,10 +382,23 @@ export function PublicReviewWorkbench() {
             <span className="kr-label">FULL CORRECTION EMAIL PREVIEW</span>
             <pre>{correctionText}</pre>
           </div>
-          <button className="kr-copy-button" type="button" onClick={copyCorrection}>
-            {copyState === "copied" ? "Copied to clipboard ✓" : copyState === "failed" ? "Clipboard unavailable — select the text above" : "Copy correction email"}
-          </button>
-          <p className="kr-copy-feedback" aria-live="polite">{copyState === "copied" ? "The complete translated email was copied." : copyState === "failed" ? "Your browser blocked clipboard access. Select and copy the preview text." : "Copy includes the subject, both findings, route and sign-off note."}</p>
+          <div className="kr-copy-actions">
+            <button className="kr-copy-button" type="button" onClick={copyCorrection}>
+              {emailCopyState === "copied" ? "Email copied" : emailCopyState === "failed" ? "Email copy unavailable" : "Copy Correction Email"}
+            </button>
+            <button className="kr-copy-button kr-copy-button-secondary" type="button" onClick={copyChatMessage}>
+              {chatCopyState === "copied" ? "Chat message copied" : chatCopyState === "failed" ? "Chat copy unavailable" : "Copy for WhatsApp / WeChat"}
+            </button>
+          </div>
+          <p className="kr-copy-feedback" aria-live="polite">
+            {emailCopyState === "copied" ? "The full translated correction email was copied." : chatCopyState === "copied" ? "The concise translated chat message was copied." : emailCopyState === "failed" || chatCopyState === "failed" ? "Clipboard access was blocked by the browser. Select the preview text to copy it." : "The chat note is a short coordination message for supplier or shipper follow-up."}
+          </p>
+          <div className="kr-share-snapshot">
+            <div><strong>Share this sample finding</strong><small>Only the sample reference, route and rule names are included. No real customer values are shared.</small></div>
+            <button type="button" onClick={copyVerificationLink}>
+              {shareCopyState === "copied" ? "Verification link copied" : shareCopyState === "failed" ? "Copy unavailable" : "Share Verification Link ↗"}
+            </button>
+          </div>
 
           <div className="kr-checklist">
             <div className="kr-checklist-heading"><span className="kr-label">REVIEW CHECKLIST</span><span className={"kr-status-pill " + (acknowledged ? "kr-status-green" : "kr-status-red")}>{acknowledged ? "Acknowledged" : "2 unresolved flags"}</span></div>
@@ -405,9 +418,9 @@ export function PublicReviewWorkbench() {
         </section>
       </div>
       <div className="kr-workbench-foot">
-        <span>DRAFT → VERIFY → HUMAN APPROVAL</span>
-        <span>Every flag links to source-line evidence</span>
-        <span>Illustrative sample only</span>
+        <span>LOCAL SAMPLE DATA ONLY</span>
+        <span>Flags link to source-line evidence</span>
+        <span>Production approvals stay in the authenticated workspace</span>
       </div>
     </div>
   );
