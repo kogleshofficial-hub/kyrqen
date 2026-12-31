@@ -15,6 +15,8 @@ export default function WorkspaceSettingsForm(props: Props) {
   function change<K extends keyof Preferences>(key: K, value: Preferences[K]) { setPrefs(current => ({ ...current, [key]: value })); }
   async function save() {
     setBusy(true); setNotice("");
+    if (!fullName.trim() || !company.trim()) { setNotice("Enter your name and company name before saving."); setBusy(false); return; }
+    if (prefs.homePort && !/^[A-Z]{5}$/.test(prefs.homePort)) { setNotice("Enter a five-letter port code, such as MYPKG."); setBusy(false); return; }
     try {
       const supabase = createClient();
       const { error: profileError } = await supabase.auth.updateUser({ data: { full_name: fullName, kyrqen_preferences: prefs } });
@@ -59,7 +61,7 @@ export default function WorkspaceSettingsForm(props: Props) {
       <label className="flex items-center justify-between gap-4 text-sm font-semibold text-slate-700">Incoterms vs. Freight Prepaid / Collect Check<input type="checkbox" checked={prefs.incoterms} onChange={e=>change("incoterms",e.target.checked)}/></label>
       <label className="flex items-center justify-between gap-4 text-sm font-semibold text-slate-700">Scanned PDF Local OCR Mode<input type="checkbox" checked={prefs.localOcr} onChange={e=>change("localOcr",e.target.checked)}/></label>
     </div><button type="button" className="button button-primary mt-5" disabled={busy} onClick={save}>Save settings</button></section>
-    <section className="panel p-5"><h2 className="text-lg font-bold text-slate-900">Team and security</h2><dl className="mt-3 grid gap-2 text-sm text-slate-700"><div><dt className="inline font-semibold">Role: </dt><dd className="inline">{props.role}</dd></div><div><dt className="inline font-semibold">Workspace ID: </dt><dd className="inline break-all">{props.organizationId}</dd></div><div><dt className="inline font-semibold">Plan: </dt><dd className="inline">Global Beta · Free</dd></div></dl><button type="button" className="button button-secondary mt-4" onClick={downloadData}>Download My Workspace Data (JSON)</button></section>
+    <section className="panel p-5"><h2 className="text-lg font-bold text-slate-900">Team and security</h2><dl className="mt-3 grid gap-2 text-sm text-slate-700"><div><dt className="inline font-semibold">Role: </dt><dd className="inline">{props.role.charAt(0).toUpperCase() + props.role.slice(1)}</dd></div><div><dt className="inline font-semibold">Workspace ID: </dt><dd className="inline break-all">{props.organizationId}</dd></div><div><dt className="inline font-semibold">Plan: </dt><dd className="inline">Global Beta · Free</dd></div></dl><button type="button" className="button button-secondary mt-4" onClick={downloadData}>Download My Workspace Data (JSON)</button></section>
     {notice ? <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800" role="status">{notice}</p> : null}
   </div>;
 }
