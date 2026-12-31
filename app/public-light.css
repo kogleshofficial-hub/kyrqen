@@ -261,3 +261,40 @@
 .review-export-actions a:hover{border-color:#64748b;background:#f8fafc}
 .review-export-note{margin:12px 0 0;color:#475569;font-size:10px;line-height:1.65}
 @media(max-width:680px){.review-export-actions{display:grid;grid-template-columns:1fr}.review-export-actions a{width:100%}}
+
+
+/* Final contrast and spacing fixes for auth and planned pricing cards. */
+.auth-shell .auth-brand,
+.auth-shell .auth-brand > span:last-child {
+  color: #0F172A;
+}
+.auth-card h1 {
+  color: #0F172A;
+}
+.kr-pricing-section,
+.kr-pricing-grid {
+  overflow: visible;
+}
+.kr-pricing-grid {
+  padding-top: 32px;
+}
+.kr-plan-card.is-featured {
+  background: #F8FAFC;
+}
+.kr-plan-card.is-featured h4,
+.kr-plan-card.is-featured .kr-plan-number,
+.kr-plan-card.is-featured .kr-plan-audience,
+.kr-plan-card.is-featured .kr-plan-price strong,
+.kr-plan-card.is-featured .kr-plan-price > span,
+.kr-plan-card.is-featured .kr-plan-annual,
+.kr-plan-card.is-featured li {
+  color: #0F172A;
+}
+.kr-plan-card.is-featured .kr-plan-price del,
+.kr-plan-card.is-featured .kr-plan-audience {
+  color: #334155;
+}
+.kr-plan-card.is-featured .kr-cost-anchor {
+  color: #1e40af;
+  background: #eff6ff;
+}
