@@ -473,7 +473,7 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
   // 13–15: Incoterms tokens and freight payment wording. Flag for review, not as legal advice.
   const incoterms = extractIncoterms(records).filter((item) => INCOTERMS.has(item.value));
   const labelledTradeTerms = records.flatMap((source) => {
-    const match = source.line.text.match(/\\bINCOTERMS?(?:\\s+2020)?\\s*[:#=]?\\s*([A-Z]{3})\\b/i);
+    const match = source.line.text.match(/\bINCOTERMS?(?:\s+2020)?\s*[:#=]?\s*([A-Z]{3})\b/i);
     return match ? [{ value: match[1].toUpperCase(), source }] : [];
   });
   for (const item of labelledTradeTerms.filter((entry) => !INCOTERMS.has(entry.value))) {
