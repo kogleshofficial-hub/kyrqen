@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { extractTextItems, getDocumentProxy } from "unpdf";
-import { analyzeFreightPacket, type FreightRuleFlag, type LocalEvidencePage, type LocalFreightDocument } from "@/lib/kyrqen-rules-engine";
+import { analyzeFreightPacket, buildCarrierInvoiceSampleAudit, extractFreightPacketFields, groupFreightDocumentsByReference, type CarrierInvoiceAudit, type FreightRuleFlag, type LocalEvidencePage, type LocalFreightDocument } from "@/lib/kyrqen-engine";
 import {
   groupPdfTextItemsIntoLines,
   type PositionedPdfTextItem
@@ -13,11 +13,12 @@ type CheckState =
   | { status: "idle" }
   | { status: "working"; message: string }
   | { status: "done"; documents: LocalFreightDocument[]; flags: FreightRuleFlag[]; engineVersion: string; pagesWithText: number; totalPages: number }
+  | { status: "carrier"; audit: CarrierInvoiceAudit }
   | { status: "error"; message: string };
 
-type PresetId = "ocean" | "air" | "container";
+type PresetId = "ocean" | "air" | "carrier" | "clean";
 
-const samplePackets: Record<PresetId, LocalFreightDocument[]> = {
+const samplePackets: Record<Exclude<PresetId, "carrier">, LocalFreightDocument[]> = {
   ocean: [
     {
       id: "sample-bl",
@@ -25,11 +26,12 @@ const samplePackets: Record<PresetId, LocalFreightDocument[]> = {
       kind: "bill_of_lading",
       pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
         { text: "BILL OF LADING", lineNumber: 1, y: 42 },
+        { text: "INVOICE NO: INV-2026-0148", lineNumber: 14, y: 280 },
         { text: "CONTAINER NO: MSKU9048215", lineNumber: 18, y: 352 },
         { text: "GROSS WEIGHT: 18,450 KG", lineNumber: 19, y: 370 },
         { text: "SEAL NO: ABCD-123456", lineNumber: 20, y: 388 },
         { text: "INCOTERMS 2020: FOB PORT KLANG", lineNumber: 21, y: 406 },
-        { text: "FREIGHT PREPAID", lineNumber: 22, y: 424 },
+        { text: "FREIGHT COLLECT", lineNumber: 22, y: 424 },
         { text: "PORT OF LOADING: CNSHA", lineNumber: 23, y: 442 },
         { text: "PORT OF DISCHARGE: NLRTM", lineNumber: 24, y: 460 }
       ] }]
@@ -51,11 +53,11 @@ const samplePackets: Record<PresetId, LocalFreightDocument[]> = {
       kind: "packing_list",
       pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
         { text: "PACKING LIST", lineNumber: 1, y: 42 },
-        { text: "CONTAINER NO: MSKU9048215", lineNumber: 14, y: 300 },
         { text: "GROSS WEIGHT: 18,570 KG", lineNumber: 15, y: 318 },
         { text: "NET WEIGHT: 17,900 KG", lineNumber: 16, y: 336 },
-        { text: "SEAL: WXYZ-987654", lineNumber: 17, y: 354 },
-        { text: "10 PLTS", lineNumber: 18, y: 372 }
+        { text: "SEAL: ABCD-123456", lineNumber: 17, y: 354 },
+        { text: "120 CTNS", lineNumber: 18, y: 372 },
+        { text: "HS CODE: 8507.60", lineNumber: 19, y: 390 }
       ] }]
     }
   ],
@@ -73,29 +75,77 @@ const samplePackets: Record<PresetId, LocalFreightDocument[]> = {
       ] }]
     }
   ],
-  container: [
+  clean: [
     {
-      id: "sample-container",
-      fileName: "container-weight-check.pdf",
+      id: "clean-bl",
+      fileName: "BL-0200.pdf",
       kind: "bill_of_lading",
       pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
         { text: "BILL OF LADING", lineNumber: 1, y: 42 },
-        { text: "CONTAINER NO: CMAU1234565", lineNumber: 10, y: 216 },
-        { text: "GROSS WEIGHT: 18,000 KG", lineNumber: 11, y: 234 },
-        { text: "NET WEIGHT: 18,500 KG", lineNumber: 12, y: 252 }
+        { text: "INVOICE NO: INV-2026-0200", lineNumber: 12, y: 250 },
+        { text: "CONTAINER NO: MSKU6639870", lineNumber: 13, y: 268 },
+        { text: "GROSS WEIGHT: 18,570 KG", lineNumber: 14, y: 286 },
+        { text: "NET WEIGHT: 17,900 KG", lineNumber: 15, y: 304 },
+        { text: "SEAL NO: ABCD-123456", lineNumber: 16, y: 322 },
+        { text: "INCOTERMS 2020: FOB PORT KLANG", lineNumber: 17, y: 340 },
+        { text: "FREIGHT COLLECT", lineNumber: 18, y: 358 },
+        { text: "PORT OF LOADING: MYPKG", lineNumber: 19, y: 376 },
+        { text: "PORT OF DISCHARGE: NLRTM", lineNumber: 20, y: 394 }
+      ] }]
+    },
+    {
+      id: "clean-invoice",
+      fileName: "INV-0200.pdf",
+      kind: "commercial_invoice",
+      pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
+        { text: "COMMERCIAL INVOICE", lineNumber: 1, y: 42 },
+        { text: "INVOICE NO: INV-2026-0200", lineNumber: 12, y: 250 },
+        { text: "120 CTNS", lineNumber: 13, y: 268 },
+        { text: "GROSS WEIGHT: 18,570 KG", lineNumber: 14, y: 286 },
+        { text: "NET WEIGHT: 17,900 KG", lineNumber: 15, y: 304 },
+        { text: "HS CODE: 8507.60", lineNumber: 16, y: 322 }
+      ] }]
+    },
+    {
+      id: "clean-packing",
+      fileName: "PL-0200.pdf",
+      kind: "packing_list",
+      pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
+        { text: "PACKING LIST", lineNumber: 1, y: 42 },
+        { text: "INVOICE NO: INV-2026-0200", lineNumber: 12, y: 250 },
+        { text: "120 CTNS", lineNumber: 13, y: 268 },
+        { text: "GROSS WEIGHT: 18,570 KG", lineNumber: 14, y: 286 },
+        { text: "NET WEIGHT: 17,900 KG", lineNumber: 15, y: 304 },
+        { text: "SEAL: ABCD-123456", lineNumber: 16, y: 322 }
+      ] }]
+    },
+    {
+      id: "clean-origin",
+      fileName: "CO-0200.pdf",
+      kind: "certificate_of_origin",
+      pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
+        { text: "CERTIFICATE OF ORIGIN · FORM D", lineNumber: 1, y: 42 },
+        { text: "INVOICE NO: INV-2026-0200", lineNumber: 12, y: 250 },
+        { text: "HS CODE: 8507.60", lineNumber: 13, y: 268 }
       ] }]
     }
   ]
 };
 
 const presetLabels: Array<{ id: PresetId; label: string }> = [
-  { id: "ocean", label: "Ocean Packet · SHA → RTM" },
-  { id: "air", label: "Air Waybill · Mod-7" },
-  { id: "container", label: "Container & Weight Check" }
+  { id: "ocean", label: "Ocean Packet: B/L + invoice + packing list" },
+  { id: "air", label: "Air Waybill: Mod-7 check" },
+  { id: "carrier", label: "Carrier Invoice Audit: quote check" },
+  { id: "clean", label: "Clean Shipment Packet" }
 ];
 
 function riskNote(flag: FreightRuleFlag) {
   return flag.risk.label;
+}
+
+function formatAuditAmount(value: number | null, currency: string) {
+  if (value === null) return "Not recorded";
+  return new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 2 }).format(value);
 }
 
 function makeDocumentId(index: number, file: File) {
@@ -157,7 +207,8 @@ async function extractLocalDocuments(files: File[], useOcr: boolean, onProgress:
           y: item.y,
           x: item.x,
           width: item.width,
-          height: item.height
+          height: item.height,
+          confidence: item.confidence
         }));
       }
     }
@@ -177,12 +228,21 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
   const [ocrEnabled, setOcrEnabled] = useState(false);
   const [state, setState] = useState<CheckState>({ status: "idle" });
   const [selectedFlagId, setSelectedFlagId] = useState<string | null>(null);
+  const [copyFeedback, setCopyFeedback] = useState("");
 
   const selectedFlag = useMemo(() => (
     state.status === "done"
       ? state.flags.find((flag) => flag.id === selectedFlagId) ?? state.flags[0] ?? null
       : null
   ), [state, selectedFlagId]);
+  const extractedFields = useMemo(
+    () => state.status === "done" ? extractFreightPacketFields(state.documents) : [],
+    [state]
+  );
+  const linkedGroups = useMemo(
+    () => state.status === "done" ? groupFreightDocumentsByReference(state.documents) : [],
+    [state]
+  );
 
   async function runCheck(files: File[]) {
     const usable = files.filter((file) => file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf");
@@ -210,6 +270,12 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
   }
 
   function loadPreset(id: PresetId) {
+    setCopyFeedback("");
+    if (id === "carrier") {
+      setSelectedFlagId(null);
+      setState({ status: "carrier", audit: buildCarrierInvoiceSampleAudit() });
+      return;
+    }
     const documents = samplePackets[id];
     const result = analyzeFreightPacket(documents);
     setSelectedFlagId(result.flags[0]?.id ?? null);
@@ -218,6 +284,36 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
     ), 0);
     const totalPages = documents.reduce((total, document) => total + document.pages.length, 0);
     setState({ status: "done", documents, flags: result.flags, engineVersion: result.version, pagesWithText, totalPages });
+  }
+
+  async function copyCarrierDisputeNote(audit: CarrierInvoiceAudit) {
+    const lines = audit.comparisons
+      .filter((item) => item.status === "potential_overage" && item.varianceAmount !== null)
+      .map((item) => "- " + item.description + ": quoted " + formatAuditAmount(item.quoteAmount, item.currency)
+        + "; billed " + formatAuditAmount(item.vendorAmount, item.currency)
+        + "; potential difference " + formatAuditAmount(item.varianceAmount, item.currency));
+    const draft = [
+      "Subject: Please review carrier invoice charges for DEMO-SHIPMENT-0148",
+      "",
+      "Hello,",
+      "",
+      "Could you please check the following carrier invoice lines against the agreed quote?",
+      ...lines,
+      "",
+      "The total potential difference is " + formatAuditAmount(
+        audit.comparisons.reduce((sum, item) => sum + (item.varianceAmount !== null && item.varianceAmount > 0 ? item.varianceAmount : 0), 0),
+        "USD"
+      ) + ". Please confirm the applicable rate and supporting records.",
+      "",
+      "Thank you."
+    ].join("\n");
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable.");
+      await navigator.clipboard.writeText(draft);
+      setCopyFeedback("Dispute note copied. Nothing was sent.");
+    } catch {
+      setCopyFeedback("Copy is unavailable here. You can still use the quote and billed amounts shown above.");
+    }
   }
 
   function onFilesChanged(event: ChangeEvent<HTMLInputElement>) {
@@ -242,11 +338,11 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
       </div>
 
       <div className="kr-local-steps" aria-label="Kyrqen&apos;s three-step workflow">
-        <div><b>1</b><strong>Drop Packet</strong></div>
+        <div><b>1</b><strong>Drop files</strong></div>
         <span aria-hidden="true">→</span>
-        <div><b>2</b><strong>Review Flags</strong></div>
+        <div><b>2</b><strong>Review flags</strong></div>
         <span aria-hidden="true">→</span>
-        <div><b>3</b><strong>Approve &amp; Send</strong></div>
+        <div><b>3</b><strong>Approve &amp; send</strong></div>
       </div>
 
       <div
@@ -294,12 +390,78 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
         <p className="kr-local-state is-error" role="alert">{state.message}</p>
       ) : null}
 
+      {state.status === "carrier" ? (
+        <div className="kr-local-results" aria-live="polite">
+          <div className="kr-local-result-heading">
+            <div>
+              <span className="kr-local-kicker">LOCAL CARRIER QUOTE CHECK · SAMPLE DATA</span>
+              <strong>{state.audit.summary.potentialOverages} lines are above the saved quote · {formatAuditAmount(
+                state.audit.comparisons.reduce((sum, item) => sum + (item.varianceAmount !== null && item.varianceAmount > 0 ? item.varianceAmount : 0), 0),
+                "USD"
+              )} potential difference</strong>
+            </div>
+            <span className="kr-local-status is-review">CHECK QUOTE</span>
+          </div>
+          <div className="kr-local-result-grid">
+            <div className="kr-local-flag-list">
+              {state.audit.comparisons.map((item) => (
+                <article className="kr-local-flag" key={item.key}>
+                  <span className="kr-local-severity is-red">{item.status === "potential_overage" ? "OVER QUOTE" : item.status.toUpperCase().replaceAll("_", " ")}</span>
+                  <strong>{item.description}</strong>
+                  <small>Quoted: {formatAuditAmount(item.quoteAmount, item.currency)} · Billed: {formatAuditAmount(item.vendorAmount, item.currency)}</small>
+                  <span className="kr-local-risk-pill">Potential difference: {formatAuditAmount(item.varianceAmount, item.currency)}</span>
+                </article>
+              ))}
+              <button className="kr-button kr-button-secondary" type="button" onClick={() => void copyCarrierDisputeNote(state.audit)}>Copy dispute note</button>
+              {copyFeedback ? <p className="kr-local-state" role="status">{copyFeedback}</p> : null}
+            </div>
+            <div className="kr-local-evidence">
+              <span className="kr-local-kicker">HOW THE LINES MATCH</span>
+              {state.audit.comparisons.map((item) => (
+                <article key={"why-" + item.key}>
+                  <strong>{item.description}</strong>
+                  <p>{item.explanation}</p>
+                </article>
+              ))}
+              <p className="kr-local-footnote">Example USD rates only. This compares exact line descriptions and currencies. It does not prove that a fee is invalid, send a dispute or change a payment.</p>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {state.status === "done" ? (
         <div className="kr-local-results" aria-live="polite">
           <div className="kr-local-result-heading">
             <div><span className="kr-local-kicker">LOCAL RULE ENGINE · v{state.engineVersion}</span><strong>{state.flags.length ? state.flags.length + " findings need review" : state.pagesWithText === 0 ? "No selectable text found in these PDFs" : "No configured rules flagged the extracted text"}</strong></div>
             <span className={state.flags.length || state.pagesWithText === 0 ? "kr-local-status is-review" : "kr-local-status is-clear"}>{state.flags.length ? "REVIEW" : state.pagesWithText === 0 ? "TEXT NEEDED" : "NO FLAGS"}</span>
           </div>
+          {extractedFields.length > 0 ? (
+            <section className="kr-local-fields" aria-label="Fields found in the packet">
+              <div className="kr-local-fields-heading">
+                <strong>Fields found</strong>
+                <small>{linkedGroups.length > 0 ? linkedGroups.length + " shared references link these files" : "Each value includes its source page and line"}</small>
+              </div>
+              {linkedGroups.length > 0 ? (
+                <div className="kr-local-reference-groups">
+                  {linkedGroups.map((group) => (
+                    <p key={group.referenceType + ":" + group.reference}>
+                      <strong>{group.referenceType} {group.reference}</strong>
+                      <span>{group.documents.map((document) => document.fileName).join(" · ")}</span>
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+              <div className="kr-local-fields-grid">
+                {extractedFields.map((field, index) => (
+                  <article className="kr-local-field" key={field.key + ":" + field.evidence.documentId + ":" + field.evidence.pageNumber + ":" + field.evidence.lineNumber + ":" + index}>
+                    <strong>{field.label}</strong>
+                    <span>{field.value}</span>
+                    <small>{field.evidence.fileName} · page {field.evidence.pageNumber} · line {field.evidence.lineNumber}</small>
+                    {field.evidence.manualReview ? <em>Not sure · Check manually</em> : null}
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : null}
           {state.pagesWithText === 0 ? (
             <p className="kr-local-state is-error" role="alert">No readable text was extracted. Enable local OCR for scanned pages or verify the original PDF manually. This packet cannot be marked clear.</p>
           ) : state.pagesWithText < state.totalPages ? (

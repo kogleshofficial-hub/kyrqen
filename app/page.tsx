@@ -7,8 +7,8 @@ import { InstantCheckBar } from "@/components/InstantCheckBar";
 import { LocalPdfPacketCheck } from "@/components/LocalPdfPacketCheck";
 
 export const metadata: Metadata = {
-  title: "Kyrqen | Global Trade Document Verification",
-  description: "Drop Bills of Lading, Commercial Invoices, Packing Lists or Master AWBs. Run local browser checks for container digits, weights, seals and trade terms before an authorized operator approves the shipment.",
+  title: "Kyrqen | Check freight files before shipping",
+  description: "Drop a Bill of Lading, Invoice, Packing List or Air Waybill. Check freight numbers, weights, seals and terms in your browser before approving a shipment.",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
@@ -78,8 +78,8 @@ export default function HomePage() {
         <div className="kr-container kr-hero-grid">
           <div className="kr-hero-copy">
             <p className="kr-eyebrow"><span className="kr-eyebrow-line" /> GLOBAL TRADE DOCUMENT VERIFICATION · OCEAN, AIR &amp; CUSTOMS PACKETS</p>
-            <h1 id="kr-hero-title">Catch shipment mismatches <em>before the vessel sails.</em></h1>
-            <p className="kr-hero-lede">Drop your Bill of Lading, Commercial Invoice, Packing List or Air Waybill. Kyrqen checks container digits, weights, seals and Incoterms directly in your browser in seconds. No cloud upload is required in Local Mode.</p>
+            <h1 id="kr-hero-title">Catch shipping mistakes <em>before the vessel sails.</em></h1>
+            <p className="kr-hero-lede">Drop your Bill of Lading, Invoice, Packing List or Air Waybill. Kyrqen checks container numbers, weights, seals and freight terms in your browser. Your files stay on your device in Local Mode.</p>
             <div className="kr-hero-actions">
               <Link className="kr-button kr-button-primary kr-button-large" href="/signup">Start free workspace <Arrow /></Link>
               <a className="kr-button kr-button-secondary kr-button-large" href="#interactive-workbench">Launch interactive sample <span aria-hidden="true">↓</span></a>
@@ -182,7 +182,7 @@ export default function HomePage() {
               <p className="kr-eyebrow">SECURITY ARCHITECTURE &amp; ENGINEERING ORIGIN</p>
               <h2>Built to protect the <em>review boundary.</em></h2>
             </div>
-            <p>Organization isolation, private source storage and explicit approval controls are part of the product architecture—not a certification claim.</p>
+            <p>Organization isolation, private source storage and explicit approval controls are part of the product architecture-not a certification claim.</p>
           </div>
           <div className="kr-safeguard-grid">
             {safeguards.map((item) => (
