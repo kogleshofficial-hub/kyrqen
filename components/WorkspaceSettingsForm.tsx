@@ -3,13 +3,13 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
-type Props = { userId: string; email: string; fullName: string; organizationId: string; organizationName: string; role: string };
+type Props = { userId: string; email: string; fullName: string; organizationId: string; organizationName: string; role: string; initialPreferences?: Partial<Preferences> };
 type Preferences = { homePort: string; weightUnit: "KG" | "LB" | "MT"; language: "en" | "ms" | "zh" | "es"; strictContainer: boolean; strictWeight: boolean; weightTolerance: number; incoterms: boolean; localOcr: boolean };
 
 export default function WorkspaceSettingsForm(props: Props) {
   const [fullName, setFullName] = useState(props.fullName);
   const [company, setCompany] = useState(props.organizationName);
-  const [prefs, setPrefs] = useState<Preferences>({ homePort:"MYPKG", weightUnit:"KG", language:"en", strictContainer:true, strictWeight:true, weightTolerance:2, incoterms:true, localOcr:true });
+  const [prefs, setPrefs] = useState<Preferences>({ homePort:props.initialPreferences?.homePort || "MYPKG", weightUnit:props.initialPreferences?.weightUnit || "KG", language:props.initialPreferences?.language || "en", strictContainer:props.initialPreferences?.strictContainer ?? true, strictWeight:props.initialPreferences?.strictWeight ?? true, weightTolerance:props.initialPreferences?.weightTolerance ?? 2, incoterms:props.initialPreferences?.incoterms ?? true, localOcr:props.initialPreferences?.localOcr ?? true });
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   function change<K extends keyof Preferences>(key: K, value: Preferences[K]) { setPrefs(current => ({ ...current, [key]: value })); }
