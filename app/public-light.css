@@ -303,3 +303,48 @@
   color: #065f46;
   background: #d1fae5;
 }
+
+
+/* Help tips for the five workspace navigation links. */
+.sidebar-info {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  border: 1px solid #94a3b8;
+  border-radius: 50%;
+  color: #475569;
+  background: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: help;
+}
+.sidebar-info:hover,
+.sidebar-info:focus-visible { color: #fff; background: #0f172a; border-color: #0f172a; outline: 2px solid #93c5fd; outline-offset: 2px; }
+.sidebar-info[title]:hover::after,
+.sidebar-info[title]:focus-visible::after {
+  content: attr(title);
+  position: absolute;
+  z-index: 100;
+  left: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 230px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #fff;
+  background: #0f172a;
+  box-shadow: 0 8px 24px rgba(15,23,42,.2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: normal;
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  .sidebar-info[title]:hover::after,
+  .sidebar-info[title]:focus-visible::after { left: auto; right: calc(100% + 10px); width: 190px; }
+}
