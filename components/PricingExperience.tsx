@@ -28,13 +28,13 @@ export default function PricingExperience() {
   const [timeReduction, setTimeReduction] = useState(65);
   const [exposureReduction, setExposureReduction] = useState(50);
 
-  const growthPrice = annual ? 49 : 69;
-  const brokerPrice = annual ? 149 : 199;
+  const growthPrice = annual ? 29 : 39;
+  const brokerPrice = annual ? 99 : 129;
   const growthMonthlyPrice = calculatePacketPlanPrice({
     packetCount,
     includedPackets: 300,
     baseMonthlyPrice: growthPrice,
-    overagePricePerPacket: 0.25
+    overagePricePerPacket: 0.15
   });
 
   const estimate = useMemo(() => estimateOperationalValue({
@@ -47,20 +47,23 @@ export default function PricingExperience() {
     plannedPlanPrice: growthMonthlyPrice
   }), [packetCount, minutesPerPacket, hourlyCost, timeReduction, monthlyExposure, exposureReduction, growthMonthlyPrice]);
 
-  const grossModeledSavings = estimate.laborValue + estimate.exposureValue;
-  const displayedGrossSavings = Math.trunc(grossModeledSavings);
-  const displayedLaborValue = Math.trunc(estimate.laborValue);
+  const displayedHoursReleased = Math.floor(estimate.hoursReleased);
+  const displayedLaborValue = Math.trunc(displayedHoursReleased * hourlyCost);
   const displayedExposureValue = Math.trunc(estimate.exposureValue);
-  const netSavings = Math.trunc(estimate.netModeledValue);
-  const netMultiple = growthMonthlyPrice > 0 && estimate.netModeledValue >= 0
-    ? estimate.netModeledValue / growthMonthlyPrice
+  const displayedGrossSavings = displayedLaborValue + displayedExposureValue;
+  const netSavings = displayedGrossSavings - growthMonthlyPrice;
+  const netMultiple = growthMonthlyPrice > 0 && netSavings >= 0
+    ? netSavings / growthMonthlyPrice
     : 0;
-  const workWeekNote = estimate.hoursReleased >= 40
+  const grossValueMultiple = growthMonthlyPrice > 0
+    ? displayedGrossSavings / growthMonthlyPrice
+    : 0;
+  const workWeekNote = displayedHoursReleased >= 40
     ? "More than one full 40-hour work week released every month."
-    : "Based on the time-saving assumption you selected.";
-  const feeEquivalentMonths = Math.max(1, Math.round(100 / growthMonthlyPrice));
+    : "Based on the time-saving assumption you selected. Hours are rounded down before labor value is shown.";
+  const feeEquivalentMonths = growthMonthlyPrice > 0 ? 100 / growthMonthlyPrice : 0;
   const amendmentNote = growthMonthlyPrice <= 100
-    ? "A $100 fee reduction is about " + feeEquivalentMonths + " month" + (feeEquivalentMonths === 1 ? "" : "s") + " at the current planned Growth price."
+    ? "A $100 carrier amendment fee is about " + feeEquivalentMonths.toFixed(1) + " months of the planned Growth price at this packet volume."
     : "At " + packetCount.toLocaleString("en-US") + " packets per month, the planned Growth price including overage is " + currency(growthMonthlyPrice) + ". Compare any fee reduction with that amount.";
 
   const plans = [
@@ -73,11 +76,11 @@ export default function PricingExperience() {
       price: "$0",
       note: "Free forever · 25 packets each month.",
       items: [
-        "25 shipment packets / month (B/L, Invoice & Packing List)",
-        "Instant ISO 6346 container check-digit math",
-        "Automatic Gross vs. Net weight & unit checks (KG / LB / MT)",
-        "1-click correction email drafts (English, Malay, Mandarin, Spanish)",
-        "1 user seat · Full human sign-off log"
+        "25 shipment packets / month (B/L, Invoice, Packing List and AWB)",
+        "Browser-local PDF text checks. Your PDF stays in the browser during Local Mode.",
+        "ISO 6346 container digits, Master AWB Mod-7 and weight checks",
+        "Correction email and chat drafts in English, Malay, Mandarin and Spanish",
+        "1 user seat · Human approval record"
       ],
       cta: "Start Free Forever →",
       href: "/signup?plan=starter",
@@ -88,18 +91,16 @@ export default function PricingExperience() {
       name: "Growth Forwarder",
       badge: "MOST POPULAR · BEST VALUE",
       subtitle: "Catch container typos and weight mismatches across your daily operations team before vessel cut-off.",
-      wasPrice: "Was $99/mo*",
+      wasPrice: "Was $59/mo*",
       price: currency(growthPrice),
-      note: annual
-        ? "Save $600/year vs. the $99/mo reference anchor · $0 due today during Beta."
-        : "$0 due today during Beta · monthly standard reference rate.",
+      note: "$0 due today during Beta. " + (annual ? "$29/mo planned Founder annual rate." : "$39/mo planned Monthly Standard rate."),
       items: [
         "Everything in Starter, plus:",
-        "300 shipment packets / month for up to 10 team members",
-        "Cross-document mismatch engine (B/L, Invoice & Packing List)",
-        "Click-to-source PDF line highlighting for flagged fields",
-        "Dedicated workspace email intake for supplier PDFs",
-        "3-year shipment archive with operator audit trail"
+        "300 cloud shipment packets / month for up to 10 team members",
+        "Browser-local checks do not count toward the cloud packet allowance",
+        "Cross-document review with click-to-source PDF evidence",
+        "Scanned PDF OCR and dedicated workspace email intake (planned)",
+        "CSV and JSON exports, with a 3-year audit archive (planned)"
       ],
       cta: "Start Free Beta + Lock In $" + growthPrice + "/mo →",
       href: "/signup?plan=operations",
@@ -110,18 +111,16 @@ export default function PricingExperience() {
       name: "Multi-Branch & Broker Pro",
       badge: "MULTI-BRANCH OPERATIONS",
       subtitle: "For busy freight forwarders and customs brokers needing multi-branch workspaces and ERP webhooks.",
-      wasPrice: "Was $299/mo*",
+      wasPrice: "Was $199/mo*",
       price: currency(brokerPrice),
-      note: annual
-        ? "Save $1,800/year vs. the $299/mo reference anchor · $0 due today during Beta."
-        : "$0 due today during Beta · monthly standard reference rate.",
+      note: "$0 due today during Beta. " + (annual ? "$99/mo planned Founder annual rate." : "$129/mo planned Monthly Standard rate."),
       items: [
         "Everything in Growth Forwarder, plus:",
-        "1,500 shipment packets / month & unlimited team seats",
-        "Multi-branch workspaces for separate branches or client desks",
-        "Custom screening & invoice audit rules",
-        "Signed JSON Webhooks & API for CargoWise, SAP or your TMS",
-        "7-year compliance archive + direct founder priority support"
+        "1,500 cloud shipment packets / month",
+        "Unlimited seats and branch workspaces",
+        "Custom screening and invoice audit rules",
+        "Signed JSON Webhooks and EDI/XML export (planned)",
+        "7-year compliance archive and founder priority support (planned)"
       ],
       cta: "Claim Free Beta + Lock In $" + brokerPrice + "/mo →",
       href: "/signup?plan=pro",
@@ -134,7 +133,7 @@ export default function PricingExperience() {
       <div className="kr-pricing-beta">
         <div>
           <span className="kr-label">GLOBAL BETA SPECIAL · NO BILLING</span>
-          <h2 id="kr-pricing-heading">100% Free During Global Beta — No Credit Card Required.</h2>
+          <h2 id="kr-pricing-heading">100% Free During Global Beta. No Credit Card Required.</h2>
           <p>Pay $0 today. The rates below are proposed post-Beta prices, not active charges or a live checkout offer. Founder-rate eligibility and final terms will be published before billing opens.</p>
         </div>
         <Link className="kr-button kr-button-primary" href="/signup">Start free workspace →</Link>
@@ -157,10 +156,10 @@ export default function PricingExperience() {
           <div className="kr-billing-toggle" role="group" aria-label="Choose pricing display">
             <button type="button" className={!annual ? "is-active" : ""} aria-pressed={!annual} onClick={() => setAnnual(false)}>Monthly Standard</button>
             <button type="button" className={annual ? "is-active" : ""} aria-pressed={annual} onClick={() => setAnnual(true)}>
-              Annual / Beta Founder Lock-In <span>Save about 30%</span>
+              Annual / Beta Founder Lock-In <span>Lower Founder Rate</span>
             </button>
           </div>
-          <small>Annual comparison: Growth is 29% below Monthly Standard; Multi-Branch &amp; Broker Pro is 25% below Monthly Standard. The $99 and $299 figures are reference price anchors, not previously billed Kyrqen subscriptions.</small>
+          <small>Planned Founder annual rates: Growth is 25.6% below the $39 monthly rate; Broker Pro is 23.3% below the $129 monthly rate. Reference prices are comparisons, not previous Kyrqen charges.</small>
         </div>
       </div>
 
@@ -181,7 +180,7 @@ export default function PricingExperience() {
             <p className="kr-plan-annual">{plan.note}</p>
             {plan.featured ? (
               <div className="kr-cost-anchor">
-                About ${(growthPrice / 300).toFixed(2)} per included packet at the selected rate · 300 packets/month included, then $0.25/packet.
+                About ${(growthPrice / 300).toFixed(2)} per included packet at the selected rate · 300 cloud packets/month included, then $0.15/packet. Browser-local checks are not counted.
               </div>
             ) : null}
             <ul>{plan.items.map((feature) => <li key={feature}>{feature}</li>)}</ul>
@@ -251,20 +250,20 @@ export default function PricingExperience() {
           <div>
             <span>GROWTH FORWARDER · FOUNDER RATE</span>
             <strong>{currency(growthMonthlyPrice)} / mo</strong>
-            <small>$0 during Global Beta. 300 packets included, then $0.25 per additional packet.</small>
+            <small>$0 during Global Beta. 300 cloud packets included, then $0.15 per additional packet. Browser-local checks are not counted.</small>
           </div>
         </div>
 
         <div className={"kr-roi-total " + (estimate.netModeledValue >= 0 ? "kr-roi-total-positive" : "kr-roi-total-neutral")}>
           <div>
             <span className="kr-label">{estimate.netModeledValue >= 0 ? "NET MONTHLY SAVINGS · ILLUSTRATIVE" : "NET MONTHLY VALUE · ILLUSTRATIVE"}</span>
-            <strong>{estimate.netModeledValue >= 0 ? "+" : "−"}{currency(Math.abs(netSavings))} / month</strong>
-            <small>{netMultiple.toFixed(1)}x net value relative to the selected Growth plan price.</small>
+            <strong>{netSavings >= 0 ? "+" : "−"}{currency(Math.abs(netSavings))} / month</strong>
+            <small>{netMultiple.toFixed(1)}x net ROI. Gross value is {grossValueMultiple.toFixed(1)}x the selected plan price.</small>
           </div>
           <p>{amendmentNote}</p>
         </div>
         <p className="kr-roi-transparency">
-          Illustrative model, not a performance guarantee. At the default inputs: 200 packets × 20 minutes × 65% = 43.3 hours released; 43.3 × $12 = $520 labor value; 50% of $450 = $225 assumed fee reduction; $745 gross modeled value less the $49 planned monthly rate = $696 net modeled value. Replace every input with actual operating records.
+          Illustrative model, not a performance guarantee. At the default inputs, 200 packets × 20 minutes × 65% releases 43.3 hours. The display rounds this down to 43 hours before valuing labor: 43 × $12 = $516. The assumed fee reduction is 50% of $450 = $225. That gives $741 modeled gross value, less the $29 planned annual Founder rate, for $712 net modeled value. Net ROI is 24.6x; gross value is 25.6x the plan price. Replace every input with actual operating records.
         </p>
       </section>
 
