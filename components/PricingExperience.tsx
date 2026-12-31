@@ -54,6 +54,7 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
       name: "Starter Shipper",
       audience: "For exporters and importers checking documents before sending them to a forwarder.",
       subtitle: "Catch typos on your own invoices and packing lists before your cargo reaches the port.",
+      wasPrice: null,
       price: "$0",
       period: "/ month · forever",
       note: "Free for up to 25 packets every month.",
@@ -72,6 +73,7 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
       name: "Growth Forwarder",
       audience: "For freight forwarders and NVOCC teams handling daily shipment packets.",
       subtitle: "Stop costly port holds and customs amendment fees across your daily operations team.",
+      wasPrice: "$490",
       price: currency(growthPrice),
       period: "/ month",
       note: annual ? "Save $2,400/year against the $490 list-price anchor · $0 due today during Beta." : "$0 due today during Beta.",
@@ -91,6 +93,7 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
       name: "Enterprise Command",
       audience: "For multi-branch forwarders, customs brokers and larger shipper networks.",
       subtitle: "Full multi-branch control, custom compliance rules, and direct ERP/TMS webhook sync.",
+      wasPrice: "$1,990",
       price: currency(enterprisePrice),
       period: "/ month",
       note: "$0 due today during Beta. Final enterprise scope is confirmed with the team.",
@@ -145,7 +148,7 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
             <h4>{plan.name}</h4>
             <p className="kr-plan-audience">{plan.subtitle}</p>
             <p className="kr-plan-fit">{plan.audience}</p>
-            <div className="kr-plan-price"><strong>{plan.price}</strong><span>{plan.period}</span></div>
+            <div className="kr-plan-price">{plan.wasPrice ? <del>Was {plan.wasPrice}/mo</del> : null}<strong>{plan.price}</strong><span>{plan.period}</span></div>
             <p className="kr-plan-annual">{plan.note}</p>
             {plan.featured ? <div className="kr-cost-anchor">Just $0.97 per included packet at the Founder rate · 300 packets included, then $1.20 / packet.</div> : null}
             <ul>{plan.items.map((feature) => <li key={feature}>{feature}</li>)}</ul>
