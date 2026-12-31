@@ -145,7 +145,7 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
       <div className="kr-pricing-grid">
         {plans.map((plan) => (
           <article className={"kr-plan-card" + (plan.featured ? " is-featured" : "")} key={plan.name}>
-            <div className="kr-plan-top"><span>{plan.featured ? "MOST POPULAR · BEST VALUE" : plan.name === "Starter Shipper" ? "FOR EXPORTERS & IMPORTERS" : "FOR MULTI-BRANCH OPERATIONS"}</span>{plan.featured ? <b className="kr-plan-featured">MOST POPULAR</b> : null}</div>
+            <div className="kr-plan-top"><span>{plan.featured ? "MOST POPULAR · BEST VALUE" : plan.name === "Starter Shipper" ? "FOR EXPORTERS & IMPORTERS" : "FOR MULTI-BRANCH OPERATIONS"}</span></div>
             <h4>{plan.name}</h4>
             <p className="kr-plan-audience">{plan.subtitle}</p>
             <p className="kr-plan-fit">{plan.audience}</p>
