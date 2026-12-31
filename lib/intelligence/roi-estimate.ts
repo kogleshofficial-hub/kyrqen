@@ -61,3 +61,25 @@ export function estimateOperationalValue(input: OperationalValueInput): Operatio
     netModeledValue: laborValue + exposureValue - plannedPlanPrice
   };
 }
+
+
+export type PacketPlanPriceInput = {
+  packetCount: number;
+  includedPackets: number;
+  baseMonthlyPrice: number;
+  overagePricePerPacket: number;
+};
+
+/** Calculate a monthly tier price from included packet volume and stated overage. */
+export function calculatePacketPlanPrice(input: PacketPlanPriceInput): number {
+  const packetCount = nonNegative("packetCount", input.packetCount);
+  const includedPackets = nonNegative("includedPackets", input.includedPackets);
+  const baseMonthlyPrice = nonNegative("baseMonthlyPrice", input.baseMonthlyPrice);
+  const overagePricePerPacket = nonNegative("overagePricePerPacket", input.overagePricePerPacket);
+
+  if (!Number.isInteger(packetCount) || !Number.isInteger(includedPackets)) {
+    throw new RangeError("packetCount and includedPackets must be whole numbers.");
+  }
+
+  return baseMonthlyPrice + Math.max(0, packetCount - includedPackets) * overagePricePerPacket;
+}
