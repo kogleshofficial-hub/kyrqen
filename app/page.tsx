@@ -167,7 +167,7 @@ export default function HomePage() {
               <span className="kr-ledger-status"><i /> LIVE BENCHMARK IN PROGRESS</span>
             </div>
             <div className="kr-rule-engine-proof">
-              <strong>24 deterministic rule checks available</strong>
+              <strong>25 deterministic rule checks available</strong>
               <span>ISO 6346 · IATA Mod-7 · UN/LOCODE syntax · Incoterms · VGM tolerance · seals · weights · packages · dates · HS codes</span>
             </div>
             <p>Checks run locally on extracted text. Official registry membership, contract interpretation and dangerous-goods classification still require source review. Audited pilot packet counts will publish as design-partner benchmarks complete.</p>
