@@ -232,6 +232,57 @@ function severityLabel(value: Discrepancy["severity"]) {
   return "Advisory";
 }
 
+function createSamplePdf(): File {
+  const lines = [
+    "KYRQEN SAMPLE PACKET - DEMONSTRATION ONLY",
+    "NOT VALID FOR CARRIAGE - DO NOT USE FOR A REAL SHIPMENT",
+    "BILL OF LADING",
+    "Master B/L No: DEMO-BL-2026-001",
+    "Booking Reference: DEMO-BKG-001",
+    "Shipper: Example Export Sdn Bhd",
+    "Consignee: Example Import BV",
+    "Vessel/Voyage: DEMO VOYAGER / 001W",
+    "Port of Loading: Port Klang",
+    "Port of Discharge: Rotterdam",
+    "Container No.: CMAU1234565",
+    "Gross Weight: 18,000 KGS",
+    "Net Weight: 18,500 KGS",
+    "Number of Packages: 240 CARTONS",
+    "Measurement CBM: 38.500 CBM",
+    "Incoterms 2020: FOB Port Klang",
+    "FOR PRODUCT DEMONSTRATION ONLY - NOT A VALID TRANSPORT DOCUMENT"
+  ];
+  const escapePdfText = (value: string) => value.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  const commands = ["BT", "/F1 9 Tf", "48 760 Td"];
+  lines.forEach((line, index) => {
+    if (index > 0) commands.push("0 -14 Td");
+    commands.push("(" + escapePdfText(line) + ") Tj");
+  });
+  commands.push("ET");
+  const stream = commands.join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Length " + new TextEncoder().encode(stream).length + " >>\nstream\n" + stream + "\nendstream"
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(new TextEncoder().encode(pdf).length);
+    pdf += (index + 1) + " 0 obj\n" + objects[index] + "\nendobj\n";
+  }
+  const xrefOffset = new TextEncoder().encode(pdf).length;
+  pdf += "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
+  for (const offset of offsets.slice(1)) pdf += String(offset).padStart(10, "0") + " 00000 n \n";
+  pdf += "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xrefOffset + "\n%%EOF";
+  return new File([new TextEncoder().encode(pdf)], "Kyrqen-Sample-Bill-of-Lading.pdf", {
+    type: "application/pdf",
+    lastModified: Date.now()
+  });
+}
+
 export function DashboardClient({ organizations, shipments, documents, shipmentError, documentError }: Props) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -242,13 +293,13 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
   const [error, setError] = useState<string | null>(null);
   const [ocrLanguage, setOcrLanguage] = useState("eng+msa");
   const [ocrProgress, setOcrProgress] = useState("");
+  const [dragActive, setDragActive] = useState(false);
 
-  async function handleUpload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function processUpload(uploadFile: File | null, useSampleTextLayer = false) {
     setError(null);
     setResult(null);
 
-    if (!file) {
+    if (!uploadFile) {
       setError("Choose a PDF document first.");
       return;
     }
@@ -256,11 +307,11 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       setError("Select an organization workspace.");
       return;
     }
-    if (file.size > 4 * 1024 * 1024) {
+    if (uploadFile.size > 4 * 1024 * 1024) {
       setError("The selected PDF is larger than 4 MB.");
       return;
     }
-    if (file.type && file.type !== "application/pdf") {
+    if (uploadFile.type && uploadFile.type !== "application/pdf") {
       setError("Choose a PDF file. Other file types are not accepted.");
       return;
     }
@@ -272,20 +323,24 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
       let ocrLanguages: string[] = [];
       let ocrFallback = "";
 
-      try {
-        const ocrResult = await runBrowserPdfOcr(file, ocrLanguage, setOcrProgress);
-        ocrPages = ocrResult.pages;
-        ocrLanguages = ocrResult.languages;
-        setOcrProgress(ocrResult.attemptedPageNumbers.length
-          ? "OCR evidence prepared for page(s) " + ocrResult.attemptedPageNumbers.join(", ") + ". Submitting the draft…"
-          : "No low-text pages were found. Native PDF text extraction will be used.");
-      } catch (ocrError) {
-        ocrFallback = ocrError instanceof Error ? ocrError.message : "Browser OCR could not run.";
-        setOcrProgress("Browser OCR unavailable. Low-text pages will be held for direct operator inspection.");
+      if (useSampleTextLayer) {
+        setOcrProgress("Demo PDF has a selectable text layer. Running the normal extraction and review flow…");
+      } else {
+        try {
+          const ocrResult = await runBrowserPdfOcr(uploadFile, ocrLanguage, setOcrProgress);
+          ocrPages = ocrResult.pages;
+          ocrLanguages = ocrResult.languages;
+          setOcrProgress(ocrResult.attemptedPageNumbers.length
+            ? "OCR evidence prepared for page(s) " + ocrResult.attemptedPageNumbers.join(", ") + ". Submitting the draft…"
+            : "No low-text pages were found. Native PDF text extraction will be used.");
+        } catch (ocrError) {
+          ocrFallback = ocrError instanceof Error ? ocrError.message : "Browser OCR could not run.";
+          setOcrProgress("Browser OCR unavailable. Low-text pages will be held for direct operator inspection.");
+        }
       }
 
       const body = new FormData();
-      body.append("file", file);
+      body.append("file", uploadFile);
       body.append("organizationId", organizationId);
       const ocrJson = JSON.stringify(ocrPages);
       const ocrBytes = new TextEncoder().encode(ocrJson).byteLength;
@@ -318,6 +373,20 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
     } finally {
       setBusy(false);
     }
+  }
+
+
+  async function handleUpload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await processUpload(file);
+  }
+
+  async function handleSamplePacket() {
+    const sample = createSamplePdf();
+    setFile(sample);
+    setError(null);
+    setResult(null);
+    await processUpload(sample, true);
   }
 
   return (
