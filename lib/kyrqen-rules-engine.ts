@@ -113,13 +113,24 @@ type CarrierChargeValue = {
   currency: string;
   amount: number;
   side: "quote" | "billed";
+  reference: string | null;
   source: SourceRecord;
 };
 
 function extractCarrierCharges(records: SourceRecord[]): CarrierChargeValue[] {
   const pattern = /\b(QUOTE(?:D)?|BILLED|INVOICE|CHARGED)\s+(OCEAN\s+FREIGHT|THC|BAF|SEAL\s+FEE|DOC(?:UMENT)?\s+FEE)\s*[:#=]?\s*(USD|RM|MYR|EUR)\s*([0-9][0-9,]*(?:\.\d{1,2})?)\b/gi;
   const values: CarrierChargeValue[] = [];
+  const documentReferences = new Map<string, string | null>();
   for (const source of records) {
+    if (!documentReferences.has(source.doc.id)) {
+      const documentText = source.doc.pages.flatMap((page) => page.lines.map((line) => line.text)).join(" ");
+      const referenceMatch = documentText.match(/\bBOOKING(?:\s+(?:NO|NUMBER|REF|REFERENCE))?\s*[:#=-]?\s*([A-Z0-9][A-Z0-9/-]{2,})\b/i);
+      documentReferences.set(
+        source.doc.id,
+        referenceMatch?.[1] ? referenceMatch[1].toUpperCase().replace(/[^A-Z0-9]/g, "") : null
+      );
+    }
+    const reference = documentReferences.get(source.doc.id) ?? null;
     for (const match of source.line.text.matchAll(pattern)) {
       const side: CarrierChargeValue["side"] = /^QUOTE/i.test(match[1]) ? "quote" : "billed";
       const amount = Number(match[4].replace(/,/g, ""));
@@ -129,6 +140,7 @@ function extractCarrierCharges(records: SourceRecord[]): CarrierChargeValue[] {
         currency: match[3].toUpperCase() === "RM" ? "MYR" : match[3].toUpperCase(),
         amount,
         side,
+        reference,
         source
       });
     }
@@ -603,24 +615,55 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
   // 25: Compare only clearly labelled quote and billed lines in the same currency.
   const carrierCharges = extractCarrierCharges(records);
   const carrierGroups = new Map<string, CarrierChargeValue[]>();
+  const missingCarrierReferenceLines: SourceRecord[] = [];
   for (const item of carrierCharges) {
-    const key = item.charge + "|" + item.currency;
+    if (!item.reference) {
+      missingCarrierReferenceLines.push(item.source);
+      continue;
+    }
+    const key = item.reference + "|" + item.charge + "|" + item.currency;
     const group = carrierGroups.get(key) ?? [];
     group.push(item);
     carrierGroups.set(key, group);
   }
   const carrierOverages: Array<{ quote: CarrierChargeValue; billed: CarrierChargeValue; difference: number }> = [];
   const ambiguousCarrierLines: SourceRecord[] = [];
+  const unmatchedCarrierLines: SourceRecord[] = [];
   for (const group of carrierGroups.values()) {
     const quotes = group.filter((item) => item.side === "quote");
     const billed = group.filter((item) => item.side === "billed");
-    if (!quotes.length || !billed.length) continue;
+    if (!quotes.length || !billed.length) {
+      unmatchedCarrierLines.push(...group.map((item) => item.source));
+      continue;
+    }
     if (quotes.length !== 1 || billed.length !== 1) {
       ambiguousCarrierLines.push(...group.map((item) => item.source));
       continue;
     }
     const difference = billed[0].amount - quotes[0].amount;
     if (difference > 0.01) carrierOverages.push({ quote: quotes[0], billed: billed[0], difference });
+  }
+  if (missingCarrierReferenceLines.length) {
+    makeFlag(
+      flags,
+      "CARRIER_CHARGE_VARIANCE",
+      "amber",
+      "Carrier booking reference is missing",
+      "A quote or billed charge has no clear booking reference. Kyrqen did not compare it with another shipment.",
+      missingCarrierReferenceLines,
+      CARRIER_RISK
+    );
+  }
+  if (unmatchedCarrierLines.length) {
+    makeFlag(
+      flags,
+      "CARRIER_CHARGE_VARIANCE",
+      "amber",
+      "Carrier charge has no matching quote or invoice line",
+      "No opposite-side charge with the same booking reference, charge name and currency was found. Check the packet before comparing amounts.",
+      unmatchedCarrierLines,
+      CARRIER_RISK
+    );
   }
   if (ambiguousCarrierLines.length) {
     makeFlag(
