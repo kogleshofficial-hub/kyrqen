@@ -38,7 +38,7 @@ export function WorkspaceReadiness({ approvedDocumentsCount }: { approvedDocumen
   const [localProgress, setLocalProgress] = useState<LocalProgress>(EMPTY_PROGRESS);
 
   useEffect(() => {
-    setLocalProgress(readProgress());
+    const initialSync = window.setTimeout(() => setLocalProgress(readProgress()), 0);
     function onLocalCheck(event: Event) {
       const detail = (event as CustomEvent<LocalProgress>).detail;
       if (detail && typeof detail.checksRun === "number") setLocalProgress(detail);
@@ -47,6 +47,7 @@ export function WorkspaceReadiness({ approvedDocumentsCount }: { approvedDocumen
     window.addEventListener(PROGRESS_EVENT, onLocalCheck);
     window.addEventListener("storage", onLocalCheck);
     return () => {
+      window.clearTimeout(initialSync);
       window.removeEventListener(PROGRESS_EVENT, onLocalCheck);
       window.removeEventListener("storage", onLocalCheck);
     };
