@@ -295,6 +295,7 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
   const [ocrLanguage, setOcrLanguage] = useState("eng+msa");
   const [ocrProgress, setOcrProgress] = useState("");
   const [dragActive, setDragActive] = useState(false);
+  const [copiedFindingId, setCopiedFindingId] = useState<string | null>(null);
 
   async function processUpload(uploadFile: File | null, useSampleTextLayer = false) {
     setError(null);
@@ -376,6 +377,24 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
     }
   }
 
+
+  async function copyDiscrepancyForChat(finding: Discrepancy, key: string) {
+    const message = [
+      "Kyrqen document review",
+      "Finding: " + finding.title,
+      "Field / rule: " + finding.field_key + " · " + finding.rule_code,
+      "Details: " + finding.description,
+      "Observed values: " + JSON.stringify(finding.observed_values),
+      "Please compare these details with the original source document and confirm the authoritative value. This draft does not change the document."
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopiedFindingId(key);
+      window.setTimeout(() => setCopiedFindingId((current) => current === key ? null : current), 1800);
+    } catch {
+      setCopiedFindingId("copy-error");
+    }
+  }
 
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -646,13 +665,19 @@ export function DashboardClient({ organizations, shipments, documents, shipmentE
                       <h3>Cross-document review findings</h3>
                       <span>{result.discrepancies.length} finding{result.discrepancies.length === 1 ? "" : "s"}</span>
                     </div>
-                    {result.discrepancies.map((finding, index) => (
-                      <div className={"discrepancy-item discrepancy-" + finding.severity} key={finding.rule_code + finding.field_key + index}>
-                        <div><strong>{finding.title}</strong><span>{severityLabel(finding.severity)}</span></div>
-                        <p>{finding.description}</p>
-                        <small>{Object.entries(finding.observed_values).map(([label, value]) => label + ": " + JSON.stringify(value)).join(" · ")}</small>
-                      </div>
-                    ))}
+                    {result.discrepancies.map((finding, index) => {
+                      const copyKey = finding.rule_code + ":" + finding.field_key + ":" + index;
+                      return (
+                        <div className={"discrepancy-item discrepancy-" + finding.severity} key={copyKey}>
+                          <div><strong>{finding.title}</strong><span>{severityLabel(finding.severity)}</span></div>
+                          <p>{finding.description}</p>
+                          <small>{Object.entries(finding.observed_values).map(([label, value]) => label + ": " + JSON.stringify(value)).join(" · ")}</small>
+                          <button type="button" className="review-chat-copy-button" onClick={() => void copyDiscrepancyForChat(finding, copyKey)}>
+                            {copiedFindingId === copyKey ? "Copied ✓" : copiedFindingId === "copy-error" ? "Clipboard unavailable" : "Copy for WhatsApp / WeChat"}
+                          </button>
+                        </div>
+                      );
+                    })}
                     <p className="document-register-footnote">These are data-quality review signals, not a legal customs decision or an automatic customs hold.</p>
                   </section>
                 ) : null}
