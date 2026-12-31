@@ -472,8 +472,12 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
 
   // 13–15: Incoterms tokens and freight payment wording. Flag for review, not as legal advice.
   const incoterms = extractIncoterms(records).filter((item) => INCOTERMS.has(item.value));
-  for (const item of extractIncoterms(records).filter((entry) => !INCOTERMS.has(entry.value))) {
-    makeFlag(flags, "INCOTERM_CODE", "amber", "Trade term requires manual review", "A trade-term-like token was not recognized as one of the eleven Incoterms 2020 rules. Check the contract wording and named place.", [item.source], CUSTOMS_RISK);
+  const labelledTradeTerms = records.flatMap((source) => {
+    const match = source.line.text.match(/\\bINCOTERMS?(?:\\s+2020)?\\s*[:#=]?\\s*([A-Z]{3})\\b/i);
+    return match ? [{ value: match[1].toUpperCase(), source }] : [];
+  });
+  for (const item of labelledTradeTerms.filter((entry) => !INCOTERMS.has(entry.value))) {
+    makeFlag(flags, "INCOTERM_CODE", "amber", "Trade term requires manual review", item.value + " is not one of the eleven supported Incoterms 2020 codes. Check the contract wording and named place.", [item.source], CUSTOMS_RISK);
   }
   const freightTerms = records.flatMap((source) => {
     const line = source.line.text.toUpperCase();
