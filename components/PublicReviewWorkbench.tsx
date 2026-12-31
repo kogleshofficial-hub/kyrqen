@@ -102,10 +102,10 @@ const emailCopy: Record<Language, (expected: string, route: string) => string> =
 };
 
 const chatCopy: Record<Language, (route: string, expected: string) => string> = {
-  en: (route, expected) => "Hi, could you please verify the sample shipment on " + route + "?\\n\\n• Container: MSKU9048215 (supplied digit 5, calculated " + expected + ")\\n• Gross weight: B/L 18,450 KG vs Packing List 18,570 KG\\n\\nPlease confirm the authoritative values and share revised source documents if needed. Nothing has been changed.",
-  ms: (route, expected) => "Salam, boleh sahkan penghantaran sampel bagi laluan " + route + "?\\n\\n• Kontena: MSKU9048215 (digit diberi 5, pengiraan " + expected + ")\\n• Berat kasar: B/L 18,450 KG berbanding Senarai Pembungkusan 18,570 KG\\n\\nSila sahkan nilai yang betul dan kongsi dokumen sumber yang dikemas kini jika perlu. Tiada dokumen diubah.",
-  zh: (route, expected) => "您好，请核实 " + route + " 的示例货运资料。\\n\\n• 集装箱：MSKU9048215（提供校验位 5，计算结果 " + expected + "）\\n• 毛重：提单 18,450 KG，装箱单 18,570 KG\\n\\n请确认正确数值，并在需要时提供修订后的原始文件。文件尚未更改。",
-  es: (route, expected) => "Hola, ¿podrían verificar el envío de muestra en la ruta " + route + "?\\n\\n• Contenedor: MSKU9048215 (dígito indicado 5, calculado " + expected + ")\\n• Peso bruto: B/L 18.450 KG frente a lista de empaque 18.570 KG\\n\\nConfirmen los valores correctos y compartan documentos fuente revisados si hace falta. No se ha modificado ningún documento."
+  en: (route, expected) => "Hi, could you please verify the sample shipment on " + route + "?\n\n• Container: MSKU9048215 (supplied digit 5, calculated " + expected + ")\n• Gross weight: B/L 18,450 KG vs Packing List 18,570 KG\n\nPlease confirm the authoritative values and share revised source documents if needed. Nothing has been changed.",
+  ms: (route, expected) => "Salam, boleh sahkan penghantaran sampel bagi laluan " + route + "?\n\n• Kontena: MSKU9048215 (digit diberi 5, pengiraan " + expected + ")\n• Berat kasar: B/L 18,450 KG berbanding Senarai Pembungkusan 18,570 KG\n\nSila sahkan nilai yang betul dan kongsi dokumen sumber yang dikemas kini jika perlu. Tiada dokumen diubah.",
+  zh: (route, expected) => "您好，请核实 " + route + " 的示例货运资料。\n\n• 集装箱：MSKU9048215（提供校验位 5，计算结果 " + expected + "）\n• 毛重：提单 18,450 KG，装箱单 18,570 KG\n\n请确认正确数值，并在需要时提供修订后的原始文件。文件尚未更改。",
+  es: (route, expected) => "Hola, ¿podrían verificar el envío de muestra en la ruta " + route + "?\n\n• Contenedor: MSKU9048215 (dígito indicado 5, calculado " + expected + ")\n• Peso bruto: B/L 18.450 KG frente a lista de empaque 18.570 KG\n\nConfirmen los valores correctos y compartan documentos fuente revisados si hace falta. No se ha modificado ningún documento."
 };
 
 export function PublicReviewWorkbench() {
