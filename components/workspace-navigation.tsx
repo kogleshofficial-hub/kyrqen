@@ -56,14 +56,13 @@ export default function WorkspaceNavigation() {
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [context, setContext] = useState<OperationsCopilotContext | null>(null);
   const [contextError, setContextError] = useState("");
-  const [contextLoading, setContextLoading] = useState(false);
 
   const isWorkspace = pathname === "/dashboard" || pathname.startsWith("/workspace");
+  const contextLoading = isWorkspace && !context && !contextError;
 
   useEffect(() => {
     if (!isWorkspace) return;
     const controller = new AbortController();
-    setContextLoading(true);
     fetch("/api/workspace/copilot-context", {
       method: "GET",
       cache: "no-store",
@@ -81,7 +80,6 @@ export default function WorkspaceNavigation() {
         setContextError(error instanceof Error ? error.message : "Workspace context could not be loaded.");
       })
       .finally(() => {
-        if (!controller.signal.aborted) setContextLoading(false);
       });
     return () => controller.abort();
   }, [isWorkspace, pathname, copilotOpen]);
