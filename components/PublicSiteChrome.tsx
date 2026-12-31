@@ -49,7 +49,7 @@ export function PublicSiteFooter() {
           <Link href="/pricing">Pricing</Link>
           <Link href="/security">Security</Link>
           <Link href="/roadmap">Roadmap</Link>
-          <Link href="/docs">Documentation</Link>
+          <Link href="/documentation">Documentation</Link>
           <Link href="/changelog">Changelog</Link>
           <Link href="/status">Status</Link>
           <Link href="/privacy">Privacy</Link>
