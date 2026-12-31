@@ -43,7 +43,8 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
   }), [packetCount, minutesPerPacket, hourlyCost, timeReduction, monthlyExposure, exposureReduction, growthPrice]);
 
   const grossModeledSavings = estimate.laborValue + estimate.exposureValue;
-  const conservativeNet = Math.floor(estimate.netModeledValue);
+  const conservativeNet = Math.trunc(estimate.netModeledValue);
+  const displayedGrossSavings = Math.trunc(grossModeledSavings);
   const netMultiple = growthPrice > 0 ? Math.max(0, estimate.netModeledValue / growthPrice) : 0;
   const betaMessage = billingMode === "beta"
     ? "Global Beta is 100% free today. No credit card is required and no payment is collected."
@@ -130,15 +131,15 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
         <div className="kr-billing-toggle-wrap">
           <div className="kr-billing-toggle" role="group" aria-label="Pricing display">
             <button type="button" className={!annual ? "is-active" : ""} aria-pressed={!annual} onClick={() => setAnnual(false)}>Monthly Standard</button>
-            <button type="button" className={annual ? "is-active" : ""} aria-pressed={annual} onClick={() => setAnnual(true)}>Annual / Early Beta Lock-In <span>Save 35%*</span></button>
+            <button type="button" className={annual ? "is-active" : ""} aria-pressed={annual} onClick={() => setAnnual(true)}>Annual / Early Beta Lock-In <span>Save $2,400/year*</span></button>
           </div>
-          <small>*Founder rates are compared with planned list-price anchors. Final terms will be confirmed before paid plans launch.</small>
+          <small>*Growth Founder rate is 40.8% below its $490 list-price anchor; Enterprise is 40.2% below $1,990. Final annual billing terms will be confirmed before paid plans launch.</small>
         </div>
       </div>
 
       <div className="kr-founder-callout">
         <span className="kr-founder-spark">✦</span>
-        <div><strong>FOUNDER LOCK-IN</strong><p>Test 100% free during Global Beta. Early adopters can reserve the displayed Founder rate for the life of the plan when paid plans launch. No payment is due today.</p></div>
+        <div><strong>FOUNDER LOCK-IN</strong><p>Test 100% free during Global Beta. Planned Founder annual rates are 40%+ below their list-price anchors and are intended to remain fixed for eligible active subscriptions when paid plans launch. No payment is due today.</p></div>
       </div>
 
       <div className="kr-pricing-grid">
@@ -150,7 +151,7 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
             <p className="kr-plan-fit">{plan.audience}</p>
             <div className="kr-plan-price">{plan.wasPrice ? <del>Was {plan.wasPrice}/mo</del> : null}<strong>{plan.price}</strong><span>{plan.period}</span></div>
             <p className="kr-plan-annual">{plan.note}</p>
-            {plan.featured ? <div className="kr-cost-anchor">Just $0.97 per included packet at the Founder rate · 300 packets included, then $1.20 / packet.</div> : null}
+            {plan.featured ? <div className="kr-cost-anchor">Just ${(growthPrice / 300).toFixed(2)} per included packet · 300 included, then $1.20 / packet.</div> : null}
             <ul>{plan.items.map((feature) => <li key={feature}>{feature}</li>)}</ul>
             <Link className={"kr-plan-cta" + (plan.featured ? " kr-plan-cta-primary" : "")} href={plan.href}>{plan.cta}</Link>
           </article>
@@ -173,11 +174,11 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
         </div>
         <div className="kr-roi-results kr-roi-results-impact">
           <div><span>HOURS SAVED EVERY MONTH</span><strong>{number(estimate.hoursReleased, 0)} hrs / mo</strong><small>{number(estimate.hoursReleased / 40, 1)} full 40-hour work weeks returned to your team.</small></div>
-          <div><span>LABOR + HOLD FEES SAVED</span><strong className="kr-roi-positive">+{currency(grossModeledSavings)} / mo</strong><small>{currency(estimate.laborValue)} modeled labor value + {currency(estimate.exposureValue)} modeled exposure reduction.</small></div>
+          <div><span>LABOR + HOLD FEES SAVED</span><strong className="kr-roi-positive">+{currency(displayedGrossSavings)} / mo</strong><small>{currency(estimate.laborValue)} modeled labor value + {currency(estimate.exposureValue)} modeled exposure reduction.</small></div>
           <div><span>KYRQEN GROWTH FOUNDER RATE</span><strong>{currency(growthPrice)} / mo</strong><small>$0 due today during Global Beta.</small></div>
         </div>
         <div className="kr-roi-total kr-roi-total-positive">
-          <div><span className="kr-label">NET MONTHLY SAVINGS AFTER PLAN COST</span><strong>+{currency(Math.max(0, conservativeNet))} / month saved</strong><small>{netMultiple.toFixed(1)}x net savings relative to the displayed Growth plan price.</small></div>
+          <div><span className="kr-label">NET MONTHLY SAVINGS AFTER PLAN COST</span><strong>{conservativeNet >= 0 ? "+" : "−"}{currency(Math.abs(conservativeNet))} / month {conservativeNet >= 0 ? "saved" : "net cost"}</strong><small>{netMultiple.toFixed(1)}x net savings relative to the displayed Growth plan price.</small></div>
           <p>Catching one container check-digit error or weight mismatch before carrier cut-off may offset a meaningful part of a month's cost. Actual outcomes depend on your shipment mix, staff workflow and carrier charges.</p>
         </div>
         <p className="kr-roi-transparency">Illustrative scenario, not a guaranteed saving or measured Kyrqen result. Adjust the sliders and clerk costs above using your team's real packet volume and local costs. Current Global Beta access is $0.</p>
@@ -196,7 +197,7 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
         <div className="kr-pricing-heading"><div><span className="kr-label">STRAIGHT ANSWERS</span><h3 id="kr-faq-heading">Questions before you start.</h3></div></div>
         <div className="kr-faq-list">
           <details><summary>Is Kyrqen really free right now?</summary><p>Yes. Global Beta access is currently free. No credit card is required and no payment is collected. The prices on this page are planned future prices, not an active charge.</p></details>
-          <details><summary>What happens when Global Beta ends?</summary><p>Before paid plans launch, Kyrqen will confirm the final plan terms. Eligible Early Beta users can retain their agreed Founder rate for as long as that paid plan remains active. You can choose the $0 Starter tier instead; any downgrade process and timing will be shown clearly before billing begins.</p></details>
+          <details><summary>What happens when Global Beta ends?</summary><p>Before paid plans launch, Kyrqen will confirm the final plan terms. The planned Founder terms let eligible Early Beta users retain their locked rate for the life of a continuously active paid subscription. You can move to the $0 Starter tier at any time; the downgrade control and effective date will be shown in workspace billing settings before paid plans launch.</p></details>
           <details><summary>Can I cancel anytime with zero lock-in contracts?</summary><p>There is no paid subscription to cancel during Global Beta. Future cancellation terms will be published before checkout opens. This preview does not create a contract or payment obligation.</p></details>
           <details><summary>Is our client shipping data kept private?</summary><p>Workspace documents are handled under Kyrqen's access controls and security practices. Access is restricted to authorized workspace users; review the <Link href="/security">security overview</Link> for the current controls and data-handling details.</p></details>
         </div>
