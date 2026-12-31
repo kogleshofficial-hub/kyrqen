@@ -43,7 +43,7 @@ export function PublicSiteFooter() {
           <small>Freight document checks for shipping teams.</small>
         </div>
         <p className="kr-operational-notice">
-          <strong>Before sending a shipment, check the original files. Kyrqen points out possible mistakes, but your team must confirm the details and approve each shipment.
+          Before sending a shipment, check the original files. Kyrqen points out possible mistakes, but your team must confirm the details and approve each shipment.
         </p>
         <nav aria-label="Footer navigation">
           <Link href="/pricing">Pricing</Link>
