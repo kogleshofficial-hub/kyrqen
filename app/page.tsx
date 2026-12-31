@@ -163,7 +163,7 @@ export default function HomePage() {
               <p className="kr-eyebrow">CORE PRODUCT · LIVE IN BETA</p>
               <h2>Four operational workflows.<br /><em>One evidence trail.</em></h2>
             </div>
-            <p>Kyrqen's public product story stays focused on the freight-document verification workflow that teams can evaluate today.</p>
+            <p>Kyrqen&apos;s public product story stays focused on the freight-document verification workflow that teams can evaluate today.</p>
           </div>
           <div className="kr-capability-group-head">
             <span className="kr-state-label kr-state-live"><i /> LIVE IN BETA</span>
