@@ -401,19 +401,32 @@ export function PublicReviewWorkbench() {
           </div>
 
           <div className="kr-checklist">
-            <div className="kr-checklist-heading"><span className="kr-label">REVIEW CHECKLIST</span><span className={"kr-status-pill " + (acknowledged ? "kr-status-green" : "kr-status-red")}>{acknowledged ? "Acknowledged" : "2 unresolved flags"}</span></div>
-            <div><span>Container number check</span><strong className={acknowledged ? "kr-check-pass" : "kr-check-fail"}>{acknowledged ? "Operator override recorded" : "Review required"}</strong></div>
-            <div><span>Gross weight variance</span><strong className={acknowledged ? "kr-check-pass" : "kr-check-warn"}>{acknowledged ? "Fix acknowledged" : "120.00 KG difference"}</strong></div>
-            <div><span>Source owner response</span><strong>Not received in sample</strong></div>
-            <label className="kr-ack-toggle">
-              <input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
-              <span><strong>Acknowledge & Override / Confirm Fix</strong><small>Demonstration toggle only. Records an operator acknowledgement in this browser.</small></span>
-            </label>
+            <div className="kr-checklist-heading">
+              <span className="kr-label">REVIEW CHECKLIST</span>
+              <span className={"kr-status-pill " + (allFlagsResolved ? "kr-status-green" : "kr-status-red")}>{unresolvedCount} unresolved</span>
+            </div>
+            {activeFindings.map((item) => {
+              const resolved = resolvedFindingIds.includes(item.id);
+              return (
+                <div key={item.id}>
+                  <span>{item.id === "container" ? "Container number check" : "Gross weight variance"}</span>
+                  <strong className={resolved ? "kr-check-pass" : item.id === "container" ? "kr-check-fail" : "kr-check-warn"}>
+                    {resolved ? "Acknowledged in sample" : item.id === "container" ? "Review required" : "120.00 KG difference"}
+                  </strong>
+                </div>
+              );
+            })}
+            <div><span>Selected flag</span><strong>{selectedFinding === "confidence" ? "Manual inspection" : activeFindings.find((item) => item.id === selectedFinding)?.title ?? "Review required"}</strong></div>
+            <button className="kr-ack-button" type="button" onClick={acknowledgeSelected} disabled={!activeFindings.some((item) => item.id === selectedFinding)}>
+              Acknowledge / Override selected flag <kbd>A</kbd>
+            </button>
+            <small className="kr-shortcut-hint">J / K move between flags. A acknowledges the selected flag. C copies the chat note. Enter unlocks the sample gate when both active flags are resolved.</small>
           </div>
-          <div className={"kr-commit-gate" + (acknowledged ? " is-ready" : "")} aria-live="polite">
+          <div className={"kr-commit-gate" + (commitGateUnlocked ? " is-ready" : "")} aria-live="polite">
             <span className="kr-label">COMMIT GATE</span>
-            <strong>{acknowledged ? "READY FOR OPERATOR COMMIT" : "LOCKED · 2 UNRESOLVED FLAGS"}</strong>
-            <span>{acknowledged ? "The sample gate is ready for a separately authorized operator action. No production shipment is committed here." : "Resolve or explicitly acknowledge both sample findings before the gate can become ready."}</span>
+            <strong>{commitGateUnlocked ? "SAMPLE GATE UNLOCKED" : allFlagsResolved ? "READY TO UNLOCK" : "LOCKED · " + unresolvedCount + " UNRESOLVED FLAGS"}</strong>
+            <span>{gateMessage || (allFlagsResolved ? "Press Enter or use the button to unlock this sample gate." : "Resolve or acknowledge each active sample flag before unlocking the gate.")}</span>
+            <button type="button" onClick={unlockCommitGate} disabled={!allFlagsResolved}>Unlock commit gate <kbd>Enter</kbd></button>
           </div>
         </section>
       </div>
