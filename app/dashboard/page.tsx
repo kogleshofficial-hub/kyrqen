@@ -5,6 +5,7 @@ import { createOrganizationAction } from "@/app/actions";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardClient } from "./dashboard-client";
 import { LocalPdfPacketCheck } from "@/components/LocalPdfPacketCheck";
+import { WorkspaceReadiness } from "@/components/WorkspaceReadiness";
 import "../pricing.css";
 
 export const metadata: Metadata = { title: "Operations" };
@@ -67,11 +68,12 @@ export default async function DashboardPage({
   let documentCount = 0;
   let reviewCount = 0;
   let discrepancyCount: number | null = 0;
+  let approvedDocumentCount: number | null = 0;
   let shipmentError: string | null = null;
   let documentError: string | null = null;
 
   if (organizationIds.length > 0) {
-    const [shipmentResult, documentResult, reviewResult, discrepancyResult] = await Promise.all([
+    const [shipmentResult, documentResult, reviewResult, discrepancyResult, approvedDocumentResult] = await Promise.all([
       supabase
         .from("shipments")
         .select("id, organization_id, reference, tracking_number, carrier, origin_port, destination_port, status, created_at", { count: "exact" })
@@ -92,7 +94,13 @@ export default async function DashboardPage({
       supabase
         .from("shipment_discrepancies")
         .select("id", { count: "exact", head: true })
+        .in("organization_id", organizationIds),
+      supabase
+        .from("documents")
+        .select("id", { count: "exact", head: true })
         .in("organization_id", organizationIds)
+        .eq("extraction_review_status", "approved")
+        .not("approved_at", "is", null)
     ]);
 
     if (shipmentResult.error) shipmentError = shipmentResult.error.message;
@@ -103,6 +111,7 @@ export default async function DashboardPage({
     documentCount = documentResult.count ?? documents.length;
     reviewCount = reviewResult.count ?? 0;
     discrepancyCount = discrepancyResult.error ? null : discrepancyResult.count ?? 0;
+    approvedDocumentCount = approvedDocumentResult.error ? null : approvedDocumentResult.count ?? 0;
     if (reviewResult.error) {
       documentError = documentError ?? "The review queue count could not be loaded.";
     }
@@ -164,6 +173,7 @@ export default async function DashboardPage({
           ) : null}
         </div>
 
+        <WorkspaceReadiness approvedDocumentsCount={approvedDocumentCount} />
         <LocalPdfPacketCheck mode="workspace" />
 
         {organizationError ? (
