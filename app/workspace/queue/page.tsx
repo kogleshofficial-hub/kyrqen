@@ -225,23 +225,7 @@ export default async function OperationalQueuePage({
 
   return (
     <main className="dashboard-shell">
-      <header className="dashboard-header">
-        <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
-        <nav className="ops-header-nav" aria-label="Workspace navigation">
-          <Link className="is-current" href="/workspace/queue">Triage queue</Link>
-          <Link href="/workspace/protection">Financial protection</Link>
-          <Link href="/workspace/invoice-audit">Invoice audit</Link>
-          <Link href="/workspace/supplier-risk">Supplier signals</Link>
-          <Link href="/workspace/integrations">Integrations</Link>
-          <Link href="/dashboard">Operations overview</Link>
-        </nav>
-        <div className="dashboard-user">
-          <span>{authData.user.email}</span>
-          <form action={signOutAction}><button className="button button-secondary" type="submit">Sign out</button></form>
-        </div>
-      </header>
-
-      <section className="dashboard-main queue-main">
+<section className="dashboard-main queue-main">
         <div className="dashboard-title-row">
           <div>
             <div className="eyebrow">TRADE OPERATIONS / LIVE INTAKE</div>
