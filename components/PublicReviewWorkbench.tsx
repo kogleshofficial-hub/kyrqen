@@ -112,7 +112,6 @@ export function PublicReviewWorkbench() {
 
   const containerCheck = useMemo(() => validateISO6346ContainerNumber("MSKU9048215"), []);
   const selectedSource = documents.find((document) => document.id === selectedDocument) ?? documents[0];
-  const selectedFindingData = findings.find((item) => item.id === selectedFinding) ?? findings[0];
   const expectedDigit = String(containerCheck.calculatedCheckDigit ?? "—");
   const routeLabel = routeOptions.find((route) => route.id === routeId)?.label ?? routeOptions[0].label;
   const routeEmailLabel = routeLabel.replace(" → ", " to ");
