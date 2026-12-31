@@ -226,7 +226,7 @@ function respondTo(prompt: string, context: OperationsCopilotContext) {
     }
   }
 
-  const weightMatch = prompt.match(/gross(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b[\s,;|/--]{0,24}net(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b/i);
+  const weightMatch = prompt.match(/gross(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b[\s,;|\/-]{0,24}net(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b/i);
   if (weightMatch) {
     const grossKg = toKilograms(Number(weightMatch[1].replace(/,/g, "")), weightMatch[2]);
     const netKg = toKilograms(Number(weightMatch[3].replace(/,/g, "")), weightMatch[4]);
