@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { signOutAction } from "@/app/actions";
 import { createClient } from "@/lib/supabase/server";
 import { dynamicTable } from "@/lib/supabase/dynamic";
 import { buildSupplierRiskIndex, type SupplierRiskDiscrepancy, type SupplierRiskDocument, type SupplierRiskShipment } from "@/lib/intelligence/supplier-risk";
