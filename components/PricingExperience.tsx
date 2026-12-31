@@ -12,13 +12,6 @@ function currency(value: number): string {
   }).format(value);
 }
 
-function number(value: number, digits = 1): string {
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: digits,
-    minimumFractionDigits: digits
-  }).format(value);
-}
-
 export default function PricingExperience() {
   const [annual, setAnnual] = useState(true);
   const [packetCount, setPacketCount] = useState(200);
