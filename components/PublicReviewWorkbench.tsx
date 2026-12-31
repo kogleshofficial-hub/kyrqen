@@ -263,7 +263,7 @@ export function PublicReviewWorkbench() {
           <span className="kr-label">PACKET REFERENCE</span>
           <strong>GLOBAL-OCEAN-0148</strong>
           <label className="kr-route-label" htmlFor="kr-route-switcher">GLOBAL TRADE LANE</label>
-          <select id="kr-route-switcher" className="kr-route-switcher" value={routeId} onChange={(event) => { setRouteId(event.target.value as typeof routeId); setCopyState("idle"); }}>
+          <select id="kr-route-switcher" className="kr-route-switcher" value={routeId} onChange={(event) => { setRouteId(event.target.value as typeof routeId); setEmailCopyState("idle"); setChatCopyState("idle"); }}>
             {routeOptions.map((route) => <option key={route.id} value={route.id}>{route.label}</option>)}
           </select>
         </div>
