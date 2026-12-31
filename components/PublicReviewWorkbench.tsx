@@ -275,19 +275,19 @@ export function PublicReviewWorkbench() {
       </div>
 
       <div className="kr-workflow-line" id="how-it-works">
-        <strong>1. Drop Packet</strong><span>→</span><strong>2. Review Flags</strong><span>→</span><strong>3. Approve &amp; Send</strong>
+        <strong>1. Drop files</strong><span>→</span><strong>2. Review flags</strong><span>→</span><strong>3. Approve &amp; send</strong>
         <small>Local checks prepare evidence. An authorized person owns the decision.</small>
       </div>
 
       <div className="kr-mobile-tabs lg:hidden" role="tablist" aria-label="Kyrqen workflow steps">
-        <button type="button" role="tab" aria-selected={mobilePane === "source"} onClick={() => setMobilePane("source")}>1 Drop Packet</button>
-        <button type="button" role="tab" aria-selected={mobilePane === "findings"} onClick={() => setMobilePane("findings")}>2 Review Flags</button>
-        <button type="button" role="tab" aria-selected={mobilePane === "correction"} onClick={() => setMobilePane("correction")}>3 Approve &amp; Send</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "source"} onClick={() => setMobilePane("source")}>1 Drop files</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "findings"} onClick={() => setMobilePane("findings")}>2 Review flags</button>
+        <button type="button" role="tab" aria-selected={mobilePane === "correction"} onClick={() => setMobilePane("correction")}>3 Approve &amp; send</button>
       </div>
 
       <div className={"kr-column-headings"} aria-hidden="true">
         <span>Source Files</span>
-        <span>Review Flags</span>
+        <span>Review flags</span>
         <span>Correction &amp; Approval</span>
       </div>
 
