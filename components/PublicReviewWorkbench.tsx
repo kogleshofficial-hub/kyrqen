@@ -88,6 +88,8 @@ const findings = [
   }
 ];
 
+const activeFindings = findings.filter((item) => item.id !== "confidence");
+
 const emailCopy: Record<Language, (expected: string, route: string) => string> = {
   en: (expected, route) =>
     "Subject: Please verify shipment document details | GLOBAL-OCEAN-0148\n\nHello,\n\nPlease check the following sample shipment details for " + route + " against your original records before any amendment is made.\n\n1. Container number: the Bill of Lading shows MSKU9048215. Its supplied check digit is 5; the ISO 6346 calculation returns " + expected + ". Please verify the printed container identifier.\n2. Gross weight: the Bill of Lading shows 18,450.00 KG, while the Packing List shows 18,570.00 KG. Please confirm the correct gross weight and provide revised source documents if needed.\n\nNo document has been changed by this request. Please confirm the authoritative values.\n\nThank you,\nOperations Team\n\nIllustrative sample text only.",
@@ -130,7 +132,6 @@ export function PublicReviewWorkbench() {
   const correctionText = emailCopy[language](expectedDigit, routeEmailLabel);
   const shortMessage = chatCopy[language](routeEmailLabel, expectedDigit);
   const weightDifference = 18570 - 18450;
-  const activeFindings = findings.filter((item) => item.id !== "confidence");
   const unresolvedCount = activeFindings.filter((item) => !resolvedFindingIds.includes(item.id)).length;
   const allFlagsResolved = unresolvedCount === 0;
   const sourceLines = selectedSource.excerpt.split("\n");
@@ -235,7 +236,7 @@ export function PublicReviewWorkbench() {
         setGateMessage("The selected sample flag is acknowledged in this browser.");
       } else if (key === "c") {
         event.preventDefault();
-        void navigator.clipboard.writeText(shortMessage).then(() => setChatCopyState("copied")).catch(() => setChatCopyState("failed"));
+        void copyChatMessage();
       } else if (key === "enter") {
         event.preventDefault();
         if (allFlagsResolved) {
