@@ -43,7 +43,9 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
   const grossModeledSavings = estimate.laborValue + estimate.exposureValue;
   const conservativeNet = Math.trunc(estimate.netModeledValue);
   const displayedGrossSavings = Math.trunc(grossModeledSavings);
-  const netMultiple = growthPrice > 0 ? Math.max(0, estimate.netModeledValue / growthPrice) : 0;
+  const displayedLaborValue = Math.trunc(estimate.laborValue);
+  const displayedExposureValue = displayedGrossSavings - displayedLaborValue;
+  const netMultiple = growthPrice > 0 ? estimate.netModeledValue / growthPrice : 0;
   const betaMessage = billingMode === "beta"
     ? "Global Beta is 100% free today. No credit card is required and no payment is collected."
     : "Current Global Beta access remains free. Paid billing is not activated by this pricing preview.";
@@ -172,7 +174,7 @@ export default function PricingExperience({ billingMode }: { billingMode: Billin
         </div>
         <div className="kr-roi-results kr-roi-results-impact">
           <div><span>HOURS SAVED EVERY MONTH</span><strong>{number(estimate.hoursReleased, 0)} hrs / mo</strong><small>{number(estimate.hoursReleased / 40, 1)} full 40-hour work weeks returned to your team.</small></div>
-          <div><span>LABOR + HOLD FEES SAVED</span><strong className="kr-roi-positive">+{currency(displayedGrossSavings)} / mo</strong><small>{currency(estimate.laborValue)} modeled labor value + {currency(estimate.exposureValue)} modeled exposure reduction.</small></div>
+          <div><span>LABOR + HOLD FEES SAVED</span><strong className="kr-roi-positive">+{currency(displayedGrossSavings)} / mo</strong><small>{currency(displayedLaborValue)} modeled labor value + {currency(displayedExposureValue)} modeled exposure reduction.</small></div>
           <div><span>KYRQEN GROWTH FOUNDER RATE</span><strong>{currency(growthPrice)} / mo</strong><small>$0 due today during Global Beta.</small></div>
         </div>
         <div className="kr-roi-total kr-roi-total-positive">
