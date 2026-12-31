@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
 
 type CopilotDocument = {
   id: string;
@@ -39,8 +40,10 @@ type Message = { id: string; role: "assistant" | "user"; content: string };
 const quickActions = [
   "Why is my document flagged?",
   "Check a container number",
+  "Check a Master AWB number",
   "How do I link B/L + Invoice + Packing List?",
   "Draft correction email for supplier",
+  "Draft WhatsApp / WeChat correction",
   "Explain ISO 6346 check digits"
 ];
 
@@ -76,7 +79,7 @@ function explainWorkspace(context: OperationsCopilotContext) {
 
 function toKilograms(value: number, unit: string) {
   const normalized = unit.toLowerCase();
-  if (normalized === "lb" || normalized === "lbs") return value / 2.20462262185;
+  if (normalized === "lb" || normalized === "lbs") return value * 0.45359237;
   if (normalized === "mt" || normalized === "t" || normalized === "tonne" || normalized === "tonnes") return value * 1000;
   return value;
 }
@@ -152,7 +155,47 @@ function createCorrectionEmail(language: string, context: OperationsCopilotConte
   return "Subject: " + subject + "\n\n" + intro + "\n\n" + request + closing;
 }
 
+function createCorrectionChat(language: string, context: OperationsCopilotContext) {
+  const document = pendingDocuments(context)[0];
+  const filename = document?.file_name ?? "the submitted shipping document";
+  const reasons = document?.missing_fields.length
+    ? document.missing_fields.map(label).join(", ")
+    : document?.processing_error || "the source details need confirmation";
+  const container = document?.extracted_data.container_numbers[0];
+  const containerCheck = container ? validateISO6346ContainerNumber(container) : null;
+  const containerNote = containerCheck?.formatValid && !containerCheck.valid
+    ? " Container " + container + " has a check-digit mismatch; calculated digit " + containerCheck.calculatedCheckDigit + "."
+    : "";
+  if (language === "ms") {
+    return "Salam, boleh semak dokumen " + filename + "?\n\n• Perkara untuk disahkan: " + reasons + "." + containerNote
+      + "\n\nSila semak rekod asal dan kongsi dokumen yang dikemas kini jika perlu. Tiada pindaan dibuat.";
+  }
+  if (language === "zh") {
+    return "您好，请协助核实文件 " + filename + "。\n\n• 需要确认：" + reasons + "。" + containerNote
+      + "\n\n请核对原始记录，并在需要时提供更新后的文件。当前没有修改任何文件。";
+  }
+  if (language === "es") {
+    return "Hola, ¿podrían revisar el documento " + filename + "?\n\n• Datos por confirmar: " + reasons + "." + containerNote
+      + "\n\nComprueben los registros originales y envíen el documento actualizado si hace falta. No se ha modificado ningún archivo.";
+  }
+  return "Hello, could you please review " + filename + "?\n\n• Details to confirm: " + reasons + "." + containerNote
+    + "\n\nPlease check the original records and share an updated source document if needed. No document has been changed.";
+}
+
 function respondTo(prompt: string, context: OperationsCopilotContext) {
+  const awbNumbers = prompt.match(/\b[0-9]{3}-?[0-9]{8}\b/g) ?? [];
+  if (awbNumbers.length && /\b(?:AWB|AIR\s*WAYBILL|MASTER)\b/i.test(prompt)) {
+    return awbNumbers.map((number) => {
+      const check = validateIataAirWaybillNumber(number);
+      if (!check.formatValid) return number + " — format needs review. " + (check.error ?? "");
+      return number + " — " + (check.valid ? "Master AWB Mod-7 check digit matches" : "Master AWB Mod-7 check-digit mismatch")
+        + ". Airline prefix: " + check.airlinePrefix
+        + "; supplied digit: " + check.suppliedCheckDigit
+        + "; expected digit: " + check.expectedCheckDigit + ". "
+        + "This checks the number format and Mod-7 digit only. It does not confirm airline allocation or shipment existence.";
+    }).join("\n\n");
+  }
+
   const containerNumbers = prompt.toUpperCase().match(/\b[A-Z]{3}[UJZ][0-9]{7}\b/g) ?? [];
   if (containerNumbers.length) {
     return containerNumbers.map((number) => {
@@ -200,6 +243,9 @@ function respondTo(prompt: string, context: OperationsCopilotContext) {
   }
 
   const lower = prompt.toLowerCase();
+  if (lower.includes("whatsapp") || lower.includes("wechat") || lower.includes("chat message")) {
+    return "A concise four-language WhatsApp / WeChat correction draft is ready below. Choose a language, review the source details and copy it. The message is not sent.";
+  }
   if (lower.includes("flag") || lower.includes("missing field") || lower.includes("why")) {
     return workspaceFlagSummary(context);
   }
@@ -236,6 +282,7 @@ export default function OperationsCopilot({
   const [input, setInput] = useState("");
   const [emailLanguage, setEmailLanguage] = useState("en");
   const [showEmail, setShowEmail] = useState(false);
+  const [showChat, setShowChat] = useState(false);
   const [copied, setCopied] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const messageSequence = useRef(0);
@@ -247,10 +294,14 @@ export default function OperationsCopilot({
 
   useEffect(() => {
     if (open) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [open, messages, showEmail, context]);
+  }, [open, messages, showEmail, showChat, context]);
 
   const emailDraft = useMemo(
     () => context ? createCorrectionEmail(emailLanguage, context) : "",
+    [context, emailLanguage]
+  );
+  const chatDraft = useMemo(
+    () => context ? createCorrectionChat(emailLanguage, context) : "",
     [context, emailLanguage]
   );
 
@@ -263,7 +314,8 @@ export default function OperationsCopilot({
     messageSequence.current = sequence;
     const userMessage: Message = { id: "user-" + sequence, role: "user", content: prompt };
     const lower = prompt.toLowerCase();
-    const wantsEmail = lower.includes("draft") || lower.includes("supplier") || lower.includes("email");
+    const wantsChat = lower.includes("whatsapp") || lower.includes("wechat") || lower.includes("chat message");
+    const wantsEmail = !wantsChat && (lower.includes("draft") || lower.includes("supplier") || lower.includes("email"));
     const assistantMessage: Message = {
       id: "assistant-" + sequence,
       role: "assistant",
@@ -271,6 +323,7 @@ export default function OperationsCopilot({
     };
     setMessages((current) => [...current, userMessage, assistantMessage]);
     if (wantsEmail) setShowEmail(true);
+    if (wantsChat) setShowChat(true);
     setInput("");
   }
 
@@ -327,10 +380,28 @@ export default function OperationsCopilot({
               <button type="button" className="copilot-copy-email" onClick={() => copyText("email", emailDraft)}>{copied === "email" ? "Copied to clipboard ✓" : "Copy email draft"}</button>
             </section>
           ) : null}
+          {showChat && context ? (
+            <section className="copilot-email-card">
+              <div className="copilot-email-heading"><strong>WhatsApp / WeChat correction</strong><span>Draft only · not sent</span></div>
+              <label htmlFor="copilot-chat-language">Language</label>
+              <select id="copilot-chat-language" value={emailLanguage} onChange={(event) => setEmailLanguage(event.target.value)}>
+                <option value="en">English</option>
+                <option value="ms">Bahasa Melayu</option>
+                <option value="zh">Mandarin Chinese</option>
+                <option value="es">Spanish</option>
+              </select>
+              <pre>{chatDraft}</pre>
+              <button type="button" className="copilot-copy-email" onClick={() => copyText("chat", chatDraft)}>{copied === "chat" ? "Copied to clipboard ✓" : "Copy chat message"}</button>
+            </section>
+          ) : null}
         </div>
         <div className="copilot-quick-actions">
           {quickActions.map((action) => <button type="button" key={action} onClick={() => {
-            if (action.toLowerCase().includes("draft")) {
+            const lowerAction = action.toLowerCase();
+            if (lowerAction.includes("whatsapp") || lowerAction.includes("wechat")) {
+              setShowChat(true);
+              submitPrompt(action);
+            } else if (lowerAction.includes("draft")) {
               setShowEmail(true);
               submitPrompt(action);
             } else {
