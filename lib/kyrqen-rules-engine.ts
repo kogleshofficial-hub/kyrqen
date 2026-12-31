@@ -468,6 +468,18 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
     makeFlag(flags, "PACKAGE_COUNT", "amber", "Package count needs review", "A package quantity is zero, negative or outside the supported whole-number range.", packages.filter((item) => item.count <= 0).map((item) => item.source), CUSTOMS_RISK);
   }
   const packageFamilies = new Set(packages.map((item) => item.family));
+  const packageGroups = new Map<PackageValue["family"], PackageValue[]>();
+  for (const item of packages) {
+    const group = packageGroups.get(item.family) ?? [];
+    group.push(item);
+    packageGroups.set(item.family, group);
+  }
+  for (const [family, group] of packageGroups) {
+    const counts = new Set(group.map((item) => item.count));
+    if (counts.size > 1) {
+      makeFlag(flags, "PACKAGE_COUNT", "amber", "Package counts differ across documents", "The documents list different quantities in the " + family + " unit family. Confirm whether the source documents describe the same shipment scope and whether any revision was issued.", group.map((item) => item.source), CUSTOMS_RISK);
+    }
+  }
   if (packageFamilies.size > 1 && !hasPalletizationBreakdown(records)) {
     makeFlag(flags, "PACKAGE_UNIT", "amber", "Package units differ without a breakdown", "The packet mixes cartons, packages or pallets without a stated palletization breakdown. Confirm the packing hierarchy; do not assume the counts are directly comparable.", packages.map((item) => item.source), CUSTOMS_RISK);
   }
