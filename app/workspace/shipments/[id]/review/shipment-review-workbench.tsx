@@ -634,7 +634,7 @@ export function ShipmentReviewWorkbench({
               <a href={"/api/workspace/shipments/" + encodeURIComponent(shipmentId) + "/export?format=csv"}>Export CSV</a>
               <a href={"/api/workspace/shipments/" + encodeURIComponent(shipmentId) + "/export?format=xml"}>Export XML · Kyrqen schema</a>
             </div>
-            <p className="review-export-note">Exports are generated from the approved shipment record and its audit trail. The XML file uses Kyrqen's generic shipment schema. A CargoWise-specific mapping has not been configured, so do not treat this file as a CargoWise import format.</p>
+            <p className="review-export-note">Exports are generated from the approved shipment record and its audit trail. The XML file uses Kyrqen&apos;s generic shipment schema. A CargoWise-specific mapping has not been configured, so do not treat this file as a CargoWise import format.</p>
           </>
         ) : (
           <p className="review-export-note">Exports remain locked until every linked source document is processed and approved by an authorized operator. {documents.length === 0 ? "No source documents are linked yet." : "Review the pending documents above and record the required sign-off."}</p>
