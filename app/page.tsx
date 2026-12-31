@@ -265,7 +265,7 @@ export default function HomePage() {
           <nav aria-label="Footer navigation">
             <Link href="/pricing">Pricing</Link>
             <Link href="/security">Security</Link>
-            <a href="#roadmap">Roadmap</a>
+            <Link href="/roadmap">Roadmap</Link>
             <Link href="/docs">Documentation</Link>
             <Link href="/changelog">Changelog</Link>
             <Link href="/status">Status</Link>
