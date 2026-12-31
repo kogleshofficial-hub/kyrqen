@@ -16,11 +16,19 @@ type WeightCheck =
   | { state: "exceeds"; excessKg: number };
 
 const weightUnits: WeightUnit[] = ["KG", "LB", "MT"];
+const LB_PER_KG = 2.20462262185;
 
-function formatKg(value: number): string {
-  return new Intl.NumberFormat("en-MY", {
-    maximumFractionDigits: 3
+function formatValue(value: number, maximumFractionDigits = 3): string {
+  return new Intl.NumberFormat("en-US", {
+    maximumFractionDigits,
+    minimumFractionDigits: 0
   }).format(value);
+}
+
+function formatAllUnits(kg: number): string {
+  return formatValue(kg) + " KG  ·  " +
+    formatValue(kg * LB_PER_KG) + " LB  ·  " +
+    formatValue(kg / 1000, 6) + " MT";
 }
 
 export function InstantCheckBar() {
@@ -62,8 +70,30 @@ export function InstantCheckBar() {
     setHasRun(true);
   }
 
-  function markDirty() {
-    setHasRun(false);
+  function setPreset(
+    preset: "invalid-container" | "valid-container" | "weight-conflict"
+  ) {
+    if (preset === "invalid-container") {
+      setContainerNumber("MSKU9048215");
+      setGrossWeight("");
+      setNetWeight("");
+      setGrossUnit("KG");
+      setNetUnit("KG");
+    } else if (preset === "valid-container") {
+      // CMAU1234564 is the valid ISO 6346 example. CMAU1234565 calculates to 4.
+      setContainerNumber("CMAU1234564");
+      setGrossWeight("");
+      setNetWeight("");
+      setGrossUnit("KG");
+      setNetUnit("KG");
+    } else {
+      setContainerNumber("");
+      setGrossWeight("18000");
+      setNetWeight("18500");
+      setGrossUnit("KG");
+      setNetUnit("KG");
+    }
+    setHasRun(true);
   }
 
   const hasInput = Boolean(
@@ -71,15 +101,23 @@ export function InstantCheckBar() {
   );
 
   return (
-    <section className={styles.panel} aria-labelledby="instant-check-title">
+    <section className={styles.panel} id="quick-check" aria-labelledby="instant-check-title">
       <div className={styles.heading}>
         <div>
-          <span className={styles.eyebrow}>QUICK CHECK / NO SIGN-UP</span>
-          <h2 id="instant-check-title">Check a container and its weights.</h2>
-          <p>Run the ISO 6346 digit calculation and compare gross and net weight in one place.</p>
+          <span className={styles.eyebrow}>ZERO-SIGN-UP UTILITY · CLIENT-SIDE CALCULATIONS</span>
+          <h2 id="instant-check-title">Quick Check</h2>
+          <p>Validate an ISO 6346 container identifier and reconcile gross versus net weight. Inputs stay in this browser.</p>
         </div>
-        <span className={styles.localTag}>Runs in this browser</span>
+        <span className={styles.localTag}>No API · No account</span>
       </div>
+
+      <div className={styles.presets} aria-label="Load a test case">
+        <span className={styles.presetLabel}>RUN A TEST CASE</span>
+        <button type="button" onClick={() => setPreset("invalid-container")}>Test invalid check digit <strong>MSKU9048215</strong></button>
+        <button type="button" onClick={() => setPreset("valid-container")}>Test valid container <strong>CMAU1234564</strong></button>
+        <button type="button" onClick={() => setPreset("weight-conflict")}>Test weight conflict <strong>Net &gt; Gross</strong></button>
+      </div>
+      <p className={styles.presetNote}>Accuracy note: CMAU1234565 does not pass the current ISO 6346 calculation; its expected check digit is 4. The valid preset uses CMAU1234564.</p>
 
       <form className={styles.form} onSubmit={handleSubmit}>
         <label className={styles.containerField}>
@@ -91,7 +129,7 @@ export function InstantCheckBar() {
             maxLength={20}
             onChange={(event) => {
               setContainerNumber(event.target.value.toUpperCase());
-              markDirty();
+              setHasRun(false);
             }}
             placeholder="Example: CSQU3054383"
             spellCheck={false}
@@ -106,10 +144,7 @@ export function InstantCheckBar() {
               className={styles.input}
               inputMode="decimal"
               min="0"
-              onChange={(event) => {
-                setGrossWeight(event.target.value);
-                markDirty();
-              }}
+              onChange={(event) => { setGrossWeight(event.target.value); setHasRun(false); }}
               placeholder="0.00"
               step="any"
               type="number"
@@ -118,14 +153,7 @@ export function InstantCheckBar() {
           </label>
           <label>
             <span>UNIT</span>
-            <select
-              className={styles.input}
-              onChange={(event) => {
-                setGrossUnit(event.target.value as WeightUnit);
-                markDirty();
-              }}
-              value={grossUnit}
-            >
+            <select className={styles.input} onChange={(event) => { setGrossUnit(event.target.value as WeightUnit); setHasRun(false); }} value={grossUnit}>
               {weightUnits.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
             </select>
           </label>
@@ -138,10 +166,7 @@ export function InstantCheckBar() {
               className={styles.input}
               inputMode="decimal"
               min="0"
-              onChange={(event) => {
-                setNetWeight(event.target.value);
-                markDirty();
-              }}
+              onChange={(event) => { setNetWeight(event.target.value); setHasRun(false); }}
               placeholder="0.00"
               step="any"
               type="number"
@@ -150,27 +175,18 @@ export function InstantCheckBar() {
           </label>
           <label>
             <span>UNIT</span>
-            <select
-              className={styles.input}
-              onChange={(event) => {
-                setNetUnit(event.target.value as WeightUnit);
-                markDirty();
-              }}
-              value={netUnit}
-            >
+            <select className={styles.input} onChange={(event) => { setNetUnit(event.target.value as WeightUnit); setHasRun(false); }} value={netUnit}>
               {weightUnits.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
             </select>
           </label>
         </div>
 
-        <button className={styles.submit} disabled={!hasInput} type="submit">
-          Run checks
-        </button>
+        <button className={styles.submit} disabled={!hasInput} type="submit">Run checks <span aria-hidden="true">→</span></button>
       </form>
 
       <div className={styles.results} aria-live="polite" aria-atomic="true">
         {!hasRun ? (
-          <p className={styles.waiting}>Enter a container number or both weights, then run the checks.</p>
+          <p className={styles.waiting}>Choose a preset or enter a container number and/or both weights, then run the checks.</p>
         ) : (
           <>
             <div className={styles.resultRow}>
@@ -180,7 +196,7 @@ export function InstantCheckBar() {
               ) : !containerResult.formatValid ? (
                 <strong className={styles.warning}>Format needs review</strong>
               ) : containerResult.valid ? (
-                <strong className={styles.good}>Calculated digit matches</strong>
+                <strong className={styles.good}>Verified check digit match</strong>
               ) : (
                 <strong className={styles.danger}>Check digit mismatch</strong>
               )}
@@ -189,9 +205,9 @@ export function InstantCheckBar() {
               <p className={styles.resultDetail}>
                 {!containerResult.formatValid
                   ? containerResult.error
-                  : containerResult.valid
-                    ? `Supplied digit ${containerResult.suppliedCheckDigit}. Calculated digit ${containerResult.calculatedCheckDigit}.`
-                    : `Supplied digit ${containerResult.suppliedCheckDigit}. Calculated digit ${containerResult.calculatedCheckDigit}. Check the original identifier before requesting an amendment.`}
+                  : "Supplied digit " + containerResult.suppliedCheckDigit +
+                    ". Calculated digit " + containerResult.calculatedCheckDigit + "." +
+                    (containerResult.valid ? " The supplied digit matches the calculation." : " Verify the printed identifier before requesting an amendment.")}
               </p>
             )}
 
@@ -210,30 +226,21 @@ export function InstantCheckBar() {
               )}
             </div>
             {weightResult.state === "valid" && (
-              <p className={styles.resultDetail}>
-                Gross {formatKg(weightResult.grossKg)} KG. Net {formatKg(weightResult.netKg)} KG.
-                Packaging difference {formatKg(weightResult.packagingKg)} KG.
-              </p>
+              <div className={styles.conversionDetail}>
+                <p>Gross <strong>{formatAllUnits(weightResult.grossKg)}</strong></p>
+                <p>Net <strong>{formatAllUnits(weightResult.netKg)}</strong></p>
+                <p>Packaging difference <strong>{formatAllUnits(weightResult.packagingKg)}</strong></p>
+              </div>
             )}
             {weightResult.state === "exceeds" && (
-              <p className={styles.resultDetail}>
-                Net weight is {formatKg(weightResult.excessKg)} KG above gross weight after unit conversion.
-              </p>
+              <p className={styles.resultDetail}>Net weight is {formatAllUnits(weightResult.excessKg)} above gross weight after unit conversion.</p>
             )}
-            {weightResult.state === "incomplete" && (
-              <p className={styles.resultDetail}>Enter both gross and net weight to compare them.</p>
-            )}
-            {weightResult.state === "invalid" && (
-              <p className={styles.resultDetail}>Use finite values of zero or greater.</p>
-            )}
+            {weightResult.state === "incomplete" && <p className={styles.resultDetail}>Enter both gross and net weight to compare them.</p>}
+            {weightResult.state === "invalid" && <p className={styles.resultDetail}>Use finite values of zero or greater.</p>}
           </>
         )}
       </div>
-
-      <p className={styles.disclaimer}>
-        These calculations catch data-entry differences only. They do not confirm the physical container,
-        prove the source documents are correct, or provide a customs ruling.
-      </p>
+      <p className={styles.disclaimer}>Deterministic checks catch data-entry and arithmetic discrepancies. They do not confirm physical equipment identity or replace source-document and operator review.</p>
     </section>
   );
 }
