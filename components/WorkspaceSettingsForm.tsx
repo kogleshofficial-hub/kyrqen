@@ -30,10 +30,22 @@ export default function WorkspaceSettingsForm(props: Props) {
     const { error } = await supabase.auth.resetPasswordForEmail(props.email, { redirectTo: window.location.origin + "/auth/callback?next=/reset-password" });
     setNotice(error ? error.message : "Password reset link requested. Check your email.");
   }
-  function downloadData() {
-    const payload = { account: { userId: props.userId, email: props.email, fullName }, workspace: { id: props.organizationId, name: company, role: props.role }, preferences: prefs, exportedAt: new Date().toISOString() };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
-    const anchor = document.createElement("a"); anchor.href = url; anchor.download = "kyrqen-workspace-settings.json"; anchor.click(); URL.revokeObjectURL(url);
+  async function downloadData() {
+    setNotice("");
+    try {
+      const response = await fetch("/api/workspace/export", { credentials: "same-origin", cache: "no-store" });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || "Workspace data could not be exported.");
+      const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "kyrqen-workspace-data.json";
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setNotice("Workspace data exported ✓");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Workspace data could not be exported.");
+    }
   }
   const field = "grid gap-1 text-sm font-semibold text-slate-700";
   const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900";
