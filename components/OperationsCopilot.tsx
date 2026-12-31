@@ -238,16 +238,16 @@ export default function OperationsCopilot({
   const [showEmail, setShowEmail] = useState(false);
   const [copied, setCopied] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (open && context && messages.length === 0) {
-      setMessages([{ id: "welcome", role: "assistant", content: explainWorkspace(context) }]);
-    }
-  }, [open, context, messages.length]);
+  const messageSequence = useRef(0);
+  const visibleMessages: Message[] = messages.length > 0
+    ? messages
+    : context
+      ? [{ id: "welcome", role: "assistant", content: explainWorkspace(context) }]
+      : [];
 
   useEffect(() => {
     if (open) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [open, messages, showEmail]);
+  }, [open, messages, showEmail, context]);
 
   const emailDraft = useMemo(
     () => context ? createCorrectionEmail(emailLanguage, context) : "",
@@ -259,11 +259,13 @@ export default function OperationsCopilot({
   function submitPrompt(value: string) {
     const prompt = value.trim();
     if (!prompt || !context) return;
-    const userMessage: Message = { id: String(Date.now()), role: "user", content: prompt };
+    const sequence = messageSequence.current + 1;
+    messageSequence.current = sequence;
+    const userMessage: Message = { id: "user-" + sequence, role: "user", content: prompt };
     const lower = prompt.toLowerCase();
     const wantsEmail = lower.includes("draft") || lower.includes("supplier") || lower.includes("email");
     const assistantMessage: Message = {
-      id: String(Date.now() + 1),
+      id: "assistant-" + sequence,
       role: "assistant",
       content: respondTo(prompt, context)
     };
@@ -304,7 +306,7 @@ export default function OperationsCopilot({
           </div>
         ) : <div className="copilot-loading" role="status">{contextError || "Loading workspace snapshot…"}</div>}
         <div className="copilot-messages" ref={scrollRef} aria-live="polite">
-          {messages.map((message) => (
+          {visibleMessages.map((message) => (
             <article className={"copilot-message copilot-message-" + message.role} key={message.id}>
               <span className="copilot-message-label">{message.role === "assistant" ? "KYRQEN" : "YOU"}</span>
               <p className={/[A-Z]{3}[UJZ][0-9]{7}|Weight comparison|Equivalent:/i.test(message.content) ? "copilot-message-output" : undefined}>{message.content}</p>
