@@ -26,7 +26,7 @@ const safeguards = [
     number: "03",
     icon: "PDF",
     title: "Private Document Storage",
-    description: "Original Bills of Lading, Commercial Invoices and Packing Lists are stored in private Supabase Storage buckets. Downloads pass through authenticated routes and short-lived signed URLs rather than public file links."
+    description: "Original Bills of Lading, Commercial Invoices and Packing Lists are stored in a private Supabase Storage bucket. Downloads pass through authenticated routes and short-lived signed URLs rather than public file links."
   },
   {
     number: "04",
