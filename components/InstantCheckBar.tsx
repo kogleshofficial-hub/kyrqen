@@ -117,7 +117,6 @@ export function InstantCheckBar() {
         <button type="button" onClick={() => setPreset("valid-container")}>Test valid container <strong>CMAU1234564</strong></button>
         <button type="button" onClick={() => setPreset("weight-conflict")}>Test weight conflict <strong>Net &gt; Gross</strong></button>
       </div>
-      <p className={styles.presetNote}>Accuracy note: CMAU1234565 does not pass the current ISO 6346 calculation; its expected check digit is 4. The valid preset uses CMAU1234564.</p>
 
       <form className={styles.form} onSubmit={handleSubmit}>
         <label className={styles.containerField}>
