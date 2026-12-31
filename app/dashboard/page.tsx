@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { signOutAction, createOrganizationAction } from "@/app/actions";
+import { createOrganizationAction } from "@/app/actions";
 import { createClient } from "@/lib/supabase/server";
 import { DashboardClient } from "./dashboard-client";
 import "../pricing.css";
@@ -151,20 +151,6 @@ export default async function DashboardPage({
 
   return (
     <main className="dashboard-shell">
-      <header className="dashboard-header">
-        <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
-        <div className="dashboard-user">
-          <Link className="button button-secondary" href="/workspace/queue">Triage queue</Link>
-          <Link className="button button-secondary" href="/workspace/protection">Financial protection</Link>
-          <Link className="button button-secondary" href="/workspace/invoice-audit">Invoice audit</Link>
-          <Link className="button button-secondary" href="/workspace/supplier-risk">Supplier signals</Link>
-          <Link className="button button-secondary" href="/workspace/integrations">Integrations</Link>
-          <Link className="dashboard-plan-pill" href="/pricing" aria-label="Global beta plan information and packet pricing">GLOBAL BETA · 25 PACKETS/MO ↗</Link>
-          <span>{authData.user.email}</span>
-          <form action={signOutAction}><button className="button button-secondary" type="submit">Sign out</button></form>
-        </div>
-      </header>
-
       <section className="dashboard-main">
         <div className="dashboard-title-row">
           <div>
@@ -201,10 +187,10 @@ export default async function DashboardPage({
         ) : (
           <>
             <div className="dashboard-metrics">
-              <div className="metric-card"><span>Total shipments</span><strong>{shipmentCount.toLocaleString("en-US")}</strong><small>All records visible to your workspaces</small></div>
-              <div className="metric-card"><span>Documents stored</span><strong>{documentCount.toLocaleString("en-US")}</strong><small>Latest 20 documents shown below</small></div>
-              <div className="metric-card"><span>Awaiting approval</span><strong>{reviewCount.toLocaleString("en-US")}</strong><small>Documents awaiting an operator decision</small></div>
-              <div className="metric-card"><span>Discrepancies detected</span><strong>{discrepancyCount === null ? "—" : discrepancyCount.toLocaleString("en-US")}</strong><small>Persisted cross-document review signals</small></div>
+              <Link className="metric-card metric-card-link" href="#shipment-register"><span>Total Shipments</span><strong>{shipmentCount.toLocaleString("en-US")}</strong><small>All records visible to your workspaces</small></Link>
+              <Link className="metric-card metric-card-link" href="#document-register"><span>Documents Stored</span><strong>{documentCount.toLocaleString("en-US")}</strong><small>Latest 20 documents shown below</small></Link>
+              <Link className="metric-card metric-card-link" href="/workspace/queue"><span>Awaiting Approval</span><strong>{reviewCount.toLocaleString("en-US")}</strong><small>Open the review queue →</small></Link>
+              <Link className="metric-card metric-card-link" href="/workspace/protection"><span>Discrepancies Detected</span><strong>{discrepancyCount === null ? "—" : discrepancyCount.toLocaleString("en-US")}</strong><small>Open trade protection →</small></Link>
             </div>
             <div id="shipment-records">
             <DashboardClient
