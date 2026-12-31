@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 
 type DocumentId = "bl" | "invoice" | "packing";
@@ -99,6 +99,13 @@ const emailCopy: Record<Language, (expected: string, route: string) => string> =
     "Asunto: Verificación de los documentos del envío | GLOBAL-OCEAN-0148\n\nHola:\n\nAntes de modificar cualquier documento, comprueben los siguientes datos de ejemplo de la ruta " + route + " con los registros originales.\n\n1. Número de contenedor: el conocimiento de embarque muestra MSKU9048215. El dígito de control indicado es 5; el cálculo ISO 6346 devuelve " + expected + ". Verifiquen el identificador impreso del contenedor.\n2. Peso bruto: el conocimiento de embarque indica 18.450,00 KG y la lista de empaque indica 18.570,00 KG. Confirmen el peso bruto correcto y envíen documentos fuente revisados si corresponde.\n\nEsta solicitud no modifica ningún documento. Confirmen los valores originales correctos.\n\nGracias,\nEquipo de Operaciones\n\nTexto de ejemplo ilustrativo."
 };
 
+const chatCopy: Record<Language, (route: string, expected: string) => string> = {
+  en: (route, expected) => "Hi, could you please verify the sample shipment on " + route + "?\\n\\n• Container: MSKU9048215 (supplied digit 5, calculated " + expected + ")\\n• Gross weight: B/L 18,450 KG vs Packing List 18,570 KG\\n\\nPlease confirm the authoritative values and share revised source documents if needed. Nothing has been changed.",
+  ms: (route, expected) => "Salam, boleh sahkan penghantaran sampel bagi laluan " + route + "?\\n\\n• Kontena: MSKU9048215 (digit diberi 5, pengiraan " + expected + ")\\n• Berat kasar: B/L 18,450 KG berbanding Senarai Pembungkusan 18,570 KG\\n\\nSila sahkan nilai yang betul dan kongsi dokumen sumber yang dikemas kini jika perlu. Tiada dokumen diubah.",
+  zh: (route, expected) => "您好，请核实 " + route + " 的示例货运资料。\\n\\n• 集装箱：MSKU9048215（提供校验位 5，计算结果 " + expected + "）\\n• 毛重：提单 18,450 KG，装箱单 18,570 KG\\n\\n请确认正确数值，并在需要时提供修订后的原始文件。文件尚未更改。",
+  es: (route, expected) => "Hola, ¿podrían verificar el envío de muestra en la ruta " + route + "?\\n\\n• Contenedor: MSKU9048215 (dígito indicado 5, calculado " + expected + ")\\n• Peso bruto: B/L 18.450 KG frente a lista de empaque 18.570 KG\\n\\nConfirmen los valores correctos y compartan documentos fuente revisados si hace falta. No se ha modificado ningún documento."
+};
+
 export function PublicReviewWorkbench() {
   const [selectedDocument, setSelectedDocument] = useState<DocumentId>("bl");
   const [selectedFinding, setSelectedFinding] = useState("container");
@@ -107,8 +114,13 @@ export function PublicReviewWorkbench() {
   const [language, setLanguage] = useState<Language>("en");
   const [routeId, setRouteId] = useState<(typeof routeOptions)[number]["id"]>("asia-europe");
   const [mobilePane, setMobilePane] = useState<Pane>("source");
-  const [acknowledged, setAcknowledged] = useState(false);
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [resolvedFindingIds, setResolvedFindingIds] = useState<string[]>([]);
+  const [commitGateUnlocked, setCommitGateUnlocked] = useState(false);
+  const [gateMessage, setGateMessage] = useState("");
+  const [emailCopyState, setEmailCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [chatCopyState, setChatCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [shareCopyState, setShareCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const workbenchRef = useRef<HTMLDivElement>(null);
 
   const containerCheck = useMemo(() => validateISO6346ContainerNumber("MSKU9048215"), []);
   const selectedSource = documents.find((document) => document.id === selectedDocument) ?? documents[0];
@@ -116,7 +128,11 @@ export function PublicReviewWorkbench() {
   const routeLabel = routeOptions.find((route) => route.id === routeId)?.label ?? routeOptions[0].label;
   const routeEmailLabel = routeLabel.replace(" → ", " to ");
   const correctionText = emailCopy[language](expectedDigit, routeEmailLabel);
+  const shortMessage = chatCopy[language](routeEmailLabel, expectedDigit);
   const weightDifference = 18570 - 18450;
+  const activeFindings = findings.filter((item) => item.id !== "confidence");
+  const unresolvedCount = activeFindings.filter((item) => !resolvedFindingIds.includes(item.id)).length;
+  const allFlagsResolved = unresolvedCount === 0;
   const sourceLines = selectedSource.excerpt.split("\n");
 
   function chooseFinding(id: string) {
@@ -126,27 +142,116 @@ export function PublicReviewWorkbench() {
     setSelectedDocument(next.docId);
     setActiveEvidenceLine(next.evidenceLine);
     setExplained(false);
-    setCopyState("idle");
+    setEmailCopyState("idle");
+    setChatCopyState("idle");
     setMobilePane("source");
   }
 
   function chooseDocument(id: DocumentId) {
     setSelectedDocument(id);
     setActiveEvidenceLine(null);
-    setCopyState("idle");
+    setEmailCopyState("idle");
+    setChatCopyState("idle");
   }
 
   async function copyCorrection() {
     try {
       await navigator.clipboard.writeText(correctionText);
-      setCopyState("copied");
+      setEmailCopyState("copied");
     } catch {
-      setCopyState("failed");
+      setEmailCopyState("failed");
     }
   }
 
+  async function copyChatMessage() {
+    try {
+      await navigator.clipboard.writeText(shortMessage);
+      setChatCopyState("copied");
+    } catch {
+      setChatCopyState("failed");
+    }
+  }
+
+  async function copyVerificationLink() {
+    const snapshot = {
+      version: 1,
+      packet: "GLOBAL-OCEAN-0148",
+      route: routeId,
+      flags: [
+        { code: "CONTAINER_CHECK_DIGIT", severity: "red" },
+        { code: "CROSS_DOCUMENT_GROSS", severity: "amber" }
+      ]
+    };
+    try {
+      const encoded = btoa(JSON.stringify(snapshot));
+      const url = window.location.origin + "/verify?packet=" + encodeURIComponent(encoded);
+      await navigator.clipboard.writeText(url);
+      setShareCopyState("copied");
+    } catch {
+      setShareCopyState("failed");
+    }
+  }
+
+  function acknowledgeSelected() {
+    if (!activeFindings.some((item) => item.id === selectedFinding)) return;
+    setResolvedFindingIds((current) => current.includes(selectedFinding) ? current : [...current, selectedFinding]);
+    setCommitGateUnlocked(false);
+    setGateMessage("The selected sample flag is acknowledged in this browser.");
+  }
+
+  function unlockCommitGate() {
+    if (!allFlagsResolved) {
+      setGateMessage("Resolve both active sample flags before unlocking the sample gate.");
+      return;
+    }
+    setCommitGateUnlocked(true);
+    setGateMessage("Sample gate unlocked. This does not approve or write a production shipment.");
+  }
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      if (!workbenchRef.current?.contains(document.activeElement) && document.activeElement !== document.body) return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "j" || key === "k") {
+        event.preventDefault();
+        const currentIndex = activeFindings.findIndex((item) => item.id === selectedFinding);
+        const nextIndex = key === "j"
+          ? (currentIndex + 1 + activeFindings.length) % activeFindings.length
+          : (currentIndex - 1 + activeFindings.length) % activeFindings.length;
+        const next = activeFindings[nextIndex];
+        setSelectedFinding(next.id);
+        setSelectedDocument(next.docId);
+        setActiveEvidenceLine(next.evidenceLine);
+        setExplained(false);
+        setMobilePane("source");
+      } else if (key === "a") {
+        if (!activeFindings.some((item) => item.id === selectedFinding)) return;
+        event.preventDefault();
+        setResolvedFindingIds((current) => current.includes(selectedFinding) ? current : [...current, selectedFinding]);
+        setCommitGateUnlocked(false);
+        setGateMessage("The selected sample flag is acknowledged in this browser.");
+      } else if (key === "c") {
+        event.preventDefault();
+        void navigator.clipboard.writeText(shortMessage).then(() => setChatCopyState("copied")).catch(() => setChatCopyState("failed"));
+      } else if (key === "enter") {
+        event.preventDefault();
+        if (allFlagsResolved) {
+          setCommitGateUnlocked(true);
+          setGateMessage("Sample gate unlocked. This does not approve or write a production shipment.");
+        } else {
+          setGateMessage("Resolve both active sample flags before unlocking the sample gate.");
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedFinding, resolvedFindingIds, allFlagsResolved, shortMessage]);
+
   return (
-    <div className="kr-workbench" aria-label="Interactive illustrative global freight document review">
+    <div className="kr-workbench" ref={workbenchRef} tabIndex={0} aria-label="Interactive illustrative global freight document review">
       <div className="kr-passport-bar">
         <div className="kr-passport-main">
           <span className="kr-label">GLOBAL SAMPLE PACKET</span>
