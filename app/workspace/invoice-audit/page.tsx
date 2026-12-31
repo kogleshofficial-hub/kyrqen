@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signOutAction } from "@/app/actions";
 import CarrierInvoiceAuditWorkbench from "@/components/CarrierInvoiceAuditWorkbench";
@@ -29,11 +28,7 @@ export default async function CarrierInvoiceAuditPage() {
   if (organizationError) {
     return (
       <main className="dashboard-shell">
-        <header className="dashboard-header">
-          <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
-          <Link className="button button-secondary" href="/dashboard">Operations overview</Link>
-        </header>
-        <section className="dashboard-main"><div className="dashboard-alert" role="alert">Workspace access could not be loaded. Refresh the page or check workspace membership.</div></section>
+<section className="dashboard-main"><div className="dashboard-alert" role="alert">Workspace access could not be loaded. Refresh the page or check workspace membership.</div></section>
       </main>
     );
   }
@@ -67,22 +62,7 @@ export default async function CarrierInvoiceAuditPage() {
 
   return (
     <main className="dashboard-shell">
-      <header className="dashboard-header">
-        <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
-        <nav className="ops-header-nav" aria-label="Workspace navigation">
-          <Link href="/workspace/queue">Triage queue</Link>
-          <Link href="/workspace/protection">Financial protection</Link>
-          <Link className="is-current" href="/workspace/invoice-audit">Invoice audit</Link>
-          <Link href="/workspace/supplier-risk">Supplier signals</Link>
-          <Link href="/workspace/integrations">Integrations</Link>
-          <Link href="/dashboard">Operations overview</Link>
-        </nav>
-        <div className="dashboard-user">
-          <span>{authData.user.email}</span>
-          <form action={signOutAction}><button className="button button-secondary" type="submit">Sign out</button></form>
-        </div>
-      </header>
-      <section className="dashboard-main protection-main">
+<section className="dashboard-main protection-main">
         {queryError ? (
           <div className="dashboard-alert" role="alert">Charge, shipment or document evidence could not be loaded completely. No invoice comparison is available. Refresh or check workspace access.</div>
         ) : null}
