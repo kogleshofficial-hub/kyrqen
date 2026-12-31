@@ -12,7 +12,7 @@ import { runBrowserPdfOcr } from "@/lib/extraction/browserOcr";
 type CheckState =
   | { status: "idle" }
   | { status: "working"; message: string }
-  | { status: "done"; documents: LocalFreightDocument[]; flags: FreightRuleFlag[]; engineVersion: string }
+  | { status: "done"; documents: LocalFreightDocument[]; flags: FreightRuleFlag[]; engineVersion: string; pagesWithText: number; totalPages: number }
   | { status: "error"; message: string };
 
 type PresetId = "ocean" | "air" | "container";
@@ -194,8 +194,12 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
     try {
       const documents = await extractLocalDocuments(usable, ocrEnabled, (message) => setState({ status: "working", message }));
       const result = analyzeFreightPacket(documents);
+      const pagesWithText = documents.reduce((total, document) => (
+        total + document.pages.filter((page) => page.lines.some((line) => line.text.trim().length > 0)).length
+      ), 0);
+      const totalPages = documents.reduce((total, document) => total + document.pages.length, 0);
       setSelectedFlagId(result.flags[0]?.id ?? null);
-      setState({ status: "done", documents, flags: result.flags, engineVersion: result.version });
+      setState({ status: "done", documents, flags: result.flags, engineVersion: result.version, pagesWithText, totalPages });
       if (inputRef.current) inputRef.current.value = "";
     } catch (error) {
       setState({
@@ -209,7 +213,11 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
     const documents = samplePackets[id];
     const result = analyzeFreightPacket(documents);
     setSelectedFlagId(result.flags[0]?.id ?? null);
-    setState({ status: "done", documents, flags: result.flags, engineVersion: result.version });
+    const pagesWithText = documents.reduce((total, document) => (
+      total + document.pages.filter((page) => page.lines.some((line) => line.text.trim().length > 0)).length
+    ), 0);
+    const totalPages = documents.reduce((total, document) => total + document.pages.length, 0);
+    setState({ status: "done", documents, flags: result.flags, engineVersion: result.version, pagesWithText, totalPages });
   }
 
   function onFilesChanged(event: ChangeEvent<HTMLInputElement>) {
@@ -283,9 +291,14 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
       {state.status === "done" ? (
         <div className="kr-local-results" aria-live="polite">
           <div className="kr-local-result-heading">
-            <div><span className="kr-local-kicker">LOCAL RULE ENGINE · v{state.engineVersion}</span><strong>{state.flags.length ? state.flags.length + " findings need review" : "No flags detected by the available checks"}</strong></div>
-            <span className={state.flags.length ? "kr-local-status is-review" : "kr-local-status is-clear"}>{state.flags.length ? "REVIEW" : "CLEAR"}</span>
+            <div><span className="kr-local-kicker">LOCAL RULE ENGINE · v{state.engineVersion}</span><strong>{state.flags.length ? state.flags.length + " findings need review" : state.pagesWithText === 0 ? "No selectable text found in these PDFs" : "No configured rules flagged the extracted text"}</strong></div>
+            <span className={state.flags.length || state.pagesWithText === 0 ? "kr-local-status is-review" : "kr-local-status is-clear"}>{state.flags.length ? "REVIEW" : state.pagesWithText === 0 ? "TEXT NEEDED" : "NO FLAGS"}</span>
           </div>
+          {state.pagesWithText === 0 ? (
+            <p className="kr-local-state is-error" role="alert">No readable text was extracted. Enable local OCR for scanned pages or verify the original PDF manually. This packet cannot be marked clear.</p>
+          ) : state.pagesWithText < state.totalPages ? (
+            <p className="kr-local-state" role="status">Readable text was found on {state.pagesWithText} of {state.totalPages} pages. Check the remaining pages manually or enable local OCR.</p>
+          ) : null}
           <div className="kr-local-result-grid">
             <div className="kr-local-flag-list">
               {state.flags.map((flag) => (
@@ -313,7 +326,7 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
               ) : (
                 <p>The local rule engine did not find a mismatch in the available source text.</p>
               )}
-              <p className="kr-local-footnote">A clear result means no configured rule fired on the extracted text. It is not customs clearance, a dangerous-goods classification or proof that the source document is genuine.</p>
+              <p className="kr-local-footnote">No flags means no configured rule fired on the readable text. It is not customs clearance, a dangerous-goods classification or proof that the source document is genuine. Blank or image-only pages still require manual inspection or local OCR.</p>
             </div>
           </div>
         </div>
