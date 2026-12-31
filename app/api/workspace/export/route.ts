@@ -7,7 +7,7 @@ export async function GET() {
   const supabase = await createClient();
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError || !auth.user) return NextResponse.json({ error: "Sign in to export workspace data." }, { status: 401 });
-  const { data: organizations, error: orgError } = await supabase.from("organizations").select("*").order("created_at", { ascending: true });
+  const { data: organizations, error: orgError } = await supabase.from("organizations").select("id, name, slug, created_at").order("created_at", { ascending: true });
   if (orgError) return NextResponse.json({ error: "Workspace data could not be loaded." }, { status: 500 });
   const ids = (organizations ?? []).map(row => row.id);
   if (!ids.length) return NextResponse.json({ exportedAt: new Date().toISOString(), organizations: [], shipments: [], documents: [] });
