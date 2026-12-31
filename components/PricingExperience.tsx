@@ -180,7 +180,7 @@ export default function PricingExperience() {
             <p className="kr-plan-annual">{plan.note}</p>
             {plan.featured ? (
               <div className="kr-cost-anchor">
-                About ${(growthPrice / 300).toFixed(2)} per included packet at the selected rate · 300 cloud packets/month included, then $0.15/packet. Browser-local checks are not counted.
+                {annual ? "Under $0.10" : "$0.13"} per included cloud packet · 300 packets/month included, then $0.15/packet. Browser-local checks are not counted.
               </div>
             ) : null}
             <ul>{plan.items.map((feature) => <li key={feature}>{feature}</li>)}</ul>
@@ -239,7 +239,7 @@ export default function PricingExperience() {
         <div className="kr-roi-results kr-roi-results-impact">
           <div>
             <span>HOURS SAVED PER MONTH</span>
-            <strong>{number(estimate.hoursReleased, 1)} hrs / mo</strong>
+            <strong>{displayedHoursReleased} hrs / mo</strong>
             <small>{workWeekNote}</small>
           </div>
           <div>
@@ -254,7 +254,7 @@ export default function PricingExperience() {
           </div>
         </div>
 
-        <div className={"kr-roi-total " + (estimate.netModeledValue >= 0 ? "kr-roi-total-positive" : "kr-roi-total-neutral")}>
+        <div className={"kr-roi-total " + (netSavings >= 0 ? "kr-roi-total-positive" : "kr-roi-total-neutral")}>
           <div>
             <span className="kr-label">{estimate.netModeledValue >= 0 ? "NET MONTHLY SAVINGS · ILLUSTRATIVE" : "NET MONTHLY VALUE · ILLUSTRATIVE"}</span>
             <strong>{netSavings >= 0 ? "+" : "−"}{currency(Math.abs(netSavings))} / month</strong>
