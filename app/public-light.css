@@ -261,3 +261,9 @@
 .review-export-actions a:hover{border-color:#64748b;background:#f8fafc}
 .review-export-note{margin:12px 0 0;color:#475569;font-size:10px;line-height:1.65}
 @media(max-width:680px){.review-export-actions{display:grid;grid-template-columns:1fr}.review-export-actions a{width:100%}}
+
+
+/* Keep the raised Growth card fully visible and readable. */
+.kr-pricing-page .kr-pricing-grid { padding-top: 28px; overflow: visible; }
+.kr-pricing-page .kr-plan-card.is-featured { background: #F8FAFC !important; color: #0F172A !important; }
+.kr-pricing-page .kr-plan-card.is-featured li { color: #0F172A !important; }

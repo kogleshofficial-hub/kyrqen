@@ -1250,3 +1250,9 @@ body{background:var(--app-canvas);color:var(--app-ink)}
     margin: 56px 0 0;
   }
 }
+
+
+/* Keep the sign-in and sign-up card text readable on white. */
+.auth-shell .auth-brand,
+.auth-shell .auth-brand > span:not(.brand-symbol),
+.auth-shell .auth-card h1 { color: #0F172A !important; }
