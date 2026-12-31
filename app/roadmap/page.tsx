@@ -85,7 +85,7 @@ export default function RoadmapPage() {
           <nav aria-label="Footer navigation">
             <Link href="/">Home</Link><Link href="/pricing">Pricing</Link><Link href="/security">Security</Link><Link href="/docs">Documentation</Link><Link href="/changelog">Changelog</Link><Link href="/contact">Contact</Link>
           </nav>
-          <span className="kr-copyright">© {new Date().getFullYear()} Kyrqen</span>
+          <span className="kr-copyright">© 2027 Kyrqen</span>
         </div>
       </footer>
     </main>
