@@ -246,14 +246,7 @@ export default async function ShipmentEvidenceReviewPage({
 
   return (
     <main className="dashboard-shell">
-      <header className="dashboard-header">
-        <Link className="wordmark" href="/"><span className="brand-symbol">K</span><span>kyrqen</span></Link>
-        <div className="dashboard-user">
-          <Link className="button button-secondary" href="/dashboard">Back to operations</Link>
-          <span>{authData.user.email}</span>
-        </div>
-      </header>
-      <section className="review-page-main">
+<section className="review-page-main">
         <div className="review-breadcrumb"><Link href="/dashboard">Operations</Link><span>/</span><span>Shipment review</span></div>
         <div className="review-page-heading">
           <div>
