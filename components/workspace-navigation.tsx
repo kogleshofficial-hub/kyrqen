@@ -17,7 +17,7 @@ const destinations = [
   { label: "Needs Review", href: "/workspace/queue", description: "Files where Kyrqen spotted a container, weight, or date mistake that needs your eye." },
   { label: "Approved Files", href: "/workspace/vault", description: "Shipments you have already checked and approved. Download CSV or JSON here." },
   { label: "Extra Checks", href: "/workspace/invoice-audit", description: "Check carrier invoices for overcharges, review L/C terms, or view past supplier errors." },
-  { label: "Settings & Account", href: "/workspace/settings", description: "Update your name, company info, default weight unit, and workspace rules." }
+  { label: "Settings & Account", href: "/dashboard/settings", description: "Update your name, company info, default weight unit, and workspace rules." }
 ];
 
 const extraCheckLinks = [
@@ -190,7 +190,7 @@ export default function WorkspaceNavigation() {
               <div className="sidebar-sublinks">
                 {extraCheckLinks.map((item) => <Link className={isActive(pathname, item.href) ? "sidebar-sublink is-active" : "sidebar-sublink"} href={item.href} key={item.href} onClick={() => setMobileOpen(false)}>{item.label}</Link>)}
               </div>
-              <Link className={isActive(pathname, "/workspace/settings") ? "sidebar-link is-active" : "sidebar-link"} href="/workspace/settings" onClick={() => setMobileOpen(false)}>
+              <Link className={isActive(pathname, "/dashboard/settings") || isActive(pathname, "/workspace/settings") ? "sidebar-link is-active" : "sidebar-link"} href="/dashboard/settings" onClick={() => setMobileOpen(false)}>
                 <span className="sidebar-link-dot" aria-hidden="true" /><span>Settings &amp; Account</span>
                 <span className="sidebar-info" title={destinations[4].description} aria-label={destinations[4].description} tabIndex={0}>!</span>
               </Link>
