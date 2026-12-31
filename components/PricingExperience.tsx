@@ -156,7 +156,7 @@ export default function PricingExperience() {
           <div className="kr-billing-toggle" role="group" aria-label="Choose pricing display">
             <button type="button" className={!annual ? "is-active" : ""} aria-pressed={!annual} onClick={() => setAnnual(false)}>Monthly Standard</button>
             <button type="button" className={annual ? "is-active" : ""} aria-pressed={annual} onClick={() => setAnnual(true)}>
-              Annual / Beta Founder Lock-In <span>Save up to 30%</span>
+              Annual / Beta Founder Lock-In <span>Save about 30%</span>
             </button>
           </div>
           <small>Annual comparison: Growth is 29% below Monthly Standard; Multi-Branch &amp; Broker Pro is 25% below Monthly Standard. The $99 and $299 figures are reference price anchors, not previously billed Kyrqen subscriptions.</small>
@@ -180,7 +180,7 @@ export default function PricingExperience() {
             <p className="kr-plan-annual">{plan.note}</p>
             {plan.featured ? (
               <div className="kr-cost-anchor">
-                Less than ${(growthPrice / 300).toFixed(2)} per included shipment packet · 300 packets/month included, then $0.25/packet.
+                About ${(growthPrice / 300).toFixed(2)} per included packet at the selected rate · 300 packets/month included, then $0.25/packet.
               </div>
             ) : null}
             <ul>{plan.items.map((feature) => <li key={feature}>{feature}</li>)}</ul>
