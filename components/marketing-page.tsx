@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { PublicSiteHeader, PublicSiteFooter } from "@/components/PublicSiteChrome";
+import { PublicSiteHeader } from "@/components/PublicSiteHeader";
+import { PublicSiteFooter } from "@/components/PublicSiteFooter";
 
 export function MarketingPage({ eyebrow, title, description, children }: {
   eyebrow: string;
