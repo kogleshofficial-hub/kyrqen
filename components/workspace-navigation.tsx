@@ -84,7 +84,7 @@ export default function WorkspaceNavigation() {
         if (!controller.signal.aborted) setContextLoading(false);
       });
     return () => controller.abort();
-  }, [isWorkspace]);
+  }, [isWorkspace, pathname, copilotOpen]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
