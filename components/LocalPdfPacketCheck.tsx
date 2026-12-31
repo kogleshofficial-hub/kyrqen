@@ -143,7 +143,7 @@ const samplePackets: Record<PresetId, LocalFreightDocument[]> = {
       kind: "air_waybill",
       pages: [{ pageNumber: 1, width: 612, height: 792, lines: [
         { text: "MASTER AIR WAYBILL", lineNumber: 1, y: 42 },
-        { text: "AWB NUMBER: 123-12345670", lineNumber: 8, y: 180 }
+        { text: "AWB NUMBER: 123-12345675", lineNumber: 8, y: 180 }
       ] }]
     },
     {
