@@ -446,7 +446,7 @@ export default function KyrqenCopilotDrawer({
 
         <div className="mx-4 mb-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <div className="flex items-center justify-between gap-3">
-            <div><strong className="text-xs text-slate-800">AI settings</strong><p className="mt-0.5 text-[11px] text-slate-500">Cloud answers use a free text provider. Local answers run on your device.</p></div>
+            <div><strong className="text-xs text-slate-800">AI settings</strong><p className="mt-0.5 text-[11px] text-slate-500">Cloud answers use your configured free-tier provider. Local answers run on this device.</p></div>
             <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
               <input type="checkbox" checked={localMode} disabled={localBusy} onChange={(event) => {
                 if (event.target.checked) void enableLocalMode();
