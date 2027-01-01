@@ -174,7 +174,7 @@ function incotermFacts(text: string, source: string): Array<Record<string, unkno
     return {
       sourceFile: source,
       incoterm: term, rule: INCOTERMS[term], freightPaymentTermsFound: payments,
-      possiblePaymentConflict,
+      possiblePaymentConflict: possibleConflict,
       source: "Incoterms 2020 summary. Confirm the named place, contract wording and actual carrier booking."
     };
   });
