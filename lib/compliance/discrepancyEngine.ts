@@ -187,7 +187,9 @@ function makePairFinding(
  */
 export function runShipmentDiscrepancyAudit(
   documents: DiscrepancyDocument[],
-  tolerancePercent = 0.5
+  tolerancePercent = 0.5,
+  strictWeightCheck = true,
+  incotermsCheck = true
 ): ShipmentDiscrepancy[] {
   const findings: ShipmentDiscrepancy[] = [];
   const validDocuments = documents.filter((doc) => doc.extracted_data && typeof doc.extracted_data === "object");
@@ -197,7 +199,7 @@ export function runShipmentDiscrepancyAudit(
     const gross = weightInKg(data.gross_weight, data.weight_unit);
     const net = weightInKg(data.net_weight, data.net_weight_unit ?? data.weight_unit);
 
-    if (gross !== null && net !== null && net > gross) {
+    if (strictWeightCheck && gross !== null && net !== null && net > gross) {
       findings.push({
         rule_code: "NET_WEIGHT_EXCEEDS_GROSS",
         field_key: "net_weight",
@@ -278,6 +280,7 @@ export function runShipmentDiscrepancyAudit(
 
         for (const field of fields) {
           const isWeight = field.key.endsWith("weight");
+          if (isWeight && !strictWeightCheck) continue;
           const leftUnitValue = field.key === "net_weight"
             ? leftData.net_weight_unit ?? leftData.weight_unit
             : leftData.weight_unit;
@@ -378,14 +381,14 @@ export function runShipmentDiscrepancyAudit(
     const leftData = leftDoc.extracted_data ?? {};
     const leftCurrency = normalizedCurrency(leftData.declared_currency);
     const leftAmount = numericValue(leftData.declared_value);
-    const leftIncoterm = incotermCode(leftData);
+    const leftIncoterm = incotermsCheck ? incotermCode(leftData) : null;
     for (let rightIndex = leftIndex + 1; rightIndex < comparableDocuments.length; rightIndex += 1) {
       const rightDoc = comparableDocuments[rightIndex];
       if (leftDoc.document_type === rightDoc.document_type) continue;
       const rightData = rightDoc.extracted_data ?? {};
       const rightCurrency = normalizedCurrency(rightData.declared_currency);
       const rightAmount = numericValue(rightData.declared_value);
-      const rightIncoterm = incotermCode(rightData);
+      const rightIncoterm = incotermsCheck ? incotermCode(rightData) : null;
 
       if (leftCurrency && rightCurrency && leftCurrency !== rightCurrency) {
         findings.push(makePairFinding(
@@ -449,7 +452,7 @@ export function runShipmentDiscrepancyAudit(
   const billOfLadingDocs = validDocuments.filter((doc) => doc.document_type === "bill_of_lading");
   const invoiceDocs = validDocuments.filter((doc) => doc.document_type === "commercial_invoice");
 
-  for (const billDoc of billOfLadingDocs) {
+  if (incotermsCheck) for (const billDoc of billOfLadingDocs) {
     const billTerms = String(billDoc.extracted_data?.freight_payment_terms ?? "").toLowerCase();
     if (!["collect", "freight collect"].includes(billTerms)) continue;
 

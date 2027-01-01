@@ -19,7 +19,7 @@ function deterministicAnswer(prompt: string, docs: WorkspaceDoc[], totals: { shi
     const result = validateIataAirWaybillNumber(value);
     return result.formatValid ? value + ": " + (result.valid ? "Mod-7 check digit matches" : "Mod-7 check digit does not match") + ". Supplied digit " + result.suppliedCheckDigit + "; expected digit " + result.expectedCheckDigit + "." : value + ": format needs a manual check.";
   }).join("\n");
-  const weightMatch = prompt.match(/gross(?:\\s+weight)?\\s*[:=]?\\s*([\\d,.]+)\\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\\b[\\s,;|\\/-]{0,24}net(?:\\s+weight)?\\s*[:=]?\\s*([\\d,.]+)\\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\\b/i);
+  const weightMatch = prompt.match(/gross(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b[\s,;|\/-]{0,24}net(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b/i);
   if (weightMatch) {
     const toKg = (value: number, unit: string) => /^(lb|lbs)$/i.test(unit) ? value * 0.45359237 : /^(mt|t|tonne|tonnes)$/i.test(unit) ? value * 1000 : value;
     const gross = toKg(Number(weightMatch[1].replace(/,/g, "")), weightMatch[2]);
@@ -34,28 +34,42 @@ function deterministicAnswer(prompt: string, docs: WorkspaceDoc[], totals: { shi
   if (/fob|cif|incoterm/.test(lower)) return "FOB means the seller delivers the goods on board the vessel at the named port of shipment. Under CIF, the seller also arranges and pays the cost and insurance to the named destination port. Risk usually passes to the buyer when goods are on board in both cases. Check the exact rule, named port and contract year.";
   if (/weight|gross|net|vgm/.test(lower)) return "I can compare weights when you provide the values and units, for example: gross 12,400 kg, net 11,900 kg, VGM 15,200 kg. I will convert them to kilograms first. I will not fill in missing values.";
   if (/whatsapp|wechat|message|supplier/.test(lower)) return "I can draft a short correction note from the latest pending file. Check the file name and flagged fields first. The note is a draft only and is not sent.";
-  return "I checked the latest workspace snapshot: " + totals.shipments + " shipment(s), " + totals.documents + " document(s), and " + totals.pending + " waiting for review. Ask about a listed file, paste a full container or Master AWB number, or provide weight values with units. I will show the checks I can confirm and mark anything else for manual review.";
+  const relevantFiles = docs.slice(0, 5).map(document => {
+    const missing = document.missing_fields?.length ? document.missing_fields.join(", ") : "no missing fields recorded";
+    return document.file_name + " (" + document.extraction_review_status + "; " + missing + ")";
+  });
+  return "I cannot confirm this from the current workspace records yet. Your question was: " + prompt
+    + "\n\nWorkspace: " + totals.shipments + " shipments, " + totals.documents + " recent documents, " + totals.pending + " pending reviews."
+    + (relevantFiles.length ? "\n\nRecent files: " + relevantFiles.join("; ") : "\n\nThere are no recent files in the workspace snapshot.")
+    + "\n\nPlease share the file name, shipment reference or source values you want me to check. I will not fill in missing facts.";
 }
 
 export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError || !auth.user) return NextResponse.json({ error: "Sign in to use Kyrqen Helper." }, { status: 401 });
-  let body: { prompt?: unknown };
-  try { body = await request.json(); } catch { return NextResponse.json({ error: "Send a valid question." }, { status: 400 }); }
+  let parsed: unknown;
+  try { parsed = await request.json(); } catch { return NextResponse.json({ error: "Send a valid question." }, { status: 400 }); }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return NextResponse.json({ error: "Send a valid question." }, { status: 400 });
+  }
+  const body = parsed as { prompt?: unknown };
   const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0, 2000) : "";
   if (!prompt) return NextResponse.json({ error: "Type a question first." }, { status: 400 });
   const { data: orgs } = await supabase.from("organizations").select("id, name").order("created_at", { ascending: true }).limit(10);
   const ids = (orgs ?? []).map(o => o.id);
   let docs: WorkspaceDoc[] = [];
   let shipments = 0;
+  let discrepancies = 0;
   if (ids.length) {
-    const [d, sh] = await Promise.all([
+    const [d, sh, findings] = await Promise.all([
       supabase.from("documents").select("file_name, extraction_review_status, missing_fields, processing_error, extracted_data").in("organization_id", ids).order("created_at", { ascending: false }).limit(30),
-      supabase.from("shipments").select("id", { count: "exact", head: true }).in("organization_id", ids)
+      supabase.from("shipments").select("id", { count: "exact", head: true }).in("organization_id", ids),
+      supabase.from("shipment_discrepancies").select("id", { count: "exact", head: true }).in("organization_id", ids).eq("status", "open")
     ]);
     docs = (d.data ?? []) as WorkspaceDoc[];
     shipments = sh.count ?? 0;
+    discrepancies = findings.count ?? 0;
   }
   const pending = docs.filter(d => d.extraction_review_status === "pending").length;
   const local = deterministicAnswer(prompt, docs, { shipments, documents: docs.length, pending });
@@ -63,7 +77,7 @@ export async function POST(request: Request) {
   const openRouterKey = process.env.OPENROUTER_API_KEY;
   const providerUrl = key ? "https://api.groq.com/openai/v1/chat/completions" : openRouterKey ? "https://openrouter.ai/api/v1/chat/completions" : "";
   const providerKey = key || openRouterKey;
-  if (!providerUrl || !providerKey) return NextResponse.json({ answer: local, source: "local-rules" });
+  if (!providerUrl || !providerKey) return NextResponse.json({ answer: local, source: "local-workspace-checks", note: "No AI service key is set. This reply uses live workspace records and exact local checks, not an AI model." }, { headers: { "Cache-Control": "private, no-store" } });
   try {
     const response = await fetch(providerUrl, {
       method: "POST",
@@ -73,18 +87,19 @@ export async function POST(request: Request) {
         temperature: 0.1,
         max_tokens: 500,
         messages: [
-          { role: "system", content: "You are Kyrqen Helper. Answer the user's exact question directly in simple everyday English. Never use corporate buzzwords or em dashes. Use the user's actual workspace files and numbers when relevant. Never invent facts. Deterministic freight checks supplied in the user context are authoritative. Keep human review and approval with the operator." },
-          { role: "user", content: "Question: " + prompt + "\n\nVerified local check result: " + local + "\n\nWorkspace: " + JSON.stringify({ workspace: orgs?.map(o => o.name), shipments, documents: docs.map(d => ({ file_name: d.file_name, status: d.extraction_review_status, missing_fields: d.missing_fields, extracted_data: d.extracted_data })), pending }) }
+          { role: "system", content: "You are Kyrqen Helper, a practical freight document assistant inside Kyrqen. Answer the user's exact question directly in simple, everyday English. Never use corporate buzzwords or em dashes. Keep answers clear, short and useful. Always use the VERIFIED_TOOL_FACTS and WORKSPACE_CONTEXT supplied in the user message. Never invent shipment numbers, files, rates, dates or missing values. If the workspace does not contain an answer, say what is missing and ask for the source detail. Treat deterministic check results as correct. Keep final review and approval with the human operator." },
+          { role: "user", content: "Question: " + prompt + "\n\nVERIFIED_TOOL_FACTS: " + local + "\n\nWORKSPACE_CONTEXT: " + JSON.stringify({ workspace: orgs?.map(o => o.name), shipments, openDiscrepancies: discrepancies, documents: docs.map(d => ({ file_name: d.file_name, status: d.extraction_review_status, missing_fields: d.missing_fields, processing_error: d.processing_error, extracted_data: d.extracted_data })), pending }) }
         ]
       }),
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(10000)
     });
     if (!response.ok) throw new Error("Provider unavailable");
     const result = await response.json();
     const answer = result.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) throw new Error("Empty answer");
-    return NextResponse.json({ answer: answer.trim(), source: "configured-provider" });
+    const safeAnswer = answer.trim().replace(/[—–]/g, "-");
+    return NextResponse.json({ answer: safeAnswer, source: "configured-provider" }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
-    return NextResponse.json({ answer: local, source: "local-rules", note: "The local checks answered this question because the optional text service was unavailable." });
+    return NextResponse.json({ answer: local, source: "local-workspace-checks", note: "The AI service was unavailable. This reply uses live workspace records and local checks." }, { headers: { "Cache-Control": "private, no-store" } });
   }
 }

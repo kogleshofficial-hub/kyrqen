@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ExtraChecksTabs from "@/components/ExtraChecksTabs";
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -42,7 +43,8 @@ export default async function SupplierRiskPage() {
   if (organizationError) {
     return (
       <main className="dashboard-shell">
-<section className="dashboard-main"><div className="dashboard-alert" role="alert">Workspace access could not be loaded. Refresh the page or check workspace membership.</div></section>
+<section className="dashboard-main">
+        <ExtraChecksTabs /><div className="dashboard-alert" role="alert">Workspace access could not be loaded. Refresh the page or check workspace membership.</div></section>
       </main>
     );
   }

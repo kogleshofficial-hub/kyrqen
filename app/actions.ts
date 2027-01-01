@@ -52,6 +52,22 @@ export async function createOrganizationAction(formData: FormData) {
 
 const DOCUMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+async function currentWeightRules(
+  supabase: Awaited<ReturnType<typeof createClient>>
+): Promise<{ tolerance: number; enabled: boolean; strictContainer: boolean; incoterms: boolean }> {
+  const { data } = await supabase.auth.getUser();
+  const preferences = data.user?.user_metadata?.kyrqen_preferences;
+  if (!preferences || typeof preferences !== "object") return { tolerance: 0.5, enabled: true, strictContainer: true, incoterms: true };
+  const settings = preferences as Record<string, unknown>;
+  const value = Number(settings.weightTolerance);
+  return {
+    tolerance: Number.isFinite(value) ? Math.min(5, Math.max(0, value)) : 0.5,
+    enabled: settings.strictWeight !== false,
+    strictContainer: settings.strictContainer !== false,
+    incoterms: settings.incoterms !== false
+  };
+}
+
 async function refreshShipmentDiscrepancies(
   supabase: Awaited<ReturnType<typeof createClient>>,
   organizationId: string,
@@ -69,6 +85,7 @@ async function refreshShipmentDiscrepancies(
     return false;
   }
 
+  const weightRules = await currentWeightRules(supabase);
   const findings = runShipmentDiscrepancyAudit(
     (linkedDocuments ?? []).map((document) => ({
       id: document.id,
@@ -76,7 +93,10 @@ async function refreshShipmentDiscrepancies(
       extracted_data: document.extracted_data && typeof document.extracted_data === "object"
         ? document.extracted_data as Record<string, unknown>
         : null
-    }))
+    })),
+    weightRules.tolerance,
+    weightRules.enabled,
+    weightRules.incoterms
   );
 
   const desiredKeys = new Set(findings.map((finding) => finding.rule_code + ":" + finding.field_key));
@@ -279,7 +299,8 @@ async function preflightDraftApproval(
     return candidateContainers.some((item) => item && containerKeys.has(item));
   };
   const samePacketDocuments = (pendingDocumentsResult.data ?? []).filter((item) => samePacket(item.extracted_data));
-  const siblingHasInvalidContainer = samePacketDocuments.some((item) => {
+  const weightRules = await currentWeightRules(supabase);
+  const siblingHasInvalidContainer = weightRules.strictContainer && samePacketDocuments.some((item) => {
     if (item.id === document.id) return false;
     const siblingExtraction = extractionObject(item.extracted_data);
     const identifiers = Array.isArray(siblingExtraction.container_numbers)
@@ -306,7 +327,7 @@ async function preflightDraftApproval(
       extracted_data: extraction
     }
   ];
-  const findings = runShipmentDiscrepancyAudit(auditDocuments);
+  const findings = runShipmentDiscrepancyAudit(auditDocuments, weightRules.tolerance, weightRules.enabled, weightRules.incoterms);
   const packetDocuments: ExtractedDoc[] = auditDocuments.map((item) => ({
     id: item.id,
     documentType: item.document_type,
@@ -315,7 +336,9 @@ async function preflightDraftApproval(
   const billOfLading = packetDocuments.find((item) => item.documentType === "bill_of_lading");
   const invoice = packetDocuments.find((item) => item.documentType === "commercial_invoice");
   const packingList = packetDocuments.find((item) => item.documentType === "packing_list");
-  const packetFindings = compareShipmentPacket(billOfLading ?? {}, invoice, packingList);
+  const packetFindings = compareShipmentPacket(billOfLading ?? {}, invoice, packingList)
+    .filter((finding) => weightRules.incoterms || finding.code !== "INCOTERM_FREIGHT_CONFLICT")
+    .filter((finding) => !["gross_weight", "net_weight"].includes(finding.field));
 
   return findings.some((finding) => finding.severity === "critical_review")
     || packetFindings.some((finding) => finding.severity === "critical")

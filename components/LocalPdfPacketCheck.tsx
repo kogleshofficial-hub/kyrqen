@@ -8,6 +8,7 @@ import {
   type PositionedPdfTextItem
 } from "@/lib/extraction/pdfEvidence";
 import { runBrowserPdfOcr } from "@/lib/extraction/browserOcr";
+import HelpTip from "@/components/HelpTip";
 
 type CheckState =
   | { status: "idle" }
@@ -246,7 +247,18 @@ async function extractLocalDocuments(files: File[], useOcr: boolean, onProgress:
 export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "workspace" }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
-  const [ocrEnabled, setOcrEnabled] = useState(false);
+  const [ocrEnabled, setOcrEnabled] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem("kyrqen-workspace-preferences");
+      if (saved) {
+        const preferences = JSON.parse(saved) as { localOcr?: unknown };
+        if (typeof preferences.localOcr === "boolean") return preferences.localOcr;
+      }
+    } catch {
+      // Use the safe local OCR default when saved settings cannot be read.
+    }
+    return true;
+  });
   const [state, setState] = useState<CheckState>({ status: "idle" });
   const [selectedFlagId, setSelectedFlagId] = useState<string | null>(null);
 
@@ -265,7 +277,19 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
     setState({ status: "working", message: "Starting local document check…" });
     try {
       const documents = await extractLocalDocuments(usable, ocrEnabled, (message) => setState({ status: "working", message }));
-      const result = analyzeFreightPacket(documents);
+      let savedPreferences: Record<string, unknown> = {};
+      try {
+        const rawPreferences = window.localStorage.getItem("kyrqen-workspace-preferences");
+        if (rawPreferences) savedPreferences = JSON.parse(rawPreferences) as Record<string, unknown>;
+      } catch {
+        savedPreferences = {};
+      }
+      const result = analyzeFreightPacket(documents, {
+        strictContainer: savedPreferences.strictContainer !== false,
+        strictWeight: savedPreferences.strictWeight !== false,
+        weightTolerancePercent: typeof savedPreferences.weightTolerance === "number" ? savedPreferences.weightTolerance : 0.5,
+        incoterms: savedPreferences.incoterms !== false
+      });
       const pagesWithText = documents.reduce((total, document) => (
         total + document.pages.filter((page) => page.lines.some((line) => line.text.trim().length > 0)).length
       ), 0);
@@ -318,7 +342,7 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
         <span aria-hidden="true">→</span>
         <div><b>2</b><strong>Review flags</strong></div>
         <span aria-hidden="true">→</span>
-        <div><b>3</b><strong>Approve &amp; send</strong></div>
+        <div><b>3</b><strong>Approve &amp; send</strong><HelpTip text="Confirm the numbers are right and lock this shipment record." /></div>
       </div>
 
       <div
@@ -336,7 +360,7 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
         <strong>Drop one or more shipment PDFs here</strong>
         <span>Bill of Lading · Commercial Invoice · Packing List · Air Waybill</span>
         <div className="kr-local-drop-actions">
-          <button type="button" onClick={() => inputRef.current?.click()}>Choose PDF files</button>
+          <button type="button" onClick={() => inputRef.current?.click()}>Choose PDF files</button><HelpTip text="Read your PDF in the browser and check container numbers, weights, and terms." />
           <span>or try a preset</span>
         </div>
         <input ref={inputRef} type="file" accept="application/pdf,.pdf" multiple onChange={onFilesChanged} hidden />
