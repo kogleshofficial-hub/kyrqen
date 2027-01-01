@@ -247,7 +247,18 @@ async function extractLocalDocuments(files: File[], useOcr: boolean, onProgress:
 export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "workspace" }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
-  const [ocrEnabled, setOcrEnabled] = useState(false);
+  const [ocrEnabled, setOcrEnabled] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem("kyrqen-workspace-preferences");
+      if (saved) {
+        const preferences = JSON.parse(saved) as { localOcr?: unknown };
+        if (typeof preferences.localOcr === "boolean") return preferences.localOcr;
+      }
+    } catch {
+      // Use the safe local OCR default when saved settings cannot be read.
+    }
+    return true;
+  });
   const [state, setState] = useState<CheckState>({ status: "idle" });
   const [selectedFlagId, setSelectedFlagId] = useState<string | null>(null);
 
