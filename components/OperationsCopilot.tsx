@@ -334,10 +334,13 @@ export default function OperationsCopilot({
 
   function submitPrompt(value: string) {
     const prompt = value.trim();
-    if (!prompt || !context || dailyUsed >= 15) return;
-    const nextCount = dailyUsed + 1;
+    const today = localToday();
+    const usedToday = dailyDate === today ? dailyUsed : 0;
+    if (!prompt || !context || usedToday >= 15) return;
+    const nextCount = usedToday + 1;
+    setDailyDate(today);
     setDailyUsed(nextCount);
-    window.localStorage.setItem("kyrqen-helper-date", dailyDate || new Date().toLocaleDateString("en-CA"));
+    window.localStorage.setItem("kyrqen-helper-date", today);
     window.localStorage.setItem("kyrqen-helper-count", String(nextCount));
     const sequence = messageSequence.current + 1;
     messageSequence.current = sequence;
