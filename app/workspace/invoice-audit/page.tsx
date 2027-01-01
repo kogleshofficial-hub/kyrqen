@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ExtraChecksTabs from "@/components/ExtraChecksTabs";
 import { redirect } from "next/navigation";
 import CarrierInvoiceAuditWorkbench from "@/components/CarrierInvoiceAuditWorkbench";
 import { createClient } from "@/lib/supabase/server";
@@ -27,7 +28,8 @@ export default async function CarrierInvoiceAuditPage() {
   if (organizationError) {
     return (
       <main className="dashboard-shell">
-<section className="dashboard-main"><div className="dashboard-alert" role="alert">Workspace access could not be loaded. Refresh the page or check workspace membership.</div></section>
+<section className="dashboard-main">
+        <ExtraChecksTabs /><div className="dashboard-alert" role="alert">Workspace access could not be loaded. Refresh the page or check workspace membership.</div></section>
       </main>
     );
   }
