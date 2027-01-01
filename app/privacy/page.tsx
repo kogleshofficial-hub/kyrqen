@@ -1,13 +1,63 @@
-import type {Metadata} from "next";
-import {MarketingPage} from "@/components/marketing-page";
-export const metadata:Metadata={title:"Privacy notice",description:"A beta-stage explanation of the information Kyrqen processes and its current data-handling boundaries."};
-export default function PrivacyPage(){return <MarketingPage eyebrow="Privacy" title="A practical notice for the Kyrqen beta." description="This notice describes categories of information handled by the current application. It is a product disclosure for an early beta and should be reviewed and completed by qualified counsel before production customer onboarding.">
- <div className="notice-panel"><p><strong>Important beta limitation.</strong> Kyrqen does not yet publish a complete retention schedule, formal subprocessors register or jurisdiction-specific privacy addendum. Do not upload confidential customer documents or personal data until your organization has authorized processing and completed its legal and vendor review.</p></div>
- <h2>Information the application handles</h2><ul><li><strong>Account information:</strong> email address and authentication/session information needed to provide sign-in.</li><li><strong>Organization information:</strong> workspace names, membership, roles and shipment references created by operators.</li><li><strong>Freight documents:</strong> PDF files uploaded by authorized users, together with SHA-256 fingerprints and file metadata.</li><li><strong>Extracted information:</strong> document fields, source-line evidence, discrepancy findings, review decisions and audit events.</li><li><strong>Operational information:</strong> application and security logs needed to operate and troubleshoot the service.</li></ul>
- <h2>Why information is processed</h2><p>Information is used to authenticate users, isolate organization workspaces, store source documents, extract freight fields, run deterministic validation, present discrepancies and record authorized review decisions.</p>
- <h2>Service providers and optional inference</h2><p>The application uses Supabase for authentication, database and private storage, and Vercel for hosting. If an organization configures an optional Groq or OpenRouter key, extracted PDF text may be sent to that provider for structured extraction. The original PDF bytes are not sent through the optional model-extraction path documented for this release.</p>
- <p>If a workspace owner adds a Groq or OpenRouter key, Kyrqen Helper may send the question and a limited workspace summary, including file names, review flags and extracted fields, to that provider. Without a provider key, the helper uses local rules and does not send the question to an outside text service.</p>
- <h2>Access and responsibility</h2><p>Workspace access is governed by authentication, organization membership, role checks and database policies. The organization that uploads a document is responsible for having the rights and authority to submit it for processing and for verifying extracted values against the original record.</p>
- <h2>Retention, deletion and requests</h2><p>A complete retention and deletion schedule, data-subject request workflow and contractual response timeframe have not yet been published for this beta. These must be agreed and documented before production processing of personal or commercially sensitive customer records.</p>
- <h2>Updates and contact</h2><p>This notice may change as the product and hosting configuration evolve. The public product repository is <a href="https://github.com/kogleshofficial-hub/kyrqen" target="_blank" rel="noopener noreferrer">GitHub : Kyrqen</a>. For a pilot discussion, use the <a href="/contact">contact page</a>.</p>
- </MarketingPage>}
+import type { Metadata } from "next";
+import { MarketingPage } from "@/components/marketing-page";
+
+export const metadata: Metadata = {
+  title: "Privacy notice",
+  description: "A clear beta-stage guide to the information Kyrqen handles and its current data limits."
+};
+
+const cardClass = "rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8";
+
+export default function PrivacyPage() {
+  return (
+    <MarketingPage
+      eyebrow="Privacy"
+      title="A practical privacy notice for the Kyrqen beta."
+      description="This notice explains the kinds of information the current app handles. It is written for an early beta and should be checked by a qualified lawyer before the app is used with production customer records."
+    >
+      <article className={cardClass}>
+        <h2 className="mb-3 text-lg font-semibold text-slate-900">Important beta limit</h2>
+        <p className="leading-relaxed text-slate-700"><strong>Do not upload confidential customer files or personal data yet.</strong> Kyrqen has not published a full data retention plan, a complete list of service providers or a local privacy addendum. Your organization should approve the use and complete its legal and supplier review first.</p>
+      </article>
+
+      <article className={cardClass}>
+        <h2 className="mb-3 text-lg font-semibold text-slate-900">Information the app handles</h2>
+        <ul className="list-disc space-y-2 pl-5 text-slate-700">
+          <li className="leading-relaxed"><strong>Account details:</strong> email address and sign-in information needed to provide account access.</li>
+          <li className="leading-relaxed"><strong>Organization details:</strong> workspace names, members, roles and shipment references created by users.</li>
+          <li className="leading-relaxed"><strong>Freight files:</strong> PDF files uploaded by approved users, along with SHA-256 fingerprints and file details.</li>
+          <li className="leading-relaxed"><strong>Details read from files:</strong> document fields, page and line evidence, mismatch findings, review choices and audit records.</li>
+          <li className="leading-relaxed"><strong>App information:</strong> app and security logs needed to run and fix the service.</li>
+        </ul>
+      </article>
+
+      <article className={cardClass}>
+        <h2 className="mb-3 text-lg font-semibold text-slate-900">Why information is used</h2>
+        <p className="leading-relaxed text-slate-700">Information is used to sign users in, keep workspaces separate, save source files, read freight details, run checks, show possible mismatches and record approval choices made by authorized users.</p>
+      </article>
+
+      <article className={cardClass}>
+        <h2 className="mb-3 text-lg font-semibold text-slate-900">Service providers and optional AI help</h2>
+        <div className="space-y-3 text-slate-700">
+          <p className="leading-relaxed">The app uses Supabase for sign-in, database and private file storage, and Vercel for hosting. If an organization sets up an optional Groq or OpenRouter key, text read from a PDF may be sent to that service for field extraction. The original PDF file is not sent through that optional text-reading path.</p>
+          <p className="leading-relaxed">If a workspace owner adds a Groq or OpenRouter key, Kyrqen Helper may send a question and a limited workspace summary to that service. This can include file names, review flags and extracted fields. Without a provider key, the helper uses local rules and does not send the question to an outside text service.</p>
+        </div>
+      </article>
+
+      <article className={cardClass}>
+        <h2 className="mb-3 text-lg font-semibold text-slate-900">Access and responsibility</h2>
+        <p className="leading-relaxed text-slate-700">Workspace access uses sign-in, organization membership, role checks and database rules. The organization that uploads a file must have the right to submit it and must check all extracted details against the original record.</p>
+      </article>
+
+      <article className={cardClass}>
+        <h2 className="mb-3 text-lg font-semibold text-slate-900">Keeping, deleting and requesting information</h2>
+        <p className="leading-relaxed text-slate-700">A full data retention and deletion plan, a process for privacy requests and a promised response time have not yet been published for this beta. These must be agreed and written down before production use with personal or sensitive customer records.</p>
+      </article>
+
+      <article className={cardClass}>
+        <h2 className="mb-3 text-lg font-semibold text-slate-900">Updates and contact</h2>
+        <p className="leading-relaxed text-slate-700">This notice may change as the product and hosting setup change. The public source repository is <a className="font-semibold text-blue-700 underline underline-offset-2" href="https://github.com/kogleshofficial-hub/kyrqen" target="_blank" rel="noopener noreferrer">Kyrqen on GitHub</a>. For a pilot question, use the <a className="font-semibold text-blue-700 underline underline-offset-2" href="/contact">contact page</a>.</p>
+      </article>
+    </MarketingPage>
+  );
+}
