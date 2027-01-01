@@ -73,7 +73,8 @@ export default function PricingExperience() {
         "Browser-local PDF text checks. Your PDF stays in the browser during Local Mode.",
         "ISO 6346 container digits, Master AWB Mod-7 and weight checks",
         "Correction email and chat drafts in English, Malay, Mandarin and Spanish",
-        "1 user seat · Human approval record"
+        "1 user seat · Human approval record",
+        "Kyrqen Helper AI: 15 questions per day (container math, weight checks, and quick email/WhatsApp drafts)"
       ],
       cta: "Start Free Forever →",
       href: "/signup?plan=starter",
@@ -93,7 +94,8 @@ export default function PricingExperience() {
         "Browser-local checks do not count toward the cloud packet allowance",
         "Cross-document review with click-to-source PDF evidence",
         "Scanned PDF OCR and dedicated workspace email intake (planned)",
-        "CSV and JSON exports, with a 3-year audit archive (planned)"
+        "CSV and JSON exports, with a 3-year audit archive (planned)",
+        "Kyrqen Helper AI: Unlimited questions (full packet Q&A, instant supplier fix drafts in 4 languages, and invoice checks)"
       ],
       cta: "Start Free Beta + Lock In $" + growthPrice + "/mo →",
       href: "/signup?plan=operations",
@@ -113,7 +115,8 @@ export default function PricingExperience() {
         "Unlimited seats and branch workspaces",
         "Custom screening and invoice audit rules",
         "Signed JSON Webhooks and EDI/XML export (planned)",
-        "7-year compliance archive and founder priority support (planned)"
+        "7-year compliance archive and founder priority support (planned)",
+        "Kyrqen Helper AI: Unlimited questions + custom company SOP rules"
       ],
       cta: "Claim Free Beta + Lock In $" + brokerPrice + "/mo →",
       href: "/signup?plan=pro",
