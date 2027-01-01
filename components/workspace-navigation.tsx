@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOutAction } from "@/app/actions";
 import OperationsCopilot, { type OperationsCopilotContext } from "@/components/OperationsCopilot";
+import HelpTip from "@/components/HelpTip";
 
 type WorkspaceSearchPayload = {
   results?: Array<{ id: string; label: string; description: string; href: string; kind: "shipment" | "document" }>;
@@ -14,16 +15,10 @@ type WorkspaceSearchPayload = {
 
 const destinations = [
   { label: "Check Files", href: "/dashboard", description: "Drop your Bill of Lading, Invoice, or Packing List here to check for mistakes." },
-  { label: "Needs Review", href: "/workspace/queue", description: "Files where Kyrqen spotted a container, weight, or date mistake that needs your eye." },
+  { label: "Needs Review", href: "/workspace/queue", description: "Files where Kyrqen spotted a container, weight, or date mistake that needs your check." },
   { label: "Approved Files", href: "/workspace/vault", description: "Shipments you have already checked and approved. Download CSV or JSON here." },
-  { label: "Extra Checks", href: "/workspace/invoice-audit", description: "Check carrier invoices for overcharges, review L/C terms, or view past supplier errors." },
-  { label: "Settings & Account", href: "/dashboard/settings", description: "Update your name, company info, default weight unit, and workspace rules." }
-];
-
-const extraCheckLinks = [
-  { label: "Carrier Invoice Check", href: "/workspace/invoice-audit" },
-  { label: "L/C & Payment Check", href: "/workspace/protection" },
-  { label: "Supplier History", href: "/workspace/supplier-risk" }
+  { label: "Extra Checks", href: "/dashboard/tools", description: "Check carrier invoices for overcharges, review L/C terms, or check supplier history." },
+  { label: "Settings & Account", href: "/dashboard/settings", description: "Update your name, company details, default weight unit, and check rules." }
 ];
 
 function isActive(pathname: string, href: string) {
@@ -170,35 +165,22 @@ export default function WorkspaceNavigation() {
               <span className="switcher-chevron" aria-hidden="true">⌄</span>
             </div>
 
-            <p className="sidebar-label">SHIPMENT WORK</p>
-            <nav className="sidebar-links" aria-label="Shipment work">
-              {destinations.slice(0, 3).map((item) => (
-                <Link className={isActive(pathname, item.href) ? "sidebar-link is-active" : "sidebar-link"} href={item.href} key={item.href} onClick={() => setMobileOpen(false)} aria-current={pathname === item.href ? "page" : undefined}>
+            <p className="sidebar-label">YOUR WORKSPACE</p>
+            <nav className="sidebar-links workspace-five-links" aria-label="Workspace navigation">
+              {destinations.map((item, index) => (
+                <Link
+                  className={(isActive(pathname, item.href) || (index === 3 && (pathname.startsWith("/workspace/invoice-audit") || pathname.startsWith("/workspace/protection") || pathname.startsWith("/workspace/supplier-risk")))) || (index === 4 && pathname.startsWith("/workspace/settings")) ? "sidebar-link is-active" : "sidebar-link"}
+                  href={item.href}
+                  key={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  aria-current={isActive(pathname, item.href) ? "page" : undefined}
+                >
                   <span className="sidebar-link-dot" aria-hidden="true" />
                   <span>{item.label}</span>
-                  <span className="sidebar-info" title={item.description} aria-label={item.description} tabIndex={0}>!</span>
-                  {item.href === "/workspace/queue" && pendingCount > 0 ? <strong className="sidebar-live-count">{pendingCount}</strong> : null}
+                  <HelpTip text={item.description} />
+                  {index === 1 && pendingCount > 0 ? <strong className="sidebar-live-count">{pendingCount}</strong> : null}
                 </Link>
               ))}
-            </nav>
-            <p className="sidebar-label">MORE TOOLS</p>
-            <nav className="sidebar-links" aria-label="More workspace tools">
-              <Link className={extraCheckLinks.some((item) => isActive(pathname, item.href)) ? "sidebar-link is-active" : "sidebar-link"} href="/workspace/invoice-audit" onClick={() => setMobileOpen(false)}>
-                <span className="sidebar-link-dot" aria-hidden="true" /><span>Extra Checks</span>
-                <span className="sidebar-info" title={destinations[3].description} aria-label={destinations[3].description} tabIndex={0}>!</span>
-              </Link>
-              <div className="sidebar-sublinks">
-                {extraCheckLinks.map((item) => <Link className={isActive(pathname, item.href) ? "sidebar-sublink is-active" : "sidebar-sublink"} href={item.href} key={item.href} onClick={() => setMobileOpen(false)}>{item.label}</Link>)}
-              </div>
-              <Link className={isActive(pathname, "/dashboard/settings") || isActive(pathname, "/workspace/settings") ? "sidebar-link is-active" : "sidebar-link"} href="/dashboard/settings" onClick={() => setMobileOpen(false)}>
-                <span className="sidebar-link-dot" aria-hidden="true" /><span>Settings &amp; Account</span>
-                <span className="sidebar-info" title={destinations[4].description} aria-label={destinations[4].description} tabIndex={0}>!</span>
-              </Link>
-              <div className="sidebar-sublinks">
-                <Link className="sidebar-sublink" href="/workspace/suppliers" onClick={() => setMobileOpen(false)}>Supplier rules</Link>
-                <Link className="sidebar-sublink" href="/workspace/integrations" onClick={() => setMobileOpen(false)}>Workspace connections</Link>
-                <Link className="sidebar-sublink" href="/workspace/inbox" onClick={() => setMobileOpen(false)}>Inbound inbox</Link>
-              </div>
             </nav>
 
             <div className="sidebar-bottom">
