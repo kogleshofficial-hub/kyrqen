@@ -15,3 +15,8 @@
 .workspace-sidebar-row>.sidebar-link{flex:1;min-width:0}
 .workspace-sidebar-row>.sidebar-link>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .workspace-sidebar-row>.help-tip-wrap{margin:0 7px 0 0}
+
+.copilot-usage-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 16px;border-bottom:1px solid rgba(148,163,184,.2);color:#334155;font-size:12px}
+.copilot-usage-row>span{font-weight:700}
+.copilot-usage-row button{padding:3px 0;border:0;color:#1d4ed8;background:transparent;font-size:11px;font-weight:700;text-decoration:underline;cursor:pointer}
+.copilot-limit-note{margin:8px 16px;padding:10px 12px;border:1px solid #fcd34d;border-radius:9px;color:#854d0e;background:#fffbeb;font-size:12px;line-height:1.5}
