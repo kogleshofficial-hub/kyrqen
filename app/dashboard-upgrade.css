@@ -9,3 +9,9 @@
 .extra-check-tab small{color:#64748b;font-size:12px;line-height:1.5}
 .extra-check-tab.is-active{border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.1)}
 @media(max-width:680px){.extra-check-tabs{grid-template-columns:1fr}}
+
+.workspace-sidebar{width:240px;min-width:240px}
+.workspace-sidebar-row{display:flex;align-items:center;gap:8px;min-width:0}
+.workspace-sidebar-row>.sidebar-link{flex:1;min-width:0}
+.workspace-sidebar-row>.sidebar-link>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workspace-sidebar-row>.help-tip-wrap{margin:0 7px 0 0}
