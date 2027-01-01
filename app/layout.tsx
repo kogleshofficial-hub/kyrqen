@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import WorkspaceNavigation from "@/components/workspace-navigation";
 import "./globals.css";
 import "./design-system.css";
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={plusJakarta.variable + " " + jetBrainsMono.variable}>
-      <body>{children}<WorkspaceNavigation /></body>
+      <body>{children}<WorkspaceNavigation /><SpeedInsights /></body>
     </html>
   );
 }
