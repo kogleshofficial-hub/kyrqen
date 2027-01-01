@@ -8,6 +8,7 @@ import {
   type PositionedPdfTextItem
 } from "@/lib/extraction/pdfEvidence";
 import { runBrowserPdfOcr } from "@/lib/extraction/browserOcr";
+import HelpTip from "@/components/HelpTip";
 
 type CheckState =
   | { status: "idle" }
@@ -318,7 +319,7 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
         <span aria-hidden="true">→</span>
         <div><b>2</b><strong>Review flags</strong></div>
         <span aria-hidden="true">→</span>
-        <div><b>3</b><strong>Approve &amp; send</strong></div>
+        <div><b>3</b><strong>Approve &amp; send</strong><HelpTip text="Confirm the numbers are right and lock this shipment record." /></div>
       </div>
 
       <div
@@ -336,7 +337,7 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
         <strong>Drop one or more shipment PDFs here</strong>
         <span>Bill of Lading · Commercial Invoice · Packing List · Air Waybill</span>
         <div className="kr-local-drop-actions">
-          <button type="button" onClick={() => inputRef.current?.click()}>Choose PDF files</button>
+          <button type="button" onClick={() => inputRef.current?.click()}>Choose PDF files</button><HelpTip text="Read your PDF in the browser and check container numbers, weights, and terms." />
           <span>or try a preset</span>
         </div>
         <input ref={inputRef} type="file" accept="application/pdf,.pdf" multiple onChange={onFilesChanged} hidden />
