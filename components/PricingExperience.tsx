@@ -93,7 +93,7 @@ export default function PricingExperience() {
         "300 cloud shipment packets / month for up to 10 team members",
         "Browser-local checks do not count toward the cloud packet allowance",
         "Cross-document review with click-to-source PDF evidence",
-        "Kyrqen Helper AI: Unlimited questions (full packet Q&A, instant supplier fix drafts in 4 languages, and invoice checks)",
+        "Kyrqen Helper AI: Unlimited questions (questions about full packets, instant supplier fix drafts in 4 languages, and invoice checks)",
         "Scanned PDF OCR and dedicated workspace email intake (planned)",
         "CSV and JSON exports, with a 3-year audit archive (planned)"
       ],
