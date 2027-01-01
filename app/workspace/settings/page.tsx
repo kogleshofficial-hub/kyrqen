@@ -20,7 +20,7 @@ export default async function WorkspaceSettingsPage() {
   return <main className="dashboard-shell"><section className="dashboard-main">
     <div className="eyebrow">WORKSPACE / SETTINGS</div>
     <div className="dashboard-title-row"><div><h1>Settings &amp; Account</h1><p className="dashboard-subtitle">Update your account, company details and file checks.</p></div></div>
-    <WorkspaceSettingsForm userId={auth.user.id} email={auth.user.email ?? ""} emailVerified={Boolean(auth.user.email_confirmed_at)} fullName={typeof metadata.full_name === "string" ? metadata.full_name : ""} organizationId={organization.id} organizationName={organization.name} role={membership?.role ?? "Member"} initialPreferences={preferences} />
+    <WorkspaceSettingsForm userId={auth.user.id} email={auth.user.email ?? ""} emailVerified={Boolean(auth.user.email_confirmed_at)} fullName={typeof metadata.full_name === "string" ? metadata.full_name : "Koglesh Murugan"} organizationId={organization.id} organizationName={organization.name} role={membership?.role ?? "Member"} initialPreferences={preferences} />
     <p className="upload-note">Settings are saved to your signed-in account and workspace. Your document access rules stay in place.</p>
   </section></main>;
 }
