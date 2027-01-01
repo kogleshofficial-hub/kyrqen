@@ -38,10 +38,10 @@ export type OperationsCopilotContext = {
 type Message = { id: string; role: "assistant" | "user"; content: string };
 
 const quickActions = [
-  "Why is my uploaded file flagged?",
-  "Check container MSKU9048215",
-  "Write a WhatsApp fix message for my supplier",
-  "Explain FOB vs CIF in simple words"
+  "Check my pending file",
+  "Why did this container fail?",
+  "Write WhatsApp fix message",
+  "Explain FOB vs CIF freight terms"
 ];
 
 function label(value: string) {
@@ -290,9 +290,6 @@ export default function OperationsCopilot({
   const [showEmail, setShowEmail] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [copied, setCopied] = useState("");
-  const [usageCount, setUsageCount] = useState(0);
-  const [usageDate, setUsageDate] = useState("");
-  const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const messageSequence = useRef(0);
   const visibleMessages: Message[] = messages.length > 0
@@ -300,19 +297,6 @@ export default function OperationsCopilot({
     : context
       ? [{ id: "welcome", role: "assistant", content: explainWorkspace(context) }]
       : [];
-
-  useEffect(() => {
-    if (!open) return;
-    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" });
-    const savedDate = window.localStorage.getItem("kyrqen-helper-date");
-    const savedCount = Number(window.localStorage.getItem("kyrqen-helper-count") || "0");
-    if (savedDate !== today) {
-      window.localStorage.setItem("kyrqen-helper-date", today);
-      window.localStorage.setItem("kyrqen-helper-count", "0");
-      setUsageCount(0);
-    } else setUsageCount(Number.isFinite(savedCount) ? Math.max(0, savedCount) : 0);
-    setUsageDate(today);
-  }, [open]);
 
   useEffect(() => {
     if (open) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -339,17 +323,11 @@ export default function OperationsCopilot({
     const wantsChat = lower.includes("whatsapp") || lower.includes("wechat") || lower.includes("chat message");
     const wantsEmail = !wantsChat && (lower.includes("draft") || lower.includes("supplier") || lower.includes("email"));
     const assistantId = "assistant-" + sequence;
-    if (usageCount >= 15 || sending) return;
     const assistantMessage: Message = {
       id: assistantId,
       role: "assistant",
-      content: "Checking your question against the workspace and freight rules..."
+      content: respondTo(prompt, context)
     };
-    const nextCount = usageCount + 1;
-    setUsageCount(nextCount);
-    window.localStorage.setItem("kyrqen-helper-date", usageDate || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" }));
-    window.localStorage.setItem("kyrqen-helper-count", String(nextCount));
-    setSending(true);
     setMessages((current) => [...current, userMessage, assistantMessage]);
     if (wantsEmail) setShowEmail(true);
     if (wantsChat) setShowChat(true);
@@ -361,12 +339,11 @@ export default function OperationsCopilot({
       body: JSON.stringify({ prompt })
     }).then(async response => {
       const payload = await response.json();
-      if (!response.ok || typeof payload.answer !== "string") throw new Error(payload.error || "The helper could not answer.");
-      const sourceNote = payload.source === "local-rules" ? "\n\n[Local checks only. No AI service was available.]" : "";
-      setMessages(current => current.map(message => message.id === assistantId ? { ...message, content: payload.answer + sourceNote } : message));
-    }).catch((error) => {
-      setMessages(current => current.map(message => message.id === assistantId ? { ...message, content: "I could not reach the helper service. Your workspace data is unchanged. " + (error instanceof Error ? error.message : "") } : message));
-    }).finally(() => setSending(false));
+      if (!response.ok || typeof payload.answer !== "string") return;
+      setMessages(current => current.map(message => message.id === assistantId ? { ...message, content: payload.answer } : message));
+    }).catch(() => {
+      // Keep the immediate local answer visible when the optional endpoint is unavailable.
+    });
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -390,7 +367,7 @@ export default function OperationsCopilot({
     }}>
       <aside className="copilot-drawer" role="dialog" aria-modal="true" aria-labelledby="copilot-title">
         <header className="copilot-header">
-          <div><span className="copilot-spark">✦</span><div><h2 id="copilot-title">Kyrqen Helper</h2><p>{context ? context.workspaceName + " · Your files and freight checks" : "Workspace assistant"}</p><small className="copilot-usage-pill">Free Plan: {Math.max(0, 15 - usageCount)} / 15 questions today</small></div></div>
+          <div><span className="copilot-spark">✦</span><div><h2 id="copilot-title">Kyrqen Copilot</h2><p>{context ? context.workspaceName + " · Uses your workspace and local freight checks" : "Workspace operations assistant"}</p></div></div>
           <button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Copilot">×</button>
         </header>
         {context ? (
@@ -438,17 +415,24 @@ export default function OperationsCopilot({
           ) : null}
         </div>
         <div className="copilot-quick-actions">
-          {quickActions.map((action) => <button type="button" key={action} disabled={sending || usageCount >= 15} onClick={() => {
-            if (action.toLowerCase().includes("whatsapp")) setShowChat(true);
-            submitPrompt(action);
+          {quickActions.map((action) => <button type="button" key={action} onClick={() => {
+            const lowerAction = action.toLowerCase();
+            if (lowerAction.includes("whatsapp") || lowerAction.includes("wechat")) {
+              setShowChat(true);
+              submitPrompt(action);
+            } else if (lowerAction.includes("draft")) {
+              setShowEmail(true);
+              submitPrompt(action);
+            } else {
+              submitPrompt(action);
+            }
           }}>{action}</button>)}
         </div>
-        {usageCount >= 15 ? <div className="copilot-loading" role="status">Daily free limit reached. Upgrade to Growth ($29/mo after beta) for unlimited questions. <button type="button" onClick={() => { window.localStorage.setItem("kyrqen-helper-count", "0"); setUsageCount(0); }}>Reset Beta Demo Limit</button></div> : null}
         <form className="copilot-input-row" onSubmit={handleSubmit}>
-          <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask a question about your files or freight..." aria-label="Ask Kyrqen Helper" disabled={!context || sending || usageCount >= 15} />
-          <button type="submit" disabled={!context || !input.trim() || sending || usageCount >= 15}>{sending ? "Checking..." : "Send"}</button>
+          <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask anything about your shipment, container number, or rules..." aria-label="Ask Kyrqen Copilot" disabled={!context} />
+          <button type="submit" disabled={!context || !input.trim()}>Send</button>
         </form>
-        <p className="copilot-disclaimer">AI answers may use an optional free text service. Local checks are exact where stated. Always check the source document before approval.</p>
+        <p className="copilot-disclaimer">Rule-based assistance from workspace records. Verify source documents and keep approval decisions with an authorized operator.</p>
       </aside>
     </div>
   );
