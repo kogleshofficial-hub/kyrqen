@@ -63,7 +63,31 @@ export async function POST(request: Request) {
   const openRouterKey = process.env.OPENROUTER_API_KEY;
   const providerUrl = key ? "https://api.groq.com/openai/v1/chat/completions" : openRouterKey ? "https://openrouter.ai/api/v1/chat/completions" : "";
   const providerKey = key || openRouterKey;
-  if (!providerUrl || !providerKey) return NextResponse.json({ answer: local, source: "local-rules" });
+  if (!providerUrl || !providerKey) {
+    try {
+      const response = await fetch("https://text.pollinations.ai/openai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "openai",
+          temperature: 0.2,
+          max_tokens: 550,
+          messages: [
+            { role: "system", content: "You are Kyrqen Helper, a practical freight document assistant. Answer the exact question in simple everyday English. Never use corporate buzzwords, em dashes or en dashes. Use VERIFIED_TOOL_FACTS and WORKSPACE_CONTEXT. Never invent shipment numbers. If a detail is missing, say so. Keep final approval with the human operator." },
+            { role: "user", content: "QUESTION: " + prompt + "\n\nVERIFIED_TOOL_FACTS: " + local + "\n\nWORKSPACE_CONTEXT: " + JSON.stringify({ workspace: orgs?.map(o => o.name), shipments, documents: docs.map(d => ({ file_name: d.file_name, status: d.extraction_review_status, missing_fields: d.missing_fields, extracted_data: d.extracted_data })), pending }) }
+          ]
+        }),
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) throw new Error("Free text service unavailable");
+      const result = await response.json();
+      const answer = result.choices?.[0]?.message?.content;
+      if (typeof answer !== "string" || !answer.trim()) throw new Error("Empty answer");
+      return NextResponse.json({ answer: answer.trim(), source: "free-provider" }, { headers: { "Cache-Control": "private, no-store" } });
+    } catch {
+      return NextResponse.json({ answer: local + "\n\nI could not reach a free AI service, so this reply uses local checks only. Ask a more specific question or try again later.", source: "local-rules" }, { headers: { "Cache-Control": "private, no-store" } });
+    }
+  }
   try {
     const response = await fetch(providerUrl, {
       method: "POST",
@@ -73,7 +97,7 @@ export async function POST(request: Request) {
         temperature: 0.1,
         max_tokens: 500,
         messages: [
-          { role: "system", content: "You are Kyrqen Helper. Answer the user's exact question directly in simple everyday English. Never use corporate buzzwords or em dashes. Use the user's actual workspace files and numbers when relevant. Never invent facts. Deterministic freight checks supplied in the user context are authoritative. Keep human review and approval with the operator." },
+          { role: "system", content: "You are Kyrqen Helper. Answer the user's exact question directly in simple everyday English. Never use corporate buzzwords, em dashes or en dashes. Use the user's actual workspace files and numbers when relevant. Never invent facts. Deterministic freight checks supplied in the user context are authoritative. Keep human review and approval with the operator." },
           { role: "user", content: "Question: " + prompt + "\n\nVerified local check result: " + local + "\n\nWorkspace: " + JSON.stringify({ workspace: orgs?.map(o => o.name), shipments, documents: docs.map(d => ({ file_name: d.file_name, status: d.extraction_review_status, missing_fields: d.missing_fields, extracted_data: d.extracted_data })), pending }) }
         ]
       }),
