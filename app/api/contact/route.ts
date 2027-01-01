@@ -16,13 +16,19 @@ function cleanField(value: unknown, maxLength: number): string {
 }
 
 export async function POST(request: Request) {
-  let body: ContactPayload;
+  let parsed: unknown;
 
   try {
-    body = (await request.json()) as ContactPayload;
+    parsed = await request.json();
   } catch {
     return NextResponse.json({ message: "Enter your details and try again." }, { status: 400 });
   }
+
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return NextResponse.json({ message: "Enter your details and try again." }, { status: 400 });
+  }
+
+  const body = parsed as ContactPayload;
 
   const name = cleanField(body.name, 100);
   const email = cleanField(body.email, 254);
