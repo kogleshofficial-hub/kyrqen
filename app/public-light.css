@@ -348,3 +348,77 @@
   .sidebar-info[title]:hover::after,
   .sidebar-info[title]:focus-visible::after { left: auto; right: calc(100% + 10px); width: 190px; }
 }
+
+
+/* Shared shell for documentation, legal, status and contact pages. */
+.kr-public-page {
+  min-height: 100vh;
+  color: #0F172A;
+  background: #F8FAFC;
+  font-family: var(--font-plus-jakarta), Inter, Arial, sans-serif;
+}
+.kr-public-page .kr-site-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  border-bottom: 1px solid #E2E8F0;
+  background: rgba(255,255,255,.96);
+  backdrop-filter: blur(18px);
+}
+.kr-public-page .kr-public-content {
+  color: #334155;
+}
+.kr-public-page .kr-public-content > h2 {
+  margin: 28px 0 0;
+  padding: 20px 24px 0;
+  border: 1px solid #E2E8F0;
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  background: #FFFFFF;
+  color: #0F172A;
+}
+.kr-public-page .kr-public-content > h2 + p,
+.kr-public-page .kr-public-content > h2 + ul {
+  margin-top: 0;
+  padding: 8px 24px 22px;
+  border: 1px solid #E2E8F0;
+  border-top: 0;
+  border-radius: 0 0 16px 16px;
+  background: #FFFFFF;
+}
+.kr-public-page .kr-public-content > p,
+.kr-public-page .kr-public-content > ul {
+  color: #334155;
+}
+.kr-public-page .kr-footer {
+  border-top: 1px solid #E2E8F0;
+  background: #FFFFFF;
+}
+.kr-public-page .kr-footer nav { display: flex; flex-wrap: wrap; gap: 10px 19px; }
+.kr-public-page .kr-footer nav a { color: #334155; }
+.kr-public-page .kr-footer nav a:hover { color: #1D4ED8; }
+@media (max-width: 640px) {
+  .kr-public-page .kr-public-content > h2 { padding-inline: 18px; }
+  .kr-public-page .kr-public-content > h2 + p,
+  .kr-public-page .kr-public-content > h2 + ul { padding-inline: 18px; }
+}
+
+.kr-public-page .page-card,
+.kr-public-page .notice-panel,
+.kr-public-page .page-card-grid > article,
+.kr-public-page .page-card-grid > section {
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  background: #FFFFFF;
+  padding: 24px;
+  box-shadow: 0 1px 3px rgba(15,23,42,.05);
+}
+.kr-public-page .page-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+}
+.kr-public-page .page-card-grid .page-card { margin: 0; }
+.kr-public-page .page-card .eyebrow { color: #1D4ED8; }
+.kr-public-page .page-card h3 { margin: 8px 0; color: #0F172A; font-size: 18px; font-weight: 600; }
+.kr-public-page .notice-panel { color: #334155; }
