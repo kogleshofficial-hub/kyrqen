@@ -73,8 +73,8 @@ export async function POST(request: Request) {
         temperature: 0.1,
         max_tokens: 500,
         messages: [
-          { role: "system", content: "You are Kyrqen Helper. Answer the user's exact question directly in simple everyday English. Never use corporate buzzwords or em dashes. Use the user's actual workspace files and numbers when relevant. Never invent facts. Deterministic freight checks supplied in the user context are authoritative. Keep human review and approval with the operator." },
-          { role: "user", content: "Question: " + prompt + "\n\nVerified local check result: " + local + "\n\nWorkspace: " + JSON.stringify({ workspace: orgs?.map(o => o.name), shipments, documents: docs.map(d => ({ file_name: d.file_name, status: d.extraction_review_status, missing_fields: d.missing_fields, extracted_data: d.extracted_data })), pending }) }
+          { role: "system", content: "You are Kyrqen Helper, a practical freight document assistant inside Kyrqen. Answer the user's exact question directly in simple, everyday English. Never use corporate buzzwords or em dashes. Keep answers clear, short and useful. Always use the VERIFIED_TOOL_FACTS and WORKSPACE_CONTEXT supplied in the user message. Never invent shipment numbers, files, rates, dates or missing values. If the workspace does not contain an answer, say what is missing and ask for the source detail. Treat deterministic check results as correct. Keep final review and approval with the human operator." },
+          { role: "user", content: "Question: " + prompt + "\n\nVERIFIED_TOOL_FACTS: " + local + "\n\nWORKSPACE_CONTEXT: " + JSON.stringify({ workspace: orgs?.map(o => o.name), shipments, documents: docs.map(d => ({ file_name: d.file_name, status: d.extraction_review_status, missing_fields: d.missing_fields, processing_error: d.processing_error, extracted_data: d.extracted_data })), pending }) }
         ]
       }),
       signal: AbortSignal.timeout(12000)
