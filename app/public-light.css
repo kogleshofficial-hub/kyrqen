@@ -1,5 +1,5 @@
 /* Unified light design system for Kyrqen's public conversion pages. */
-.kyrqen-home,.kyrqen-pricing-page,.kr-security-page{
+.kyrqen-home,.kyrqen-pricing-page,.kr-security-page,.kr-public-page{
   --kr-bg:#fff;--kr-panel:#f8fafc;--kr-panel-raised:#fff;--kr-line:#e2e8f0;--kr-line-strong:#cbd5e1;
   --kr-text:#0f172a;--kr-muted:#334155;--kr-soft:#475569;--kr-dim:#64748b;--kr-accent:#1d4ed8;
   --kr-green:#047857;--kr-amber:#b45309;color:#334155;background:#fff;color-scheme:light;
@@ -31,6 +31,15 @@
 .kr-footer nav a{color:#334155;font-size:10px;font-weight:650}
 .kr-copyright{color:#64748b;font-size:10px}
 .kr-label,.kr-eyebrow{color:#1d4ed8;font-family:var(--font-jetbrains-mono),monospace;font-variant-numeric:tabular-nums}
+
+.kr-public-page{
+  min-height:100vh;
+  color:#334155;
+  background:#f8fafc;
+  color-scheme:light;
+  font-family:var(--font-plus-jakarta),Inter,Arial,sans-serif
+}
+.kr-public-page *,.kr-public-page *:before,.kr-public-page *:after{box-sizing:border-box}
 
 /* Pricing: consistent white surfaces, slate type and restrained emerald emphasis. */
 .kr-pricing-intro{padding-top:76px;padding-bottom:28px}
