@@ -54,15 +54,16 @@ const DOCUMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-
 
 async function currentWeightRules(
   supabase: Awaited<ReturnType<typeof createClient>>
-): Promise<{ tolerance: number; enabled: boolean }> {
+): Promise<{ tolerance: number; enabled: boolean; strictContainer: boolean }> {
   const { data } = await supabase.auth.getUser();
   const preferences = data.user?.user_metadata?.kyrqen_preferences;
-  if (!preferences || typeof preferences !== "object") return { tolerance: 0.5, enabled: true };
+  if (!preferences || typeof preferences !== "object") return { tolerance: 0.5, enabled: true, strictContainer: true };
   const settings = preferences as Record<string, unknown>;
   const value = Number(settings.weightTolerance);
   return {
     tolerance: Number.isFinite(value) ? Math.min(5, Math.max(0, value)) : 0.5,
-    enabled: settings.strictWeight !== false
+    enabled: settings.strictWeight !== false,
+    strictContainer: settings.strictContainer !== false
   };
 }
 
@@ -296,7 +297,8 @@ async function preflightDraftApproval(
     return candidateContainers.some((item) => item && containerKeys.has(item));
   };
   const samePacketDocuments = (pendingDocumentsResult.data ?? []).filter((item) => samePacket(item.extracted_data));
-  const siblingHasInvalidContainer = samePacketDocuments.some((item) => {
+  const weightRules = await currentWeightRules(supabase);
+  const siblingHasInvalidContainer = weightRules.strictContainer && samePacketDocuments.some((item) => {
     if (item.id === document.id) return false;
     const siblingExtraction = extractionObject(item.extracted_data);
     const identifiers = Array.isArray(siblingExtraction.container_numbers)
@@ -323,7 +325,6 @@ async function preflightDraftApproval(
       extracted_data: extraction
     }
   ];
-  const weightRules = await currentWeightRules(supabase);
   const findings = runShipmentDiscrepancyAudit(auditDocuments, weightRules.tolerance, weightRules.enabled);
   const packetDocuments: ExtractedDoc[] = auditDocuments.map((item) => ({
     id: item.id,
