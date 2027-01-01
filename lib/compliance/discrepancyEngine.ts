@@ -187,7 +187,8 @@ function makePairFinding(
  */
 export function runShipmentDiscrepancyAudit(
   documents: DiscrepancyDocument[],
-  tolerancePercent = 0.5
+  tolerancePercent = 0.5,
+  strictWeightCheck = true
 ): ShipmentDiscrepancy[] {
   const findings: ShipmentDiscrepancy[] = [];
   const validDocuments = documents.filter((doc) => doc.extracted_data && typeof doc.extracted_data === "object");
@@ -197,7 +198,7 @@ export function runShipmentDiscrepancyAudit(
     const gross = weightInKg(data.gross_weight, data.weight_unit);
     const net = weightInKg(data.net_weight, data.net_weight_unit ?? data.weight_unit);
 
-    if (gross !== null && net !== null && net > gross) {
+    if (strictWeightCheck && gross !== null && net !== null && net > gross) {
       findings.push({
         rule_code: "NET_WEIGHT_EXCEEDS_GROSS",
         field_key: "net_weight",
@@ -278,6 +279,7 @@ export function runShipmentDiscrepancyAudit(
 
         for (const field of fields) {
           const isWeight = field.key.endsWith("weight");
+          if (isWeight && !strictWeightCheck) continue;
           const leftUnitValue = field.key === "net_weight"
             ? leftData.net_weight_unit ?? leftData.weight_unit
             : leftData.weight_unit;
