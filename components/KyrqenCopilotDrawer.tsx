@@ -235,7 +235,7 @@ export default function KyrqenCopilotDrawer({
       credentials: "same-origin",
       cache: "no-store",
       signal: controller.signal,
-      body: JSON.stringify({ messages: history })
+      body: JSON.stringify({ messages: history.slice(-20) })
     });
     if (!response.ok) {
       const payload = await response.json().catch(() => ({})) as { error?: string; toolBadges?: ToolBadge[] };
@@ -379,11 +379,16 @@ export default function KyrqenCopilotDrawer({
     messageSequence.current = 0;
   }
 
+  function closeDrawer() {
+    abortRef.current?.abort();
+    onClose();
+  }
+
   if (!open) return null;
 
   return (
     <div className="copilot-overlay" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose();
+      if (event.target === event.currentTarget) closeDrawer();
     }}>
       <aside className="copilot-drawer" role="dialog" aria-modal="true" aria-labelledby="copilot-title">
         <header className="copilot-header">
@@ -396,7 +401,7 @@ export default function KyrqenCopilotDrawer({
           </div>
           <div className="flex items-center gap-2">
             <button type="button" className="copilot-close" onClick={clearChat} aria-label="Clear chat" title="Clear chat">↻</button>
-            <button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Helper">×</button>
+            <button type="button" className="copilot-close" onClick={closeDrawer} aria-label="Close Kyrqen Helper">×</button>
           </div>
         </header>
 
