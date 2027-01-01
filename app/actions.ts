@@ -52,16 +52,18 @@ export async function createOrganizationAction(formData: FormData) {
 
 const DOCUMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-async function currentWeightTolerance(
+async function currentWeightRules(
   supabase: Awaited<ReturnType<typeof createClient>>
-): Promise<number> {
+): Promise<{ tolerance: number; enabled: boolean }> {
   const { data } = await supabase.auth.getUser();
   const preferences = data.user?.user_metadata?.kyrqen_preferences;
-  if (!preferences || typeof preferences !== "object") return 0.5;
+  if (!preferences || typeof preferences !== "object") return { tolerance: 0.5, enabled: true };
   const settings = preferences as Record<string, unknown>;
-  if (settings.strictWeight === false) return 100;
   const value = Number(settings.weightTolerance);
-  return Number.isFinite(value) ? Math.min(5, Math.max(0, value)) : 0.5;
+  return {
+    tolerance: Number.isFinite(value) ? Math.min(5, Math.max(0, value)) : 0.5,
+    enabled: settings.strictWeight !== false
+  };
 }
 
 async function refreshShipmentDiscrepancies(
@@ -81,7 +83,7 @@ async function refreshShipmentDiscrepancies(
     return false;
   }
 
-  const tolerance = await currentWeightTolerance(supabase);
+  const weightRules = await currentWeightRules(supabase);
   const findings = runShipmentDiscrepancyAudit(
     (linkedDocuments ?? []).map((document) => ({
       id: document.id,
@@ -90,7 +92,8 @@ async function refreshShipmentDiscrepancies(
         ? document.extracted_data as Record<string, unknown>
         : null
     })),
-    tolerance
+    weightRules.tolerance,
+    weightRules.enabled
   );
 
   const desiredKeys = new Set(findings.map((finding) => finding.rule_code + ":" + finding.field_key));
@@ -320,8 +323,8 @@ async function preflightDraftApproval(
       extracted_data: extraction
     }
   ];
-  const tolerance = await currentWeightTolerance(supabase);
-  const findings = runShipmentDiscrepancyAudit(auditDocuments, tolerance);
+  const weightRules = await currentWeightRules(supabase);
+  const findings = runShipmentDiscrepancyAudit(auditDocuments, weightRules.tolerance, weightRules.enabled);
   const packetDocuments: ExtractedDoc[] = auditDocuments.map((item) => ({
     id: item.id,
     documentType: item.document_type,
