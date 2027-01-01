@@ -38,10 +38,10 @@ export type OperationsCopilotContext = {
 type Message = { id: string; role: "assistant" | "user"; content: string };
 
 const quickActions = [
-  "Check my pending file",
-  "Why did this container fail?",
-  "Write WhatsApp fix message",
-  "Explain FOB vs CIF freight terms"
+  "Why is my uploaded file flagged?",
+  "Check container MSKU9048215",
+  "Write a WhatsApp fix message for my supplier",
+  "Explain FOB vs CIF in simple words"
 ];
 
 function label(value: string) {
@@ -290,6 +290,8 @@ export default function OperationsCopilot({
   const [showEmail, setShowEmail] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [copied, setCopied] = useState("");
+  const [dailyUsed, setDailyUsed] = useState(0);
+  const [dailyDate, setDailyDate] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const messageSequence = useRef(0);
   const visibleMessages: Message[] = messages.length > 0
@@ -297,6 +299,19 @@ export default function OperationsCopilot({
     : context
       ? [{ id: "welcome", role: "assistant", content: explainWorkspace(context) }]
       : [];
+
+  useEffect(() => {
+    const today = new Date().toLocaleDateString("en-CA");
+    const savedDate = window.localStorage.getItem("kyrqen-helper-date");
+    const savedCount = Number(window.localStorage.getItem("kyrqen-helper-count") || "0");
+    const count = savedDate === today && Number.isFinite(savedCount) ? Math.max(0, savedCount) : 0;
+    setDailyDate(today);
+    setDailyUsed(count);
+    if (savedDate !== today) {
+      window.localStorage.setItem("kyrqen-helper-date", today);
+      window.localStorage.setItem("kyrqen-helper-count", "0");
+    }
+  }, []);
 
   useEffect(() => {
     if (open) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -315,7 +330,11 @@ export default function OperationsCopilot({
 
   function submitPrompt(value: string) {
     const prompt = value.trim();
-    if (!prompt || !context) return;
+    if (!prompt || !context || dailyUsed >= 15) return;
+    const nextCount = dailyUsed + 1;
+    setDailyUsed(nextCount);
+    window.localStorage.setItem("kyrqen-helper-date", dailyDate || new Date().toLocaleDateString("en-CA"));
+    window.localStorage.setItem("kyrqen-helper-count", String(nextCount));
     const sequence = messageSequence.current + 1;
     messageSequence.current = sequence;
     const userMessage: Message = { id: "user-" + sequence, role: "user", content: prompt };
@@ -367,9 +386,20 @@ export default function OperationsCopilot({
     }}>
       <aside className="copilot-drawer" role="dialog" aria-modal="true" aria-labelledby="copilot-title">
         <header className="copilot-header">
-          <div><span className="copilot-spark">✦</span><div><h2 id="copilot-title">Kyrqen Copilot</h2><p>{context ? context.workspaceName + " · Uses your workspace and local freight checks" : "Workspace operations assistant"}</p></div></div>
-          <button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Copilot">×</button>
+          <div><span className="copilot-spark">✦</span><div><h2 id="copilot-title">Kyrqen Helper</h2><p>{context ? context.workspaceName + " · Workspace files and freight checks" : "Workspace helper"}</p></div></div>
+          <button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Helper">×</button>
         </header>
+        <div className="copilot-usage-row">
+          <span>Free Plan: {dailyUsed}/15 questions today</span>
+          <button type="button" onClick={() => {
+            setDailyUsed(0);
+            const today = new Date().toLocaleDateString("en-CA");
+            setDailyDate(today);
+            window.localStorage.setItem("kyrqen-helper-date", today);
+            window.localStorage.setItem("kyrqen-helper-count", "0");
+          }}>Reset Beta Demo Limit</button>
+        </div>
+        {dailyUsed >= 15 ? <p className="copilot-limit-note" role="status">Daily free limit reached. Upgrade to Growth ($29/mo post-beta) for unlimited questions.</p> : null}
         {context ? (
           <div className="copilot-snapshot">
             <span><strong>{context.pendingCount}</strong> pending</span>
@@ -429,10 +459,10 @@ export default function OperationsCopilot({
           }}>{action}</button>)}
         </div>
         <form className="copilot-input-row" onSubmit={handleSubmit}>
-          <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask anything about your shipment, container number, or rules..." aria-label="Ask Kyrqen Copilot" disabled={!context} />
-          <button type="submit" disabled={!context || !input.trim()}>Send</button>
+          <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask anything about your shipment, files, or freight rules..." aria-label="Ask Kyrqen Helper" disabled={!context || dailyUsed >= 15} />
+          <button type="submit" disabled={!context || !input.trim() || dailyUsed >= 15}>Send</button>
         </form>
-        <p className="copilot-disclaimer">Rule-based assistance from workspace records. Verify source documents and keep approval decisions with an authorized operator.</p>
+        <p className="copilot-disclaimer">Answers use workspace records and local checks. Confirm every detail against the source file before approval.</p>
       </aside>
     </div>
   );
