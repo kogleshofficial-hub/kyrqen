@@ -416,11 +416,28 @@ function uniqueSources(values: SourceRecord[]): SourceRecord[] {
  * No file, document text, customer identifier or rule result is transmitted.
  * Sources must be prepared by a browser PDF/OCR reader and remain in memory.
  */
-export function analyzeFreightPacket(documents: LocalFreightDocument[]): FreightRulesResult {
+export type FreightRuleOptions = {
+  strictContainer?: boolean;
+  strictWeight?: boolean;
+  weightTolerancePercent?: number;
+  incoterms?: boolean;
+};
+
+export function analyzeFreightPacket(
+  documents: LocalFreightDocument[],
+  options: FreightRuleOptions = {}
+): FreightRulesResult {
   const flags: FreightRuleFlag[] = [];
   const records = flattenDocuments(documents);
+  const strictContainer = options.strictContainer !== false;
+  const strictWeight = options.strictWeight !== false;
+  const tolerancePercent = Number.isFinite(options.weightTolerancePercent)
+    ? Math.min(5, Math.max(0, options.weightTolerancePercent ?? 0.5))
+    : 0.5;
+  const checkIncoterms = options.incoterms !== false;
 
   // 01–02: ISO 6346 container identification and check digit.
+  if (strictContainer) {
   const containers = extractContainers(records);
   for (const item of containers) {
     const result = validateISO6346ContainerNumber(item.value);
@@ -430,7 +447,8 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
       makeFlag(flags, "CONTAINER_CHECK_DIGIT", "red", "Container check digit does not match", item.value + " has supplied digit " + result.suppliedCheckDigit + "; ISO 6346 calculates " + result.calculatedCheckDigit + ". Check the printed source before requesting a correction.", [item.source], CARRIER_RISK);
     }
   }
-  const uniqueContainers = compareValues(containers, (value) => value.replace(/[\s-]/g, ""));
+  }
+    const uniqueContainers = compareValues(containers, (value) => value.replace(/[\s-]/g, ""));
   if (uniqueContainers.length) {
     makeFlag(flags, "CONTAINER_CHECK_DIGIT", "amber", "Container identifiers differ across the packet", "The documents contain different container identifiers. Confirm that every file belongs to the same booking and container set.", uniqueContainers, CARRIER_RISK);
   }
@@ -446,6 +464,7 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
     }
   }
 
+  if (strictWeight) {
   const weights = extractWeights(records);
   // 05: The input unit must be recognizable before it can be normalized.
   for (const source of records) {
@@ -468,9 +487,9 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
   const crossDocGross = weights.filter((item) => item.kind === "gross" && item.source.doc.kind !== "other");
   if (crossDocGross.length > 1) {
     const baseline = crossDocGross[0];
-    const mismatches = crossDocGross.filter((item) => Math.abs(item.kg - baseline.kg) > Math.max(5, baseline.kg * 0.005));
+    const mismatches = crossDocGross.filter((item) => Math.abs(item.kg - baseline.kg) > Math.max(5, baseline.kg * (tolerancePercent / 100)));
     if (mismatches.length) {
-      makeFlag(flags, "CROSS_DOCUMENT_GROSS", "amber", "Gross weight differs across documents", "The packet contains gross-weight values that differ by more than 5 KG or 0.5%. Confirm the authoritative figure with the source owner; Kyrqen does not choose which document is correct.", [baseline.source, ...mismatches.map((item) => item.source)], CARRIER_RISK);
+      makeFlag(flags, "CROSS_DOCUMENT_GROSS", "amber", "Gross weight differs across documents", "The packet contains gross-weight values outside the saved " + tolerancePercent + "% tolerance. Confirm the authoritative figure with the source owner; Kyrqen does not choose which document is correct.", [baseline.source, ...mismatches.map((item) => item.source)], CARRIER_RISK);
     }
   }
 
@@ -485,6 +504,8 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
     if (Math.abs(vgm.kg - expected) > tolerance) {
       makeFlag(flags, "VGM_RECONCILIATION", "amber", "Declared VGM differs from gross cargo plus tare", "Declared VGM is " + vgm.kg.toFixed(3) + " KG; gross cargo plus tare is " + expected.toFixed(3) + " KG. The configured screen tolerance is the greater of 5% or 500 KG. Confirm the applicable method and source values.", [gross.source, tare.source, vgm.source], CARRIER_RISK);
     }
+  }
+
   }
 
   // 09–10: Extract seal values and compare them across source documents.
@@ -524,6 +545,7 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
     makeFlag(flags, "PACKAGE_UNIT", "amber", "Package units differ without a breakdown", "The packet mixes cartons, packages or pallets without a stated palletization breakdown. Confirm the packing hierarchy; do not assume the counts are directly comparable.", packages.map((item) => item.source), CUSTOMS_RISK);
   }
 
+  if (checkIncoterms) {
   // 13–15: Incoterms tokens and freight payment wording. Flag for review, not as legal advice.
   const incoterms = extractIncoterms(records).filter((item) => INCOTERMS.has(item.value));
   const labelledTradeTerms = records.flatMap((source) => {
@@ -547,6 +569,8 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
   if (termPairs.length) {
     const sources = uniqueSources([...termPairs.map((pair) => pair.source), ...incoterms.filter((term) => ["EXW", "FOB", "CFR", "CIF"].includes(term.value)).map((term) => term.source)]);
     makeFlag(flags, "INCOTERM_FREIGHT_PAIR", "amber", "Incoterm and freight wording needs confirmation", "The stated Incoterm and freight-payment wording may not describe the same commercial arrangement. This is a contract-review prompt, not a legal determination; confirm the named place and agreed freight payer.", sources, CUSTOMS_RISK);
+  }
+
   }
 
   // 16–18: UN/LOCODE syntax and route endpoint sanity.
