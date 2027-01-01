@@ -137,7 +137,9 @@ export default function WorkspaceNavigation() {
   }, [searchQuery, isWorkspace, remoteResults]);
 
   const pageLabel = destinations.find((item) => isActive(pathname, item.href))?.label
-    ?? (pathname.startsWith("/workspace/shipments/") || pathname.startsWith("/workspace/review/") ? "Packet review" : "Dashboard");
+    ?? (pathname.startsWith("/workspace/invoice-audit") || pathname.startsWith("/workspace/protection") || pathname.startsWith("/workspace/supplier-risk") ? "Extra Checks"
+      : pathname.startsWith("/workspace/settings") ? "Settings & Account"
+      : pathname.startsWith("/workspace/shipments/") || pathname.startsWith("/workspace/review/") ? "Packet review" : "Dashboard");
   const workspaceName = context?.workspaceName || "AERO";
   const pendingCount = context?.pendingCount ?? 0;
 
@@ -168,18 +170,19 @@ export default function WorkspaceNavigation() {
             <p className="sidebar-label">YOUR WORKSPACE</p>
             <nav className="sidebar-links workspace-five-links" aria-label="Workspace navigation">
               {destinations.map((item, index) => (
-                <Link
-                  className={(isActive(pathname, item.href) || (index === 3 && (pathname.startsWith("/workspace/invoice-audit") || pathname.startsWith("/workspace/protection") || pathname.startsWith("/workspace/supplier-risk")))) || (index === 4 && pathname.startsWith("/workspace/settings")) ? "sidebar-link is-active" : "sidebar-link"}
-                  href={item.href}
-                  key={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  aria-current={isActive(pathname, item.href) ? "page" : undefined}
-                >
-                  <span className="sidebar-link-dot" aria-hidden="true" />
-                  <span>{item.label}</span>
+                <div className="workspace-sidebar-row" key={item.href}>
+                  <Link
+                    className={(isActive(pathname, item.href) || (index === 3 && (pathname.startsWith("/workspace/invoice-audit") || pathname.startsWith("/workspace/protection") || pathname.startsWith("/workspace/supplier-risk")))) || (index === 4 && pathname.startsWith("/workspace/settings")) ? "sidebar-link is-active" : "sidebar-link"}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    aria-current={isActive(pathname, item.href) ? "page" : undefined}
+                  >
+                    <span className="sidebar-link-dot" aria-hidden="true" />
+                    <span>{item.label}</span>
+                    {index === 1 && pendingCount > 0 ? <strong className="sidebar-live-count">{pendingCount}</strong> : null}
+                  </Link>
                   <HelpTip text={item.description} />
-                  {index === 1 && pendingCount > 0 ? <strong className="sidebar-live-count">{pendingCount}</strong> : null}
-                </Link>
+                </div>
               ))}
             </nav>
 
