@@ -277,7 +277,19 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
     setState({ status: "working", message: "Starting local document check…" });
     try {
       const documents = await extractLocalDocuments(usable, ocrEnabled, (message) => setState({ status: "working", message }));
-      const result = analyzeFreightPacket(documents);
+      let savedPreferences: Record<string, unknown> = {};
+      try {
+        const rawPreferences = window.localStorage.getItem("kyrqen-workspace-preferences");
+        if (rawPreferences) savedPreferences = JSON.parse(rawPreferences) as Record<string, unknown>;
+      } catch {
+        savedPreferences = {};
+      }
+      const result = analyzeFreightPacket(documents, {
+        strictContainer: savedPreferences.strictContainer !== false,
+        strictWeight: savedPreferences.strictWeight !== false,
+        weightTolerancePercent: typeof savedPreferences.weightTolerance === "number" ? savedPreferences.weightTolerance : 0.5,
+        incoterms: savedPreferences.incoterms !== false
+      });
       const pagesWithText = documents.reduce((total, document) => (
         total + document.pages.filter((page) => page.lines.some((line) => line.text.trim().length > 0)).length
       ), 0);
