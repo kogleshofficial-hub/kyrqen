@@ -60,13 +60,16 @@ export async function POST(request: Request) {
   const ids = (orgs ?? []).map(o => o.id);
   let docs: WorkspaceDoc[] = [];
   let shipments = 0;
+  let discrepancies = 0;
   if (ids.length) {
-    const [d, sh] = await Promise.all([
+    const [d, sh, findings] = await Promise.all([
       supabase.from("documents").select("file_name, extraction_review_status, missing_fields, processing_error, extracted_data").in("organization_id", ids).order("created_at", { ascending: false }).limit(30),
-      supabase.from("shipments").select("id", { count: "exact", head: true }).in("organization_id", ids)
+      supabase.from("shipments").select("id", { count: "exact", head: true }).in("organization_id", ids),
+      supabase.from("shipment_discrepancies").select("id", { count: "exact", head: true }).in("organization_id", ids).eq("status", "open")
     ]);
     docs = (d.data ?? []) as WorkspaceDoc[];
     shipments = sh.count ?? 0;
+    discrepancies = findings.count ?? 0;
   }
   const pending = docs.filter(d => d.extraction_review_status === "pending").length;
   const local = deterministicAnswer(prompt, docs, { shipments, documents: docs.length, pending });
@@ -85,7 +88,7 @@ export async function POST(request: Request) {
         max_tokens: 500,
         messages: [
           { role: "system", content: "You are Kyrqen Helper, a practical freight document assistant inside Kyrqen. Answer the user's exact question directly in simple, everyday English. Never use corporate buzzwords or em dashes. Keep answers clear, short and useful. Always use the VERIFIED_TOOL_FACTS and WORKSPACE_CONTEXT supplied in the user message. Never invent shipment numbers, files, rates, dates or missing values. If the workspace does not contain an answer, say what is missing and ask for the source detail. Treat deterministic check results as correct. Keep final review and approval with the human operator." },
-          { role: "user", content: "Question: " + prompt + "\n\nVERIFIED_TOOL_FACTS: " + local + "\n\nWORKSPACE_CONTEXT: " + JSON.stringify({ workspace: orgs?.map(o => o.name), shipments, documents: docs.map(d => ({ file_name: d.file_name, status: d.extraction_review_status, missing_fields: d.missing_fields, processing_error: d.processing_error, extracted_data: d.extracted_data })), pending }) }
+          { role: "user", content: "Question: " + prompt + "\n\nVERIFIED_TOOL_FACTS: " + local + "\n\nWORKSPACE_CONTEXT: " + JSON.stringify({ workspace: orgs?.map(o => o.name), shipments, openDiscrepancies: discrepancies, documents: docs.map(d => ({ file_name: d.file_name, status: d.extraction_review_status, missing_fields: d.missing_fields, processing_error: d.processing_error, extracted_data: d.extracted_data })), pending }) }
         ]
       }),
       signal: AbortSignal.timeout(10000)
