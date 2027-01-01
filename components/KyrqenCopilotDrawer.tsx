@@ -181,7 +181,7 @@ export default function KyrqenCopilotDrawer({
       setLocalMode(true);
       return;
     }
-    if (!("gpu" in navigator) || !navigator.gpu) {
+    if (!(navigator as Navigator & { gpu?: unknown }).gpu) {
       setLocalStatus("This browser does not support WebGPU. Use cloud mode instead.");
       setLocalMode(false);
       return;

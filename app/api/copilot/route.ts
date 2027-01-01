@@ -254,6 +254,8 @@ export async function POST(request: Request) {
   const failures: string[] = [];
   for (const provider of providers) {
     try {
+      const connectionController = new AbortController();
+      const connectionTimer = setTimeout(() => connectionController.abort(), 12000);
       const upstream = await fetch(provider.url, {
         method: "POST",
         headers: {
@@ -267,8 +269,9 @@ export async function POST(request: Request) {
           max_tokens: 1000,
           messages
         }),
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(12000)])
+        signal: AbortSignal.any([request.signal, connectionController.signal])
       });
+      clearTimeout(connectionTimer);
       if (!upstream.ok || !upstream.body) {
         failures.push(provider.name + " returned HTTP " + upstream.status);
         await upstream.body?.cancel().catch(() => undefined);
