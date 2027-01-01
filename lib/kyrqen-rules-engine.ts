@@ -447,10 +447,10 @@ export function analyzeFreightPacket(
       makeFlag(flags, "CONTAINER_CHECK_DIGIT", "red", "Container check digit does not match", item.value + " has supplied digit " + result.suppliedCheckDigit + "; ISO 6346 calculates " + result.calculatedCheckDigit + ". Check the printed source before requesting a correction.", [item.source], CARRIER_RISK);
     }
   }
-  }
     const uniqueContainers = compareValues(containers, (value) => value.replace(/[\s-]/g, ""));
   if (uniqueContainers.length) {
     makeFlag(flags, "CONTAINER_CHECK_DIGIT", "amber", "Container identifiers differ across the packet", "The documents contain different container identifiers. Confirm that every file belongs to the same booking and container set.", uniqueContainers, CARRIER_RISK);
+  }
   }
 
   // 03–04: Master AWB format and Mod-7 digit. House AWBs are not inferred as MAWBs.
