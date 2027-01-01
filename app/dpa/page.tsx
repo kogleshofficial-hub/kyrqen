@@ -22,7 +22,7 @@ export default function DpaPage() {
 
       <article className={cardClass}>
         <h2 className="mb-3 text-lg font-semibold text-slate-900">1. Parties and roles</h2>
-        <p className="leading-relaxed text-slate-700">The customer would usually be the controller (or equivalent business) for personal data in freight records. The Kyrqen service provider would be the processor (or service provider) only when it handles that data under the customer's written instructions. The legal names and addresses still need to be added.</p>
+        <p className="leading-relaxed text-slate-700">The customer would usually be the controller (or equivalent business) for personal data in freight records. The Kyrqen service provider would be the processor (or service provider) only when it handles that data under the customer&apos;s written instructions. The legal names and addresses still need to be added.</p>
       </article>
 
       <article className={cardClass}>

@@ -37,12 +37,12 @@ export default function TermsPage() {
 
       <article className={cardClass}>
         <h2 className="mb-3 text-lg font-semibold text-slate-900">4. Customer data and permission</h2>
-        <p className="leading-relaxed text-slate-700">You must have the right to upload and process all information sent to Kyrqen. Do not upload another party's private information or personal data without the needed permission and contract terms.</p>
+        <p className="leading-relaxed text-slate-700">You must have the right to upload and process all information sent to Kyrqen. Do not upload another party&apos;s private information or personal data without the needed permission and contract terms.</p>
       </article>
 
       <article className={cardClass}>
         <h2 className="mb-3 text-lg font-semibold text-slate-900">5. Fair use</h2>
-        <p className="leading-relaxed text-slate-700">Do not try to open another organization's records, disrupt the service, get around access rules, upload unlawful content or use the app as the only basis for a customs, safety or money decision.</p>
+        <p className="leading-relaxed text-slate-700">Do not try to open another organization&apos;s records, disrupt the service, get around access rules, upload unlawful content or use the app as the only basis for a customs, safety or money decision.</p>
       </article>
 
       <article className={cardClass}>
