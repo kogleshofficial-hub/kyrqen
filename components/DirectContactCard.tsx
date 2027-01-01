@@ -1,45 +1,55 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+
+const CONTACT_EMAIL = "koglesh.kyrqen@gmail.com";
 
 export default function DirectContactCard() {
   const [copied, setCopied] = useState(false);
-  const [sent, setSent] = useState(false);
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const name = String(data.get("name") || "").trim();
-    const email = String(data.get("email") || "").trim();
-    const message = String(data.get("message") || "").trim();
-    if (!name || !email || !message) return;
-    const subject = encodeURIComponent("Kyrqen message from " + name);
-    const body = encodeURIComponent("Name: " + name + "\nReply email: " + email + "\n\n" + message);
-    window.location.href = "mailto:koglesh.kyrqen@gmail.com?subject=" + subject + "&body=" + body;
-    setSent(true);
-  }
+  const [copyFailed, setCopyFailed] = useState(false);
+
   async function copyEmail() {
     try {
-      await navigator.clipboard.writeText("koglesh.kyrqen@gmail.com");
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(CONTACT_EMAIL);
+      } else {
+        const field = document.createElement("textarea");
+        field.value = CONTACT_EMAIL;
+        field.setAttribute("readonly", "");
+        field.style.position = "absolute";
+        field.style.left = "-9999px";
+        document.body.appendChild(field);
+        field.select();
+        const copiedToClipboard = document.execCommand("copy");
+        document.body.removeChild(field);
+        if (!copiedToClipboard) throw new Error("Copy was not available.");
+      }
       setCopied(true);
+      setCopyFailed(false);
     } catch {
       setCopied(false);
+      setCopyFailed(true);
     }
   }
+
   return (
-    <section className="rounded-xl border border-slate-200 bg-slate-50 p-5">
-      <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Direct contact</p>
-      <h2 className="mt-2 text-xl font-bold text-slate-900">Talk to the Kyrqen founder</h2>
-      <p className="mt-2 text-slate-700">Email: <a className="font-semibold text-blue-700 underline" href="mailto:koglesh.kyrqen@gmail.com">koglesh.kyrqen@gmail.com</a></p>
-      <button type="button" onClick={copyEmail} className="mt-3 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800">{copied ? "Copied ✓" : "Copy email"}</button>
-      <p className="mt-3"><a href="https://www.linkedin.com/search/results/people/?keywords=Koglesh%20R.%20Murugan" target="_blank" rel="noopener noreferrer">Founder on LinkedIn ↗</a></p>
-      <form onSubmit={submit} className="mt-6 grid gap-3">
-        <h3 className="text-lg font-bold text-slate-900">Send a quick message</h3>
-        <label className="grid gap-1 text-sm font-semibold text-slate-700">Your name<input name="name" required maxLength={100} className="rounded-lg border border-slate-300 bg-white px-3 py-2" /></label>
-        <label className="grid gap-1 text-sm font-semibold text-slate-700">Your email<input name="email" type="email" required maxLength={254} className="rounded-lg border border-slate-300 bg-white px-3 py-2" /></label>
-        <label className="grid gap-1 text-sm font-semibold text-slate-700">Message<textarea name="message" required minLength={5} maxLength={4000} rows={4} className="rounded-lg border border-slate-300 bg-white px-3 py-2" /></label>
-        <button type="submit" className="w-fit rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-bold text-white">Open email to send</button>
-        {sent ? <p role="status" className="text-sm text-emerald-700">Your email app should open with the message ready. Send it there to finish.</p> : null}
-      </form>
+    <section className="public-page-card h-full">
+      <p className="public-page-eyebrow">Direct founder contact</p>
+      <h2>Talk directly with the founder</h2>
+      <p>
+        Email:{" "}
+        <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+      </p>
+      <button type="button" className="public-contact-copy" onClick={copyEmail}>
+        {copied ? "Copied ✓" : "Copy email"}
+      </button>
+      <p className="public-contact-link">
+        <a href="https://www.linkedin.com/in/koglesh-murugan" target="_blank" rel="noopener noreferrer">
+          Founder on LinkedIn ↗
+        </a>
+      </p>
+      <p>Reach out directly for Global Beta onboarding, custom freight rule requests, or partnership questions.</p>
+      {copyFailed ? <p className="public-contact-error" role="status">Copy did not work. Select the email address above to copy it.</p> : null}
     </section>
   );
 }
