@@ -203,11 +203,11 @@ export default function WorkspaceNavigation() {
               <Link className="workspace-plan-pill" href="/pricing">GLOBAL BETA · 25 PACKETS/MO</Link>
               <span className="workspace-user-email" title={context?.userEmail || "Signed-in account"}>{contextLoading ? "Loading account…" : context?.userEmail || "Signed-in account"}</span>
               <form action={signOutAction}><button className="workspace-signout-button" type="submit">Sign out</button></form>
-              <button className="workspace-copilot-toggle" type="button" onClick={() => setCopilotOpen(true)}>✦ <span>Ask Kyrqen Copilot</span></button>
+              <button className="workspace-copilot-toggle" type="button" onClick={() => setCopilotOpen(true)}>✦ <span>Ask Kyrqen Helper</span></button>
             </div>
           </header>
 
-          <button className="copilot-floating-button" type="button" onClick={() => setCopilotOpen(true)} aria-label="Ask Kyrqen Copilot">✦ <span>Ask Copilot</span></button>
+          <button className="copilot-floating-button" type="button" onClick={() => setCopilotOpen(true)} aria-label="Ask Kyrqen Helper">✦ <span>Ask Copilot</span></button>
           <OperationsCopilot open={copilotOpen} onClose={() => setCopilotOpen(false)} context={context} contextError={contextError || (contextLoading ? "Loading workspace snapshot…" : "Open this drawer from an authenticated workspace.")} />
         </>
       ) : null}
