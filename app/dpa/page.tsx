@@ -20,7 +20,7 @@ export default function DpaPage() {
 
       <article className="public-page-card">
         <h2>1. Parties and roles</h2>
-        <p>The customer would usually act as the controller, or the business deciding why personal data is used, for details inside freight records. Kyrqen would act as the processor only when it handles that data on the customer's written instructions. The legal names and addresses still need to be added.</p>
+        <p>The customer would usually act as the controller, or the business deciding why personal data is used, for details inside freight records. Kyrqen would act as the processor only when it handles that data on the customer&apos;s written instructions. The legal names and addresses still need to be added.</p>
       </article>
 
       <article className="public-page-card">
