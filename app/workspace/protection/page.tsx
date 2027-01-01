@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ExtraChecksTabs from "@/components/ExtraChecksTabs";
 import { redirect } from "next/navigation";
 import FinancialProtectionWorkbench from "@/components/FinancialProtectionWorkbench";
 import { createClient } from "@/lib/supabase/server";
@@ -25,6 +26,7 @@ export default async function FinancialProtectionPage() {
     return (
       <main className="dashboard-shell">
         <section className="dashboard-main">
+        <ExtraChecksTabs />
           <div className="dashboard-alert" role="alert">Workspace data could not be loaded. Refresh the page or check workspace membership.</div>
         </section>
       </main>
