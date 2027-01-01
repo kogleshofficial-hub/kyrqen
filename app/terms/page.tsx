@@ -24,7 +24,7 @@ export default function TermsPage() {
       </article>
 
       <article className="public-page-card">
-        <h2>2. Your team's responsibility</h2>
+        <h2>2. Your team&apos;s responsibility</h2>
         <p>Kyrqen is a tool for document review. It is not a customs broker, carrier, port authority, freight forwarder, lawyer, tax adviser or customs declaration system. Your team remains responsible for checking source files, product codes, declarations, weights, tariffs, Incoterms, export rules and other legal duties.</p>
       </article>
 
@@ -35,12 +35,12 @@ export default function TermsPage() {
 
       <article className="public-page-card">
         <h2>4. Customer files and permission</h2>
-        <p>You must have permission to upload and use all information sent to Kyrqen. Do not upload another party's private files or personal details without the needed approval and written safeguards.</p>
+        <p>You must have permission to upload and use all information sent to Kyrqen. Do not upload another party&apos;s private files or personal details without the needed approval and written safeguards.</p>
       </article>
 
       <article className="public-page-card">
         <h2>5. Fair use</h2>
-        <p>Do not try to open another team's records, disrupt the service, get around access rules, upload unlawful material or use the app as the only basis for a customs, safety or financial decision.</p>
+        <p>Do not try to open another team&apos;s records, disrupt the service, get around access rules, upload unlawful material or use the app as the only basis for a customs, safety or financial decision.</p>
       </article>
 
       <article className="public-page-card">
