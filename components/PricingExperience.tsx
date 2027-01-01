@@ -73,6 +73,7 @@ export default function PricingExperience() {
         "Browser-local PDF text checks. Your PDF stays in the browser during Local Mode.",
         "ISO 6346 container digits, Master AWB Mod-7 and weight checks",
         "Correction email and chat drafts in English, Malay, Mandarin and Spanish",
+        "Kyrqen Helper AI: 15 questions per day (container math, weight checks, and quick email/WhatsApp drafts)",
         "1 user seat · Human approval record"
       ],
       cta: "Start Free Forever →",
@@ -92,6 +93,7 @@ export default function PricingExperience() {
         "300 cloud shipment packets / month for up to 10 team members",
         "Browser-local checks do not count toward the cloud packet allowance",
         "Cross-document review with click-to-source PDF evidence",
+        "Kyrqen Helper AI: Unlimited questions (full packet Q&A, instant supplier fix drafts in 4 languages, and invoice checks)",
         "Scanned PDF OCR and dedicated workspace email intake (planned)",
         "CSV and JSON exports, with a 3-year audit archive (planned)"
       ],
@@ -112,6 +114,7 @@ export default function PricingExperience() {
         "1,500 cloud shipment packets / month",
         "Unlimited seats and branch workspaces",
         "Custom screening and invoice audit rules",
+        "Kyrqen Helper AI: Unlimited questions + custom company SOP rules",
         "Signed JSON Webhooks and EDI/XML export (planned)",
         "7-year compliance archive and founder priority support (planned)"
       ],
