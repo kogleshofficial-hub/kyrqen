@@ -44,6 +44,23 @@ const quickActions = [
   "Explain FOB vs CIF in simple words"
 ];
 
+function localToday() {
+  return new Date().toLocaleDateString("en-CA");
+}
+
+function readDailyUsage() {
+  if (typeof window === "undefined") return 0;
+  const today = localToday();
+  const savedDate = window.localStorage.getItem("kyrqen-helper-date");
+  const savedCount = Number(window.localStorage.getItem("kyrqen-helper-count") || "0");
+  const count = savedDate === today && Number.isFinite(savedCount) ? Math.max(0, Math.min(15, savedCount)) : 0;
+  if (savedDate !== today) {
+    window.localStorage.setItem("kyrqen-helper-date", today);
+    window.localStorage.setItem("kyrqen-helper-count", "0");
+  }
+  return count;
+}
+
 function label(value: string) {
   return value.replaceAll("_", " ");
 }
@@ -290,8 +307,8 @@ export default function OperationsCopilot({
   const [showEmail, setShowEmail] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [copied, setCopied] = useState("");
-  const [dailyUsed, setDailyUsed] = useState(0);
-  const [dailyDate, setDailyDate] = useState("");
+  const [dailyUsed, setDailyUsed] = useState(readDailyUsage);
+  const [dailyDate, setDailyDate] = useState(localToday);
   const scrollRef = useRef<HTMLDivElement>(null);
   const messageSequence = useRef(0);
   const visibleMessages: Message[] = messages.length > 0
@@ -299,19 +316,6 @@ export default function OperationsCopilot({
     : context
       ? [{ id: "welcome", role: "assistant", content: explainWorkspace(context) }]
       : [];
-
-  useEffect(() => {
-    const today = new Date().toLocaleDateString("en-CA");
-    const savedDate = window.localStorage.getItem("kyrqen-helper-date");
-    const savedCount = Number(window.localStorage.getItem("kyrqen-helper-count") || "0");
-    const count = savedDate === today && Number.isFinite(savedCount) ? Math.max(0, savedCount) : 0;
-    setDailyDate(today);
-    setDailyUsed(count);
-    if (savedDate !== today) {
-      window.localStorage.setItem("kyrqen-helper-date", today);
-      window.localStorage.setItem("kyrqen-helper-count", "0");
-    }
-  }, []);
 
   useEffect(() => {
     if (open) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
