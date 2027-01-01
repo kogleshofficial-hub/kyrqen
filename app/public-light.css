@@ -402,3 +402,23 @@
   .kr-public-page .kr-public-content > h2 + p,
   .kr-public-page .kr-public-content > h2 + ul { padding-inline: 18px; }
 }
+
+.kr-public-page .page-card,
+.kr-public-page .notice-panel,
+.kr-public-page .page-card-grid > article,
+.kr-public-page .page-card-grid > section {
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  background: #FFFFFF;
+  padding: 24px;
+  box-shadow: 0 1px 3px rgba(15,23,42,.05);
+}
+.kr-public-page .page-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+}
+.kr-public-page .page-card-grid .page-card { margin: 0; }
+.kr-public-page .page-card .eyebrow { color: #1D4ED8; }
+.kr-public-page .page-card h3 { margin: 8px 0; color: #0F172A; font-size: 18px; font-weight: 600; }
+.kr-public-page .notice-panel { color: #334155; }
