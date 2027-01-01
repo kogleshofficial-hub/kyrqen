@@ -143,11 +143,6 @@ function getProviders(): Provider[] {
       key: process.env.OPENROUTER_API_KEY
     });
   }
-  providers.push({
-    name: "Pollinations public endpoint",
-    url: "https://text.pollinations.ai/openai",
-    model: "openai"
-  });
   return providers;
 }
 
@@ -283,8 +278,11 @@ export async function POST(request: Request) {
     }
   }
 
+  const errorMessage = providers.length === 0
+    ? "No hosted AI key is set. Turn on Local WebGPU in Kyrqen Helper, or add a free Groq or OpenRouter key. Freight checks ran, but no AI answer was made."
+    : "The hosted AI services could not answer this question. Freight checks ran, but Kyrqen did not make up an AI reply. Turn on Local WebGPU or try again later.";
   return NextResponse.json({
-    error: "No text model is available right now. Freight checks ran, but Kyrqen did not make up an AI reply. Try again later or add a free provider key.",
+    error: errorMessage,
     toolsRun: true,
     toolBadges: toolResult.badges,
     providerAttempts: failures
