@@ -1,13 +1,57 @@
-import type {Metadata} from "next";
-import {MarketingPage} from "@/components/marketing-page";
-export const metadata:Metadata={title:"Terms of service",description:"Beta-stage platform terms and operator responsibility boundaries for Kyrqen."};
-export default function TermsPage(){return <MarketingPage eyebrow="Terms" title="Terms for evaluation of the Kyrqen beta." description="This draft explains the intended boundaries of the early-access product. It is not legal advice or a substitute for a negotiated customer agreement.">
- <div className="notice-panel"><p><strong>Beta terms.</strong> These terms are a working product notice and require legal review before being relied on as a binding agreement with customers.</p></div>
- <h2>1. Service scope</h2><p>Kyrqen provides document intake, extraction drafts, freight-specific validation, cross-document review signals and organization workspaces. Features may change during beta. Availability, processing limits and support commitments are not guaranteed unless agreed separately in writing.</p>
- <h2>2. Operator responsibility</h2><p>Kyrqen is a decision-support and record-review tool. It is not a customs broker, carrier, port authority, freight forwarder, legal adviser, tax adviser or customs declaration system. The customer and its authorized operators remain responsible for verifying source documents, classification, declarations, weights, tariffs, Incoterms, export controls and regulatory obligations.</p>
- <h2>3. Drafts and automated checks</h2><p>Extraction results and AI-assisted suggestions are drafts. A successful format or check-digit validation does not prove that a container exists, that an identifier is registered, that cargo data is accurate or that a shipment is cleared. An operator must compare the data with authoritative records before approval.</p>
- <h2>4. Customer data and authority</h2><p>You must have legal authority to upload and process all information submitted to Kyrqen. Do not upload third-party confidential information or personal data without the necessary authorization and contractual safeguards.</p>
- <h2>5. Acceptable use</h2><p>Do not attempt to access another organization&apos;s records, interfere with the service, circumvent permissions, upload unlawful content or use the product as the sole basis for a customs, safety or financial decision.</p>
- <h2>6. Beta status and commercial terms</h2><p>The current beta does not activate paid subscriptions or automated billing. Any future fees, service levels, availability commitments, liability allocation and support terms must be documented separately before a paid engagement.</p>
- <h2>7. Changes</h2><p>These draft terms may be updated as the service evolves. A production customer agreement should specify its effective date, governing law, contracting entities and dispute process.</p>
- </MarketingPage>}
+import type { Metadata } from "next";
+import { MarketingPage } from "@/components/marketing-page";
+
+export const metadata: Metadata = {
+  title: "Terms of service",
+  description: "Beta terms and user responsibilities for Kyrqen."
+};
+
+export default function TermsPage() {
+  return (
+    <MarketingPage
+      eyebrow="Terms"
+      title="Terms for trying the Kyrqen beta."
+      description="These draft terms explain the current limits of the early access app. They are not legal advice or a replacement for a signed customer agreement."
+    >
+      <article className="public-page-card">
+        <h2>Important beta notice</h2>
+        <p>These terms are a working product notice. They need legal review before they are used as a binding agreement with customers.</p>
+      </article>
+
+      <article className="public-page-card">
+        <h2>1. What the service does</h2>
+        <p>Kyrqen provides document intake, draft extraction, freight checks, review notes and organization workspaces. Features may change during beta. Service hours, file limits and support promises apply only when agreed in writing.</p>
+      </article>
+
+      <article className="public-page-card">
+        <h2>2. Your team's responsibility</h2>
+        <p>Kyrqen is a tool for document review. It is not a customs broker, carrier, port authority, freight forwarder, lawyer, tax adviser or customs declaration system. Your team remains responsible for checking source files, product codes, declarations, weights, tariffs, Incoterms, export rules and other legal duties.</p>
+      </article>
+
+      <article className="public-page-card">
+        <h2>3. Drafts and automatic checks</h2>
+        <p>Fields read from a file and AI suggestions are drafts. A format check or a passing container digit check does not prove that a container exists, that its details are registered, that cargo details are correct or that a shipment has cleared. A person must compare the result with trusted records before approval.</p>
+      </article>
+
+      <article className="public-page-card">
+        <h2>4. Customer files and permission</h2>
+        <p>You must have permission to upload and use all information sent to Kyrqen. Do not upload another party's private files or personal details without the needed approval and written safeguards.</p>
+      </article>
+
+      <article className="public-page-card">
+        <h2>5. Fair use</h2>
+        <p>Do not try to open another team's records, disrupt the service, get around access rules, upload unlawful material or use the app as the only basis for a customs, safety or financial decision.</p>
+      </article>
+
+      <article className="public-page-card">
+        <h2>6. Beta access and future prices</h2>
+        <p>The current beta does not start paid plans or automatic billing. Any future fees, service promises, support terms and limits must be written down before a paid service begins.</p>
+      </article>
+
+      <article className="public-page-card">
+        <h2>7. Changes to these terms</h2>
+        <p>These draft terms may change as the app grows. A customer agreement should state its start date, legal names, governing law and how disputes will be handled.</p>
+      </article>
+    </MarketingPage>
+  );
+}
