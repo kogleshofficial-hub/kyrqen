@@ -39,9 +39,9 @@ function deterministicAnswer(prompt: string, docs: WorkspaceDoc[], totals: { shi
     return document.file_name + " (" + document.extraction_review_status + "; " + missing + ")";
   });
   return "I cannot confirm this from the current workspace records yet. Your question was: " + prompt
-    + "\\n\\nWorkspace: " + totals.shipments + " shipments, " + totals.documents + " recent documents, " + totals.pending + " pending reviews."
-    + (relevantFiles.length ? "\\n\\nRecent files: " + relevantFiles.join("; ") : "\\n\\nThere are no recent files in the workspace snapshot.")
-    + "\\n\\nPlease share the file name, shipment reference or source values you want me to check. I will not fill in missing facts.";
+    + "\n\nWorkspace: " + totals.shipments + " shipments, " + totals.documents + " recent documents, " + totals.pending + " pending reviews."
+    + (relevantFiles.length ? "\n\nRecent files: " + relevantFiles.join("; ") : "\n\nThere are no recent files in the workspace snapshot.")
+    + "\n\nPlease share the file name, shipment reference or source values you want me to check. I will not fill in missing facts.";
 }
 
 export async function POST(request: Request) {
@@ -94,7 +94,8 @@ export async function POST(request: Request) {
     const result = await response.json();
     const answer = result.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) throw new Error("Empty answer");
-    return NextResponse.json({ answer: answer.trim(), source: "configured-provider" }, { headers: { "Cache-Control": "private, no-store" } });
+    const safeAnswer = answer.trim().replace(/[—–]/g, "-");
+    return NextResponse.json({ answer: safeAnswer, source: "configured-provider" }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({ answer: local, source: "local-workspace-checks", note: "The AI service was unavailable. This reply uses live workspace records and local checks." }, { headers: { "Cache-Control": "private, no-store" } });
   }
