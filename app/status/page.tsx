@@ -4,27 +4,29 @@ import LiveHealthStatus from "@/components/LiveHealthStatus";
 
 export const metadata: Metadata = {
   title: "System status",
-  description: "Live Kyrqen application and Supabase Auth health check, with clear monitoring limits."
+  description: "A live check of the Kyrqen app and its Supabase Auth connection, with clear limits."
 };
+
+const cardClass = "rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8";
 
 export default function StatusPage() {
   return (
     <MarketingPage
       eyebrow="Status"
-      title="Service health, with no invented uptime numbers."
-      description="Run a live check of the application and its Supabase Auth dependency. This is a point-in-time health check, not a historical uptime guarantee."
+      title="Service health, with no made-up uptime numbers."
+      description="Run a live check of the app and its Supabase Auth connection. This checks the service at one point in time. It is not a promise about past or future uptime."
     >
-      <div className="page-card-grid">
-        <LiveHealthStatus />
-        <article className="page-card">
-          <p className="eyebrow">Monitoring</p>
-          <h3>No public uptime history</h3>
-          <p>No independent status monitor, historical uptime percentage or guaranteed incident response window is currently published.</p>
-        </article>
-      </div>
-      <div className="notice-panel">
-        <p>A healthy endpoint does not guarantee that document uploads, extraction providers, database writes, private storage permissions or every customer workflow are functioning correctly. Check the workspace UI and verify original source documents before taking operational action.</p>
-      </div>
+      <LiveHealthStatus />
+
+      <article className={cardClass}>
+        <h2 className="mb-3 text-lg font-semibold text-slate-900">No public uptime history</h2>
+        <p className="leading-relaxed text-slate-700">Kyrqen does not publish an outside uptime report, a past uptime percentage or a guaranteed time to respond to an incident.</p>
+      </article>
+
+      <article className={cardClass}>
+        <h2 className="mb-3 text-lg font-semibold text-slate-900">What this check does not cover</h2>
+        <p className="leading-relaxed text-slate-700">A healthy endpoint does not prove that document uploads, text reading services, database writes, private file access or every customer workflow is working. Check the workspace and compare results with the original files before taking action.</p>
+      </article>
     </MarketingPage>
   );
 }
