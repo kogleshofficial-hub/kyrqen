@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOutAction } from "@/app/actions";
-import OperationsCopilot, { type OperationsCopilotContext } from "@/components/OperationsCopilot";
+import KyrqenCopilotDrawer, { type OperationsCopilotContext } from "@/components/KyrqenCopilotDrawer";
 import HelpTip from "@/components/HelpTip";
 
 type WorkspaceSearchPayload = {
@@ -205,7 +205,7 @@ export default function WorkspaceNavigation() {
           </header>
 
           <button className="copilot-floating-button" type="button" onClick={() => setCopilotOpen(true)} aria-label="Ask Kyrqen Copilot">✦ <span>Ask Copilot</span></button>
-          <OperationsCopilot open={copilotOpen} onClose={() => setCopilotOpen(false)} context={context} contextError={contextError || (contextLoading ? "Loading workspace snapshot…" : "Open this drawer from an authenticated workspace.")} />
+          <KyrqenCopilotDrawer open={copilotOpen} onClose={() => setCopilotOpen(false)} context={context} contextError={contextError || (contextLoading ? "Loading workspace snapshot..." : "Open this drawer from an authenticated workspace.")} />
         </>
       ) : null}
 
