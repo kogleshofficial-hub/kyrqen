@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 import { runKyrqenAgentTools, type WorkspaceSnapshot } from "@/lib/kyrqen-agent-tools";
 
@@ -70,10 +70,11 @@ export type OperationsCopilotContext = {
   discrepancies: CopilotDiscrepancy[];
 };
 
-type Message = { id: string; role: "assistant" | "user"; content: string; badges?: string[]; source?: string };
+type Message = { id: string; role: "assistant" | "user"; content: string; badges?: string[]; source?: string; adminHint?: string };
 type LocalChatRole = "system" | "user" | "assistant";
 type LocalEngineChunk = { choices?: Array<{ delta?: { content?: string | null } }> };
 type LocalEngine = {
+  interruptGenerate?: () => void;
   chat: {
     completions: {
       create: (input: {
@@ -201,19 +202,93 @@ function createCorrectionChat(language: string, context: OperationsCopilotContex
 }
 
 
-function renderInline(value: string) {
-  return value.split(/(\*\*[^*]+\*\*|\x60[^\x60]+\x60)/g).map((part, index) => {
+function renderInline(value: string): ReactNode[] {
+  const parts = value.split(/(\*\*[^*]+\*\*|\x60[^\x60]+\x60|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g);
+  return parts.map((part, index) => {
     if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
     if (part.startsWith("\x60") && part.endsWith("\x60")) return <code key={index}>{part.slice(1, -1)}</code>;
+    if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
+    const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+|mailto:[^)]+)\)$/);
+    if (link) return <a key={index} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>;
     return <span key={index}>{part}</span>;
   });
 }
-function renderMessage(content: string) {
-  return content.split(/(\x60\x60\x60[\s\S]*?\x60\x60\x60)/g).map((block, index) => {
-    if (block.startsWith("\x60\x60\x60")) return <pre key={index}><code>{block.replace(/^\x60\x60\x60[^\n]*\n?/, "").replace(/\x60\x60\x60$/, "")}</code></pre>;
-    return <div key={index}>{block.split("\n").map((line, lineIndex) => line.startsWith("- ") || line.startsWith("• ")
-      ? <div key={lineIndex} className="copilot-markdown-list">• {renderInline(line.slice(2))}</div>
-      : <p key={lineIndex}>{renderInline(line)}</p>)}</div>;
+
+function renderMessage(content: string, onCopyCode: (value: string) => void): ReactNode[] {
+  return content.split(/(\x60\x60\x60[\s\S]*?\x60\x60\x60)/g).map((block, blockIndex) => {
+    if (block.startsWith("\x60\x60\x60")) {
+      const match = block.match(/^\x60\x60\x60([^\n]*)\n?([\s\S]*?)\x60\x60\x60$/);
+      const language = match?.[1].trim() || "Text";
+      const codeText = (match?.[2] ?? block.replace(/\x60/g, "")).replace(/\n$/, "");
+      return (
+        <div className="copilot-code-card" key={blockIndex}>
+          <div className="copilot-code-card-header">
+            <span>{language}</span>
+            <button type="button" onClick={() => onCopyCode(codeText)}>Copy code</button>
+          </div>
+          <pre><code>{codeText}</code></pre>
+        </div>
+      );
+    }
+
+    const lines = block.split("\n");
+    const nodes: ReactNode[] = [];
+    let lineIndex = 0;
+    while (lineIndex < lines.length) {
+      const line = lines[lineIndex];
+      if (!line.trim()) {
+        lineIndex += 1;
+        continue;
+      }
+      const heading = line.match(/^(#{1,3})\s+(.+)$/);
+      if (heading) {
+        nodes.push(<h3 key={blockIndex + "-h-" + lineIndex}>{renderInline(heading[2])}</h3>);
+        lineIndex += 1;
+        continue;
+      }
+      if (/^>\s?/.test(line)) {
+        const quoteLines: string[] = [];
+        while (lineIndex < lines.length && /^>\s?/.test(lines[lineIndex])) {
+          quoteLines.push(lines[lineIndex].replace(/^>\s?/, ""));
+          lineIndex += 1;
+        }
+        nodes.push(<blockquote key={blockIndex + "-q-" + lineIndex}>{renderInline(quoteLines.join(" "))}</blockquote>);
+        continue;
+      }
+      if (/^[-*•]\s+/.test(line)) {
+        const items: string[] = [];
+        while (lineIndex < lines.length && /^[-*•]\s+/.test(lines[lineIndex])) {
+          items.push(lines[lineIndex].replace(/^[-*•]\s+/, ""));
+          lineIndex += 1;
+        }
+        nodes.push(<ul key={blockIndex + "-ul-" + lineIndex}>{items.map((item, itemIndex) => <li key={itemIndex}>{renderInline(item)}</li>)}</ul>);
+        continue;
+      }
+      if (/^\d+[.)]\s+/.test(line)) {
+        const items: string[] = [];
+        while (lineIndex < lines.length && /^\d+[.)]\s+/.test(lines[lineIndex])) {
+          items.push(lines[lineIndex].replace(/^\d+[.)]\s+/, ""));
+          lineIndex += 1;
+        }
+        nodes.push(<ol key={blockIndex + "-ol-" + lineIndex}>{items.map((item, itemIndex) => <li key={itemIndex}>{renderInline(item)}</li>)}</ol>);
+        continue;
+      }
+
+      const paragraph: string[] = [];
+      while (
+        lineIndex < lines.length &&
+        lines[lineIndex].trim() &&
+        !/^(#{1,3})\s+/.test(lines[lineIndex]) &&
+        !/^>\s?/.test(lines[lineIndex]) &&
+        !/^[-*•]\s+/.test(lines[lineIndex]) &&
+        !/^\d+[.)]\s+/.test(lines[lineIndex])
+      ) {
+        paragraph.push(lines[lineIndex]);
+        lineIndex += 1;
+      }
+      nodes.push(<p key={blockIndex + "-p-" + lineIndex}>{renderInline(paragraph.join(" "))}</p>);
+    }
+    return <div className="copilot-markdown-block" key={blockIndex}>{nodes}</div>;
   });
 }
 
@@ -241,8 +316,14 @@ export default function OperationsCopilot({
   const [localError, setLocalError] = useState("");
   const [copied, setCopied] = useState("");
   const [sending, setSending] = useState(false);
+  const [wideMode, setWideMode] = useState(false);
+  const [providerAdminHint, setProviderAdminHint] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messageSequence = useRef(0);
+  const messagesRef = useRef<Message[]>([]);
+  const requestAbortRef = useRef<AbortController | null>(null);
+  const localStopRef = useRef(false);
   const localEngineRef = useRef<LocalEngine | null>(null);
   const localEnginePromiseRef = useRef<Promise<LocalEngine> | null>(null);
   const visibleMessages: Message[] = messages.length > 0
@@ -250,6 +331,10 @@ export default function OperationsCopilot({
     : context
       ? [{ id: "welcome", role: "assistant", content: explainWorkspace(context) }]
       : [];
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     if (open) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -323,9 +408,10 @@ export default function OperationsCopilot({
     };
   }
 
-  async function answerWithLocalModel(prompt: string, assistantId: string, userMessage: Message) {
+  async function answerWithLocalModel(prompt: string, assistantId: string, conversationHistory: Message[]) {
     const snapshot = makeLocalWorkspaceSnapshot();
-    const checked = runKyrqenAgentTools(prompt, snapshot, emailLanguage);
+    const toolPrompt = conversationHistory.filter(item => item.role === "user").map(item => item.content).join("\n");
+    const checked = runKyrqenAgentTools(toolPrompt || prompt, snapshot, emailLanguage);
     const localBadges = localOnly
       ? checked.badges.map(badge => badge.replace("workspace file(s)", "sample file(s)"))
       : checked.badges;
@@ -335,6 +421,10 @@ export default function OperationsCopilot({
     ));
 
     const engine = await getLocalEngine();
+    if (localStopRef.current) {
+      setMessages(current => current.map(item => item.id === assistantId ? { ...item, source: "Stopped" } : item));
+      return;
+    }
     const safeWorkspace = {
       workspaceName: context?.workspaceName,
       shipmentCount: context?.shipmentCount,
@@ -346,9 +436,11 @@ export default function OperationsCopilot({
       discrepancies: context?.discrepancies.slice(0, 20)
     };
     const localSystemPrompt = [
-      "You are Kyrqen Helper, a practical freight document assistant.",
+      "You are Kyrqen Helper, an intelligent freight and trade assistant built into Kyrqen.",
       ...(localOnly ? ["This is an illustrative public sample packet, not a real customer shipment."] : []),
-      "Answer the exact question in simple everyday words.",
+      "Answer any question clearly and naturally in simple everyday words, including questions that are not about freight.",
+      "Remember the conversation history and handle follow-up requests such as translation, shortening and reformatting without losing the earlier facts.",
+      "Format answers with short paragraphs, bold key points, bullet lists and numbered steps where useful.",
       "Do not use corporate buzzwords or long dash punctuation.",
       "Use VERIFIED_TOOL_FACTS for container check digits, Air Waybill Mod-7 checks, weight math, freight wording and known port details.",
       "Use only the supplied WORKSPACE_CONTEXT for shipment files, flags and references. Say when a detail is missing.",
@@ -361,9 +453,9 @@ export default function OperationsCopilot({
       "WORKSPACE_CONTEXT:",
       JSON.stringify(safeWorkspace)
     ].join("\n");
-    const history = [...messages, userMessage]
+    const history = conversationHistory
       .filter(item => item.content.trim())
-      .slice(-10)
+      .slice(-20)
       .map(item => ({ role: item.role as "user" | "assistant", content: item.content }));
     const stream = await engine.chat.completions.create({
       messages: [
@@ -377,6 +469,7 @@ export default function OperationsCopilot({
 
     let tokenCount = 0;
     for await (const chunk of stream) {
+      if (localStopRef.current) break;
       const token = chunk.choices?.[0]?.delta?.content;
       if (typeof token !== "string" || !token) continue;
       tokenCount += token.length;
@@ -385,6 +478,13 @@ export default function OperationsCopilot({
         : item
       ));
     }
+    if (localStopRef.current) {
+      setMessages(current => current.map(item => item.id === assistantId
+        ? { ...item, source: "Stopped" }
+        : item
+      ));
+      return;
+    }
     if (!tokenCount) throw new Error("The local model returned no text. Try again or turn off local mode.");
     setMessages(current => current.map(item => item.id === assistantId
       ? { ...item, source: "Local browser model" }
@@ -392,9 +492,11 @@ export default function OperationsCopilot({
     ));
   }
 
-  async function submitPrompt(value: string) {
+  async function submitPrompt(value: string, historyOverride?: Message[]) {
     const prompt = value.trim();
     if (!prompt || !context || sending) return;
+    const baseHistory = historyOverride ?? messages;
+    const conversationHistory: Message[] = [...baseHistory, { id: "pending-user", role: "user", content: prompt }].slice(-20);
     const sequence = messageSequence.current + 1;
     messageSequence.current = sequence;
     const userMessage: Message = { id: "user-" + sequence, role: "user", content: prompt };
@@ -407,18 +509,24 @@ export default function OperationsCopilot({
     if (wantsEmail) setShowEmail(true);
     if (wantsChat) setShowChat(true);
     setInput("");
+    if (textareaRef.current) textareaRef.current.style.height = "auto";
+    setProviderAdminHint("");
+    localStopRef.current = false;
     setSending(true);
     try {
       if (localModeEnabled) {
-        await answerWithLocalModel(prompt, assistantId, userMessage);
+        await answerWithLocalModel(prompt, assistantId, conversationHistory);
         return;
       }
 
-      const history = [...messages, userMessage].slice(-20).map(item => ({ role: item.role, content: item.content }));
+      const history = conversationHistory.map(item => ({ role: item.role, content: item.content }));
+      const abortController = new AbortController();
+      requestAbortRef.current = abortController;
       const response = await fetch("/api/copilot", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         credentials: "same-origin",
+        signal: abortController.signal,
         body: JSON.stringify({ messages: history, language: emailLanguage })
       });
       if (!response.ok) {
@@ -438,9 +546,13 @@ export default function OperationsCopilot({
         for (const line of lines) {
           if (!line.startsWith("data:")) continue;
           try {
-            const payload = JSON.parse(line.slice(5).trim()) as { type?: string; token?: string; badges?: string[]; source?: string; name?: string };
+            const payload = JSON.parse(line.slice(5).trim()) as { type?: string; token?: string; badges?: string[]; source?: string; name?: string; adminHint?: string; message?: string };
             if (payload.type === "meta" && Array.isArray(payload.badges)) {
-              setMessages(current => current.map(item => item.id === assistantId ? { ...item, badges: payload.badges } : item));
+              setMessages(current => current.map(item => item.id === assistantId ? { ...item, badges: payload.badges, adminHint: payload.adminHint } : item));
+              if (payload.adminHint) setProviderAdminHint(payload.adminHint);
+            } else if (payload.type === "diagnostic" && typeof payload.message === "string") {
+              setProviderAdminHint(payload.message);
+              setMessages(current => current.map(item => item.id === assistantId ? { ...item, adminHint: payload.message } : item));
             } else if (payload.type === "token" && typeof payload.token === "string") {
               setMessages(current => current.map(item => item.id === assistantId ? { ...item, content: item.content + payload.token } : item));
             } else if (payload.type === "provider" && payload.name) {
@@ -452,15 +564,24 @@ export default function OperationsCopilot({
         }
       }
     } catch (error) {
-      const detail = error instanceof Error ? error.message : "Please try again.";
-      if (localModeEnabled) setLocalError(detail);
-      setMessages(current => current.map(item => item.id === assistantId ? {
-        ...item,
-        content: localModeEnabled
-          ? "Local mode could not complete this reply. Nothing was sent to a cloud AI provider. " + detail
-          : "I could not complete this request. " + detail
-      } : item));
+      const stopped = localStopRef.current || (error instanceof DOMException && error.name === "AbortError");
+      if (stopped) {
+        setMessages(current => current.map(item => item.id === assistantId
+          ? { ...item, source: "Stopped", content: item.content || "Generation stopped." }
+          : item
+        ));
+      } else {
+        const detail = error instanceof Error ? error.message : "Please try again.";
+        if (localModeEnabled) setLocalError(detail);
+        setMessages(current => current.map(item => item.id === assistantId ? {
+          ...item,
+          content: localModeEnabled
+            ? "Local mode could not complete this reply. Nothing was sent to a cloud AI provider. " + detail
+            : "I could not complete this request. " + detail
+        } : item));
+      }
     } finally {
+      requestAbortRef.current = null;
       setSending(false);
     }
   }
@@ -468,6 +589,49 @@ export default function OperationsCopilot({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     submitPrompt(input);
+  }
+
+  function handleInputKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      submitPrompt(input);
+    }
+  }
+
+  function handleInputChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    const nextValue = event.currentTarget.value;
+    setInput(nextValue);
+    const element = event.currentTarget;
+    element.style.height = "auto";
+    element.style.height = Math.min(element.scrollHeight, 112) + "px";
+  }
+
+  function stopGeneration() {
+    localStopRef.current = true;
+    requestAbortRef.current?.abort();
+    localEngineRef.current?.interruptGenerate?.();
+  }
+
+  function regenerateLast() {
+    if (sending) return;
+    const current = messagesRef.current;
+    let assistantIndex = -1;
+    for (let index = current.length - 1; index >= 0; index -= 1) {
+      if (current[index].role === "assistant" && current[index].id !== "welcome") {
+        assistantIndex = index;
+        break;
+      }
+    }
+    if (assistantIndex < 0) return;
+    let userIndex = assistantIndex - 1;
+    while (userIndex >= 0 && current[userIndex].role !== "user") userIndex -= 1;
+    if (userIndex < 0) return;
+    const prompt = current[userIndex].content;
+    const historyBeforePrompt = current.slice(0, userIndex);
+    setMessages(historyBeforePrompt);
+    setShowEmail(false);
+    setShowChat(false);
+    void submitPrompt(prompt, historyBeforePrompt);
   }
 
   async function copyText(id: string, value: string) {
@@ -484,10 +648,10 @@ export default function OperationsCopilot({
     <div className="copilot-overlay" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <aside className="copilot-drawer" role="dialog" aria-modal="true" aria-labelledby="copilot-title">
+      <aside className={"copilot-drawer" + (wideMode ? " copilot-drawer-wide" : "")} role="dialog" aria-modal="true" aria-labelledby="copilot-title">
         <header className="copilot-header">
           <div><span className="copilot-spark">✦</span><div><h2 id="copilot-title">Kyrqen Helper</h2><p>{context ? context.workspaceName + " · Live workspace records" : "Workspace assistant"}</p></div></div>
-          <div className="copilot-header-actions"><button type="button" onClick={() => setShowSettings(value => !value)} aria-expanded={showSettings}>Settings</button><button type="button" onClick={() => { setMessages([]); setShowEmail(false); setShowChat(false); setCopied(""); }} disabled={!messages.length}>Clear chat</button><button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Helper">×</button></div>
+          <div className="copilot-header-actions"><button type="button" onClick={() => setWideMode(value => !value)} aria-pressed={wideMode}>{wideMode ? "Narrow" : "Expand"}</button><button type="button" onClick={() => setShowSettings(value => !value)} aria-expanded={showSettings}>Settings</button><button type="button" onClick={() => { setMessages([]); setShowEmail(false); setShowChat(false); setCopied(""); setProviderAdminHint(""); }} disabled={!messages.length}>Clear chat</button><button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Helper">×</button></div>
         </header>
         {showSettings ? (
           <section className="copilot-settings-popover" aria-label="Kyrqen Helper settings">
@@ -533,15 +697,36 @@ export default function OperationsCopilot({
             <span><strong>{context.discrepancyCount}</strong> open signals</span>
           </div>
         ) : <div className="copilot-loading" role="status">{contextError || "Loading workspace snapshot…"}</div>}
+        {providerAdminHint ? <div className="copilot-admin-hint" role="status">⚙ {providerAdminHint}</div> : null}
         <div className="copilot-messages" ref={scrollRef} aria-live="polite">
-          {visibleMessages.map((message) => (
-            <article className={"copilot-message copilot-message-" + message.role} key={message.id}>
-              <span className="copilot-message-label">{message.role === "assistant" ? "KYRQEN" : "YOU"}</span>
-              {message.badges?.length ? <div className="copilot-tool-badges">{message.badges.map((badge, index) => <span key={badge + index}>✓ {badge}</span>)}</div> : null}
-              <div className={/[A-Z]{3}[UJZ][0-9]{7}/i.test(message.content) ? "copilot-message-output copilot-markdown" : "copilot-markdown"}>{message.content ? renderMessage(message.content) : (sending && message.role === "assistant" ? "Checking your workspace..." : "")}</div>
-              {message.role === "assistant" && message.content ? <div className="copilot-message-actions"><button type="button" onClick={() => copyText(message.id, message.content)}>{copied === message.id ? "Copied ✓" : copied === "copy-error" ? "Copy unavailable" : "Copy reply"}</button><button type="button" onClick={() => copyText(message.id + "-chat", message.content.replace(/\n{3,}/g, "\n\n"))}>{copied === message.id + "-chat" ? "Copied ✓" : "Copy as WhatsApp / WeChat note"}</button><small>{message.source ? (message.source === "verified-local-tools" ? "Verified local checks only" : message.source === "Local browser model" ? "Answered locally on this device" : "Answered by " + message.source) : "Reply in progress"}</small></div> : null}
-            </article>
-          ))}
+          {visibleMessages.map((message) => {
+            const isLastAssistant = message.role === "assistant" && message.id === [...messages].reverse().find(item => item.role === "assistant")?.id;
+            const whatsappText = message.content
+              .replace(/\*\*(.*?)\*\*/g, "$1")
+              .replace(/\x60([^\x60]+)\x60/g, "$1")
+              .replace(/^[-*]\s+/gm, "• ");
+            return (
+              <article className={"copilot-message copilot-message-" + message.role} key={message.id}>
+                <span className="copilot-message-label">{message.role === "assistant" ? "KYRQEN" : "YOU"}</span>
+                {message.badges?.length ? <div className="copilot-tool-badges">{message.badges.map((badge, index) => <span key={badge + index}>✓ {badge}</span>)}</div> : null}
+                <div className="copilot-message-body copilot-markdown">
+                  {message.content
+                    ? renderMessage(message.content, value => copyText(message.id + "-code", value))
+                    : (sending && message.role === "assistant" ? <span className="copilot-generating">Thinking through your question...</span> : null)}
+                </div>
+                {message.adminHint ? <div className="copilot-admin-hint copilot-admin-hint-inline">{message.adminHint}</div> : null}
+                {message.role === "assistant" && message.content ? (
+                  <div className="copilot-message-actions">
+                    <button type="button" onClick={() => copyText(message.id, message.content)}><span aria-hidden="true">▢</span> {copied === message.id ? "Copied" : "Copy"}</button>
+                    <button type="button" onClick={() => copyText(message.id + "-chat", whatsappText)}><span aria-hidden="true">↗</span> {copied === message.id + "-chat" ? "Copied" : "Copy for WhatsApp"}</button>
+                    {isLastAssistant && !sending ? <button type="button" onClick={regenerateLast}><span aria-hidden="true">↻</span> Regenerate</button> : null}
+                    <small>{message.source ? (message.source === "verified-local-tools" ? "Verified local checks only" : message.source === "Stopped" ? "Generation stopped" : message.source === "Local browser model" ? "Answered locally on this device" : "Answered by " + message.source) : "Reply in progress"}</small>
+                  </div>
+                ) : null}
+                {isLastAssistant && sending ? <button type="button" className="copilot-stop-button" onClick={stopGeneration}>Stop generating</button> : null}
+              </article>
+            );
+          })}
           {showEmail && context ? (
             <section className="copilot-email-card">
               <div className="copilot-email-heading"><strong>Supplier correction email</strong><span>Draft only · not sent</span></div>
@@ -585,9 +770,18 @@ export default function OperationsCopilot({
             }
           }}>{action}</button>)}
         </div>
-        <form className="copilot-input-row" onSubmit={handleSubmit}>
-          <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask about your files, shipment or freight rules..." aria-label="Ask Kyrqen Helper" disabled={!context || sending} />
-          <button type="submit" disabled={!context || !input.trim() || sending}>{sending ? "Checking..." : "Send"}</button>
+        <form className="copilot-input-row copilot-composer" onSubmit={handleSubmit}>
+          <textarea
+            ref={textareaRef}
+            rows={Math.min(4, Math.max(1, input.split("\n").length))}
+            value={input}
+            onChange={handleInputChange}
+            onKeyDown={handleInputKeyDown}
+            placeholder="Message Kyrqen Helper..."
+            aria-label="Message Kyrqen Helper"
+            disabled={!context || sending}
+          />
+          <button className="copilot-send-button" type="submit" aria-label="Send message" title="Send message" disabled={!context || !input.trim() || sending}>↑</button>
         </form>
         <p className="copilot-disclaimer">{localModeEnabled ? (localOnly ? "Public sample mode is local-only. Your prompts and the displayed sample details are processed by the model in this browser. First use downloads model files. No customer PDFs or private workspace data are loaded." : "Local mode is on. Your prompts and workspace summary go to the model running in this browser, not to a cloud AI provider. Kyrqen still loads workspace data through your signed-in account. First use downloads model files. Full PDFs and private file links are not sent.") : "Selected file names, extracted shipment fields and chat text may be sent to the text provider. Full PDFs and private file links are not sent. Always check the source file before approval."}</p>
       </aside>

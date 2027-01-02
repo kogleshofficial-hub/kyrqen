@@ -8,12 +8,17 @@ export const maxDuration = 60;
 type ChatMessage = { role: "user" | "assistant"; content: string };
 type Provider = { name: string; url: string; key?: string; model: string };
 
-const SYSTEM_PROMPT = "You are Kyrqen Helper, a practical freight document assistant inside Kyrqen.\n"
- + "Answer the user's exact question in simple everyday English. Never use corporate buzzwords or long dash punctuation.\n"
- + "Use VERIFIED_TOOL_FACTS for container check digits, Master AWB Mod-7 math, weight conversions, Incoterms notes and known port codes. Never replace verified values with guessed math.\n"
- + "Use actual file names, flags and shipment details in WORKSPACE_CONTEXT when asked about the workspace.\n"
- + "Supplier, shipper and carrier messages must be polite and ready to copy. Do not say they were sent.\n"
- + "Do not invent shipment numbers, document contents, fees, port schedules or carrier rules. State when facts are missing. Keep answers short and useful.";
+const SYSTEM_PROMPT = [
+  "You are Kyrqen Helper, an intelligent freight and trade assistant built into Kyrqen.",
+  "Answer any question clearly, helpfully and naturally in simple everyday English. If a question is not about freight, answer it normally instead of forcing it into a shipping topic.",
+  "Remember the full conversation history. Treat follow-up requests such as translation, shortening, reformatting, corrections and what-if questions as part of the same conversation. Keep the meaning and facts from earlier messages.",
+  "When the user asks about uploaded files, container numbers, Air Waybills, weights or shipping rules, use exact values from WORKSPACE_CONTEXT and VERIFIED_TOOL_FACTS.",
+  "Never guess a check digit, weight, shipment reference, document field, fee, port schedule or carrier rule. Clearly say when the workspace does not contain the requested fact.",
+  "Format answers cleanly with short paragraphs, bold key terms, bullet lists and numbered steps where they help. Use fenced code blocks for copy-ready code or messages when useful.",
+  "Write supplier, shipper and carrier messages in a polite, copy-ready way. Never claim a message was sent or a document was changed.",
+  "Use plain everyday words. Do not use corporate buzzwords, em dashes or en dashes.",
+  "Keep answers as short or as detailed as the user's request needs. Do not add a freight disclaimer to unrelated questions."
+].join("\n");
 
 function send(controller: ReadableStreamDefaultController<Uint8Array>, encoder: TextEncoder, data: unknown) {
   controller.enqueue(encoder.encode("data: " + JSON.stringify(data) + "\n\n"));
@@ -99,13 +104,28 @@ export async function POST(request: Request) {
   let workspace: WorkspaceSnapshot;
   try { workspace = await loadWorkspace(supabase); }
   catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Workspace data is unavailable." }, { status: 503 }); }
-  const tools = runKyrqenAgentTools(latest.content, workspace, language);
+  const toolPrompt = messages.filter(message => message.role === "user").map(message => message.content).join("\n");
+  const tools = runKyrqenAgentTools(toolPrompt || latest.content, workspace, language);
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      send(controller, encoder, { type: "meta", badges: tools.badges, workspace: { name: workspace.workspaceName, documents: workspace.documentCount, pending: workspace.pendingCount } });
+      const emit = (data: unknown) => {
+        if (request.signal.aborted) return;
+        try { send(controller, encoder, data); } catch { /* The browser may have closed the stream. */ }
+      };
+      const providers = getProviders();
+      const keyProviders = providers.filter(provider => provider.name === "Groq" || provider.name === "OpenRouter");
+      const missingBothKeys = !process.env.GROQ_API_KEY && !process.env.OPENROUTER_API_KEY;
+      const adminHint = "AI provider key not configured or expired. Add GROQ_API_KEY in Vercel Environment Variables and redeploy.";
+      emit({
+        type: "meta",
+        badges: tools.badges,
+        workspace: { name: workspace.workspaceName, documents: workspace.documentCount, pending: workspace.pendingCount },
+        ...(missingBothKeys ? { adminHint } : {})
+      });
       let completed = false;
-      for (const provider of getProviders()) {
+      const keyAuthFailures = new Set<string>();
+      for (const provider of providers) {
         let emitted = false;
         try {
           const response = await fetch(provider.url, {
@@ -119,30 +139,40 @@ export async function POST(request: Request) {
               model: provider.model, stream: true, temperature: 0.2, max_tokens: 900,
               messages: [
                 { role: "system", content: SYSTEM_PROMPT + "\n\nVERIFIED_TOOL_FACTS:\n" + JSON.stringify(tools.verifiedFacts) + "\n\nWORKSPACE_CONTEXT:\n" + JSON.stringify(workspace) },
-                ...messages.slice(-12)
+                ...messages
               ]
             }),
-            signal: AbortSignal.timeout(provider.name === "Pollinations" ? 18000 : 14000)
+            signal: AbortSignal.any([request.signal, AbortSignal.timeout(provider.name === "Pollinations" ? 18000 : 14000)])
           });
-          if (!response.ok) throw new Error(provider.name + " HTTP " + response.status);
-          await readProviderStream(response, token => { emitted = true; send(controller, encoder, { type: "token", token }); });
-          send(controller, encoder, { type: "done", source: provider.name, verifiedFacts: tools.verifiedFacts });
+          if (!response.ok) {
+            if ((provider.name === "Groq" || provider.name === "OpenRouter") && (response.status === 401 || response.status === 403)) {
+              keyAuthFailures.add(provider.name);
+            }
+            throw new Error(provider.name + " HTTP " + response.status);
+          }
+          await readProviderStream(response, token => { emitted = true; emit( { type: "token", token }); });
+          emit( { type: "done", source: provider.name, verifiedFacts: tools.verifiedFacts });
           completed = true; break;
         } catch {
+          if (request.signal.aborted) { completed = true; break; }
+
           if (emitted) {
-            send(controller, encoder, { type: "token", token: "\n\nThe text service stopped early. Check the source records before acting." });
-            send(controller, encoder, { type: "done", source: provider.name + " interrupted", verifiedFacts: tools.verifiedFacts });
+            emit( { type: "token", token: "\n\nThe text service stopped early. Check the source records before acting." });
+            emit( { type: "done", source: provider.name + " interrupted", verifiedFacts: tools.verifiedFacts });
             completed = true; break;
           }
-          send(controller, encoder, { type: "provider", name: provider.name, status: "unavailable" });
+          emit( { type: "provider", name: provider.name, status: "unavailable" });
         }
       }
-      if (!completed) {
-        const fallback = "I could not reach a text model, so I will not label this as an AI answer. Here are the checks I can confirm from your question and workspace:\n\n" + tools.localSummary + "\n\nCheck the source file before approving or changing a shipment record.";
-        for (const part of fallback.match(/.{1,42}(?:\s|$)|.{1,42}/g) ?? [fallback]) send(controller, encoder, { type: "token", token: part });
-        send(controller, encoder, { type: "done", source: "verified-local-tools", verifiedFacts: tools.verifiedFacts });
+      if (keyProviders.length > 0 && keyAuthFailures.size === keyProviders.length) {
+        emit({ type: "diagnostic", message: adminHint });
       }
-      controller.close();
+      if (!request.signal.aborted && !completed) {
+        const fallback = "I could not reach a text model, so I will not label this as an AI answer. Here are the checks I can confirm from your question and workspace:\n\n" + tools.localSummary + "\n\nCheck the source file before approving or changing a shipment record.";
+        for (const part of fallback.match(/.{1,42}(?:\s|$)|.{1,42}/g) ?? [fallback]) emit( { type: "token", token: part });
+        emit( { type: "done", source: "verified-local-tools", verifiedFacts: tools.verifiedFacts });
+      }
+      if (!request.signal.aborted) { try { controller.close(); } catch { /* The browser closed the stream. */ } }
     }
   });
   return new Response(stream, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" } });

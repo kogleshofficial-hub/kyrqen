@@ -19,3 +19,46 @@
 .kr-copilot-demo-launch button{flex:0 0 auto;border:1px solid #0f172a;border-radius:8px;padding:9px 12px;color:#fff;background:#0f172a;font-size:11px;font-weight:700;cursor:pointer}
 .kr-copilot-demo-launch button:hover{background:#1e293b}
 @media(max-width:640px){.kr-copilot-demo-launch{align-items:flex-start;flex-direction:column}.kr-copilot-demo-launch button{width:100%}}
+
+/* Chat style Kyrqen Helper drawer. */
+.copilot-drawer{box-sizing:border-box;width:min(400px,100%);transition:width .18s ease}
+.copilot-drawer-wide{width:min(640px,100%)}
+.copilot-header-actions{flex:0 0 auto;gap:6px}
+.copilot-header-actions>button{white-space:nowrap}
+.copilot-messages{gap:16px;padding:18px 18px 16px}
+.copilot-message{display:flex;flex-direction:column;gap:7px;max-width:min(96%,580px);border:0;border-radius:0;padding:3px 2px;background:transparent;box-shadow:none}
+.copilot-message-assistant{align-self:flex-start;width:100%;max-width:100%}
+.copilot-message-user{align-self:flex-end;width:fit-content;max-width:84%;border:0;border-radius:18px;padding:10px 15px;color:#fff;background:#0f172a;box-shadow:none}
+.copilot-message-user .copilot-message-label{color:#cbd5e1}
+.copilot-message-user .copilot-message-body,.copilot-message-user .copilot-message-body p{color:#fff}
+.copilot-message-user .copilot-message-body code{color:#0f172a;background:#e2e8f0}
+.copilot-message-label{margin:0;font-size:8px}
+.copilot-message-body{min-width:0;color:#1e293b;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.copilot-message-body p{margin:0 0 10px;color:#334155;font-size:13px;line-height:1.7;white-space:pre-wrap}
+.copilot-message-body p:last-child{margin-bottom:0}
+.copilot-message-body h3{margin:13px 0 6px;color:#0f172a;font-size:14px;font-weight:750;line-height:1.45}
+.copilot-message-body ul,.copilot-message-body ol{margin:6px 0 12px;padding-left:22px;color:#334155}
+.copilot-message-body li{margin:4px 0;padding-left:2px;line-height:1.65}
+.copilot-message-body blockquote{margin:8px 0;padding:7px 12px;border-left:3px solid #94a3b8;color:#475569;background:#f1f5f9}
+.copilot-message-body a{color:#1d4ed8;text-decoration:underline;text-underline-offset:2px}
+.copilot-message-body code{padding:2px 5px;border-radius:5px;color:#0f172a;background:#e2e8f0;font-family:ui-monospace,monospace;font-size:.9em}
+.copilot-code-card{overflow:hidden;margin:10px 0 12px;border:1px solid #334155;border-radius:10px;background:#0f172a}
+.copilot-code-card-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 10px;border-bottom:1px solid #334155;color:#cbd5e1;font-size:10px}
+.copilot-code-card-header button{border:1px solid #475569;border-radius:6px;padding:4px 8px;color:#e2e8f0;background:#1e293b;font-size:10px;cursor:pointer}
+.copilot-code-card pre{max-height:320px;overflow:auto;margin:0;padding:12px;color:#e2e8f0;background:#0f172a;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.65 ui-monospace,monospace}
+.copilot-code-card pre code{padding:0;color:inherit;background:transparent}
+.copilot-generating{display:inline-flex;align-items:center;gap:7px;color:#64748b;font-size:12px}
+.copilot-message-actions{gap:5px;margin-top:4px}
+.copilot-message-actions button{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:7px;padding:6px 7px;color:#64748b;background:transparent;font-size:10px;font-weight:650;cursor:pointer}
+.copilot-message-actions button:hover{color:#0f172a;background:#e2e8f0}
+.copilot-message-actions small{flex-basis:100%;margin-top:2px}
+.copilot-stop-button{align-self:flex-start;border:1px solid #cbd5e1;border-radius:999px;padding:6px 11px;color:#334155;background:#fff;font-size:10px;font-weight:700;cursor:pointer}
+.copilot-admin-hint{margin:8px 14px;padding:9px 11px;border:1px solid #fcd34d;border-radius:9px;color:#92400e;background:#fffbeb;font-size:10px;line-height:1.5}
+.copilot-admin-hint-inline{margin:2px 0 6px}
+.copilot-composer{position:relative;display:block;padding:12px 16px 14px}
+.copilot-composer textarea{display:block;width:100%;min-height:44px;max-height:112px;resize:none;overflow-y:auto;border:1px solid #cbd5e1;border-radius:22px;padding:11px 54px 11px 15px;color:#0f172a;background:#fff;font:12px/1.55 system-ui,sans-serif;outline:none}
+.copilot-composer textarea:focus{border-color:#64748b;box-shadow:0 0 0 3px rgba(100,116,139,.12)}
+.copilot-composer textarea:disabled{opacity:.65}
+.copilot-composer .copilot-send-button{position:absolute;right:23px;bottom:20px;display:grid;width:32px;min-width:32px;height:32px;place-items:center;border:0;border-radius:50%;padding:0;color:#fff;background:#0f172a;font-size:20px;line-height:1;cursor:pointer}
+.copilot-composer .copilot-send-button:disabled{opacity:.3;cursor:not-allowed}
+@media(max-width:640px){.copilot-drawer,.copilot-drawer-wide{width:100%}.copilot-header-actions{gap:4px}.copilot-header-actions>button{padding:6px 7px;font-size:9px}.copilot-messages{padding:14px}.copilot-message-user{max-width:90%}}
