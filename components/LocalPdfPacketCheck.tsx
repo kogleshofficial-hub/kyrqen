@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { extractTextItems, getDocumentProxy } from "unpdf";
 import { analyzeFreightPacket, type FreightRuleFlag, type LocalEvidencePage, type LocalFreightDocument } from "@/lib/kyrqen-rules-engine";
@@ -12,7 +13,7 @@ import { runBrowserPdfOcr } from "@/lib/extraction/browserOcr";
 type CheckState =
   | { status: "idle" }
   | { status: "working"; message: string }
-  | { status: "done"; documents: LocalFreightDocument[]; flags: FreightRuleFlag[]; engineVersion: string; pagesWithText: number; totalPages: number }
+  | { status: "done"; documents: LocalFreightDocument[]; flags: FreightRuleFlag[]; engineVersion: string; pagesWithText: number; totalPages: number; scanTimeMs: number }
   | { status: "error"; message: string };
 
 type PresetId = "ocean" | "air" | "carrier" | "clean";
@@ -170,6 +171,51 @@ function riskNote(flag: FreightRuleFlag) {
   return flag.risk.label;
 }
 
+function makeCorrectionDraft(flag: FreightRuleFlag, short: boolean) {
+  const references = flag.evidence.map((item) =>
+    item.fileName + " (Page " + item.pageNumber + ", Line " + item.lineNumber + ")"
+  ).join("; ");
+  if (short) {
+    return "Hi, could you please check this shipment detail?\n\n"
+      + "• " + flag.title + "\n"
+      + "• " + flag.message + "\n"
+      + "• Source: " + references + "\n\n"
+      + "Please confirm the correct value against your original record and share an updated document if needed. Nothing has been changed.";
+  }
+  return "Subject: Please confirm a shipment document detail\n\n"
+    + "Hello,\n\n"
+    + "During our document review, we found a detail that needs your confirmation.\n\n"
+    + "Finding: " + flag.title + "\n"
+    + "Details: " + flag.message + "\n"
+    + "Source evidence: " + references + "\n\n"
+    + "Please check the original records and confirm the correct value. If a correction is needed, please send a revised source document. No document has been changed by this request.\n\n"
+    + "Thank you.";
+}
+
+function formatScanTime(milliseconds: number) {
+  return (milliseconds / 1000).toFixed(1) + "s";
+}
+
+function renderEvidenceLine(line: string, flag: FreightRuleFlag) {
+  const pattern = flag.code.startsWith("CONTAINER")
+    ? /\b([A-Z]{3}[UJZ])\s?-?(\d{6})\s?-?(\d)\b/g
+    : /\b[0-9][0-9,]*(?:\.[0-9]+)?\s*(?:KG|KGS|LB|LBS|MT|MTS|TONNE|TONNES)\b/gi;
+  const nodes: Array<string | { value: string; highlighted: true }> = [];
+  let cursor = 0;
+  for (const match of line.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    if (index > cursor) nodes.push(line.slice(cursor, index));
+    nodes.push({ value: match[0], highlighted: true });
+    cursor = index + match[0].length;
+  }
+  if (!nodes.length) return <mark className={"kr-local-evidence-highlight " + (flag.severity === "red" ? "is-red" : "is-amber")}>{line}</mark>;
+  if (cursor < line.length) nodes.push(line.slice(cursor));
+  return nodes.map((node, index) => typeof node === "string"
+    ? <span key={index}>{node}</span>
+    : <mark className="kr-local-evidence-highlight" key={index}>{node.value}</mark>
+  );
+}
+
 function makeDocumentId(index: number, file: File) {
   return "local-" + index + "-" + file.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32);
 }
@@ -249,12 +295,29 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
   const [ocrEnabled, setOcrEnabled] = useState(false);
   const [state, setState] = useState<CheckState>({ status: "idle" });
   const [selectedFlagId, setSelectedFlagId] = useState<string | null>(null);
+  const [activeFilter, setActiveFilter] = useState<"all" | "red" | "amber">("all");
+  const [resolvedFlagIds, setResolvedFlagIds] = useState<string[]>([]);
+  const [copyStatus, setCopyStatus] = useState("");
+
+  const visibleFlags = useMemo(() => {
+    if (state.status !== "done") return [];
+    if (activeFilter === "red") return state.flags.filter((flag) => flag.severity === "red");
+    if (activeFilter === "amber") return state.flags.filter((flag) => flag.severity === "amber");
+    return state.flags;
+  }, [state, activeFilter]);
 
   const selectedFlag = useMemo(() => (
     state.status === "done"
-      ? state.flags.find((flag) => flag.id === selectedFlagId) ?? state.flags[0] ?? null
+      ? visibleFlags.find((flag) => flag.id === selectedFlagId) ?? visibleFlags[0] ?? null
       : null
-  ), [state, selectedFlagId]);
+  ), [state, visibleFlags, selectedFlagId]);
+
+  const redCount = state.status === "done" ? state.flags.filter((flag) => flag.severity === "red").length : 0;
+  const amberCount = state.status === "done" ? state.flags.filter((flag) => flag.severity === "amber").length : 0;
+  const unresolvedCount = state.status === "done" ? state.flags.filter((flag) => !resolvedFlagIds.includes(flag.id)).length : 0;
+  const riskNotes = state.status === "done"
+    ? [...new Set(state.flags.map((flag) => flag.risk.label))]
+    : [];
 
   async function runCheck(files: File[]) {
     const usable = files.filter((file) => file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf");
@@ -262,16 +325,25 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
       setState({ status: "error", message: "Choose one or more PDF files to check." });
       return;
     }
-    setState({ status: "working", message: "Starting local document check…" });
+    const startedAt = performance.now();
+    setResolvedFlagIds([]);
+    setActiveFilter("all");
+    setCopyStatus("");
+    setState({ status: "working", message: "Scanning pages..." });
     try {
-      const documents = await extractLocalDocuments(usable, ocrEnabled, (message) => setState({ status: "working", message }));
+      const documents = await extractLocalDocuments(usable, ocrEnabled, (message) => {
+        setState({ status: "working", message: "Scanning pages... " + message });
+      });
       const result = analyzeFreightPacket(documents);
       const pagesWithText = documents.reduce((total, document) => (
         total + document.pages.filter((page) => page.lines.some((line) => line.text.trim().length > 0)).length
       ), 0);
       const totalPages = documents.reduce((total, document) => total + document.pages.length, 0);
+      setState({ status: "working", message: "Checking container digits... Checking weights & terms..." });
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 450));
+      const scanTimeMs = Math.max(1, Math.round(performance.now() - startedAt));
       setSelectedFlagId(result.flags[0]?.id ?? null);
-      setState({ status: "done", documents, flags: result.flags, engineVersion: result.version, pagesWithText, totalPages });
+      setState({ status: "done", documents, flags: result.flags, engineVersion: result.version, pagesWithText, totalPages, scanTimeMs });
       if (inputRef.current) inputRef.current.value = "";
     } catch (error) {
       setState({
@@ -281,15 +353,23 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
     }
   }
 
-  function loadPreset(id: PresetId) {
+  async function loadPreset(id: PresetId) {
+    const startedAt = performance.now();
     const documents = samplePackets[id];
+    setResolvedFlagIds([]);
+    setActiveFilter("all");
+    setCopyStatus("");
+    setState({ status: "working", message: "Scanning sample pages..." });
     const result = analyzeFreightPacket(documents);
-    setSelectedFlagId(result.flags[0]?.id ?? null);
     const pagesWithText = documents.reduce((total, document) => (
       total + document.pages.filter((page) => page.lines.some((line) => line.text.trim().length > 0)).length
     ), 0);
     const totalPages = documents.reduce((total, document) => total + document.pages.length, 0);
-    setState({ status: "done", documents, flags: result.flags, engineVersion: result.version, pagesWithText, totalPages });
+    setState({ status: "working", message: "Checking container digits... Checking weights & terms..." });
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 450));
+    const scanTimeMs = Math.max(1, Math.round(performance.now() - startedAt));
+    setSelectedFlagId(result.flags[0]?.id ?? null);
+    setState({ status: "done", documents, flags: result.flags, engineVersion: result.version, pagesWithText, totalPages, scanTimeMs });
   }
 
   function onFilesChanged(event: ChangeEvent<HTMLInputElement>) {
@@ -301,6 +381,28 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
     setDragActive(false);
     void runCheck(Array.from(event.dataTransfer.files ?? []));
   }
+
+  function markResolved(flagId: string) {
+    setResolvedFlagIds((current) => current.includes(flagId)
+      ? current.filter((id) => id !== flagId)
+      : [...current, flagId]
+    );
+  }
+
+  async function copyFix(short: boolean) {
+    if (!selectedFlag) return;
+    try {
+      await navigator.clipboard.writeText(makeCorrectionDraft(selectedFlag, short));
+      setCopyStatus(short ? "WhatsApp note copied." : "Email fix copied.");
+    } catch {
+      setCopyStatus("Clipboard access was blocked. Select the source details and copy them manually.");
+    }
+  }
+
+  const isCompleteText = state.status === "done" && state.totalPages > 0 && state.pagesWithText === state.totalPages;
+  const isClean = state.status === "done" && state.flags.length === 0 && isCompleteText;
+  const reviewHref = mode === "workspace" ? "/workspace/queue" : "/signup";
+  const reviewLabel = mode === "workspace" ? "Open secure review queue" : "Create a free workspace";
 
   return (
     <section className={"kr-local-check " + (mode === "workspace" ? "is-workspace" : "is-public")} aria-labelledby="kr-local-check-title">
@@ -344,7 +446,7 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
 
       <div className="kr-local-presets" aria-label="Try a sample check">
         {presetLabels.map((preset) => (
-          <button key={preset.id} type="button" onClick={() => loadPreset(preset.id)}>{preset.label}</button>
+          <button key={preset.id} type="button" onClick={() => void loadPreset(preset.id)}>{preset.label}</button>
         ))}
       </div>
 
@@ -360,7 +462,11 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
       </div>
 
       {state.status === "working" ? (
-        <p className="kr-local-state" role="status">{state.message}</p>
+        <div className="kr-local-scan-status" role="status">
+          <div><span>LOCAL SCAN</span><strong>{state.message}</strong></div>
+          <div className="kr-local-scan-track" key={state.message}><i /></div>
+          <small>Scanning pages · Checking container digits · Checking weights &amp; terms</small>
+        </div>
       ) : null}
       {state.status === "error" ? (
         <p className="kr-local-state is-error" role="alert">{state.message}</p>
@@ -368,48 +474,117 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
 
       {state.status === "done" ? (
         <div className="kr-local-results" aria-live="polite">
-          <div className="kr-local-result-heading">
-            <div><span className="kr-local-kicker">LOCAL RULE ENGINE · v{state.engineVersion}</span><strong>{state.flags.length ? state.flags.length + " findings need review" : state.pagesWithText === 0 ? "No selectable text found in these PDFs" : "No configured rules flagged the extracted text"}</strong></div>
-            <span className={state.flags.length || state.pagesWithText === 0 ? "kr-local-status is-review" : "kr-local-status is-clear"}>{state.flags.length ? "REVIEW" : state.pagesWithText === 0 ? "TEXT NEEDED" : "NO FLAGS"}</span>
-          </div>
-          {state.pagesWithText === 0 ? (
-            <p className="kr-local-state is-error" role="alert">No readable text was extracted. Enable local OCR for scanned pages or verify the original PDF manually. This packet cannot be marked clear.</p>
-          ) : state.pagesWithText < state.totalPages ? (
+          <div className="kr-local-scan-sweep" aria-hidden="true"><i /></div>
+
+          {state.flags.length ? (
+            <section className={"kr-local-summary-banner " + (redCount ? "has-red" : "has-amber")}>
+              <div className="kr-local-summary-copy">
+                <span className="kr-local-kicker">SCAN COMPLETE · {state.pagesWithText}/{state.totalPages} PAGES WITH TEXT</span>
+                <strong>{state.flags.length} finding{state.flags.length === 1 ? "" : "s"} need review in {formatScanTime(state.scanTimeMs)}</strong>
+                <p>{redCount} must fix · {amberCount} double check · {unresolvedCount} unresolved</p>
+                {riskNotes.length ? <small>Estimated exposure: {riskNotes.join(" · ")}. These are estimates, not guaranteed savings.</small> : null}
+              </div>
+              <div className="kr-local-summary-action">
+                <span className="kr-local-summary-total">{state.flags.length}</span>
+                <Link href={reviewHref}>{reviewLabel} <span aria-hidden="true">→</span></Link>
+              </div>
+            </section>
+          ) : isClean ? (
+            <section className="kr-local-summary-banner is-clean">
+              <div className="kr-local-summary-copy">
+                <span className="kr-local-kicker">SCAN COMPLETE · {state.pagesWithText}/{state.totalPages} PAGES WITH TEXT</span>
+                <strong><span className="kr-local-success-check">✓</span> All configured checks passed</strong>
+                <p>No configured rule found a mismatch in the readable text. This is not customs clearance or proof that the source document is genuine.</p>
+              </div>
+              <div className="kr-local-summary-action">
+                <span className="kr-local-summary-total">✓</span>
+                <Link href={reviewHref}>{reviewLabel} <span aria-hidden="true">→</span></Link>
+              </div>
+            </section>
+          ) : (
+            <section className="kr-local-summary-banner has-amber">
+              <div className="kr-local-summary-copy">
+                <span className="kr-local-kicker">SCAN COMPLETE · TEXT COVERAGE NEEDS REVIEW</span>
+                <strong>No rule flags, but the packet is not fully readable</strong>
+                <p>Readable text was found on {state.pagesWithText} of {state.totalPages} pages. Enable OCR or inspect the remaining pages manually.</p>
+              </div>
+              <div className="kr-local-summary-action">
+                <span className="kr-local-summary-total">!</span>
+                <Link href={reviewHref}>{reviewLabel} <span aria-hidden="true">→</span></Link>
+              </div>
+            </section>
+          )}
+
+          {state.pagesWithText < state.totalPages ? (
             <p className="kr-local-state" role="status">Readable text was found on {state.pagesWithText} of {state.totalPages} pages. Check the remaining pages manually or enable local OCR.</p>
           ) : null}
+
+          <div className="kr-local-filter-row" role="group" aria-label="Filter findings">
+            <button type="button" className={activeFilter === "all" ? "is-active" : ""} onClick={() => { setActiveFilter("all"); setCopyStatus(""); }}>All Findings ({state.flags.length})</button>
+            <button type="button" className={activeFilter === "red" ? "is-active" : ""} onClick={() => { setActiveFilter("red"); setCopyStatus(""); }}>Must Fix (Red) ({redCount})</button>
+            <button type="button" className={activeFilter === "amber" ? "is-active" : ""} onClick={() => { setActiveFilter("amber"); setCopyStatus(""); }}>Double Check (Amber) ({amberCount})</button>
+          </div>
+
           <div className="kr-local-result-grid">
             <div className="kr-local-flag-list">
-              {state.flags.map((flag) => (
-                <button className={"kr-local-flag" + (selectedFlag?.id === flag.id ? " is-selected" : "")} key={flag.id} type="button" onClick={() => setSelectedFlagId(flag.id)}>
-                  <span className={"kr-local-severity " + (flag.severity === "red" ? "is-red" : "is-amber")}>{flag.severity.toUpperCase()}</span>
-                  <strong>{flag.title}</strong>
-                  <small>{flag.message}</small>
-                  <span className="kr-local-risk-pill">{riskNote(flag)}</span>
-                  <span className="kr-local-citations">{flag.evidence.map((citation) => citation.fileName + " · p." + citation.pageNumber + " · line " + citation.lineNumber).join(" / ")}</span>
-                </button>
-              ))}
+              {visibleFlags.length ? visibleFlags.map((flag) => {
+                const resolved = resolvedFlagIds.includes(flag.id);
+                return (
+                  <article className={"kr-local-flag-card" + (selectedFlag?.id === flag.id ? " is-selected" : "") + (resolved ? " is-resolved" : "")} key={flag.id}>
+                    <button className="kr-local-flag" type="button" onClick={() => setSelectedFlagId(flag.id)} aria-pressed={selectedFlag?.id === flag.id}>
+                      <span className={"kr-local-severity " + (flag.severity === "red" ? "is-red" : "is-amber")}>{flag.severity === "red" ? "MUST FIX" : "DOUBLE CHECK"}</span>
+                      <strong>{flag.title}</strong>
+                      <small>{flag.message}</small>
+                      <span className="kr-local-risk-pill"><b>Estimated risk to prevent:</b> {riskNote(flag)}</span>
+                      <span className="kr-local-citations">{flag.evidence.map((citation) => citation.fileName + " · Page " + citation.pageNumber + " · Line " + citation.lineNumber).join(" / ")}</span>
+                    </button>
+                    <button type="button" className="kr-local-resolve-button" onClick={() => markResolved(flag.id)}>
+                      {resolved ? "✓ Resolved" : "Mark resolved"}
+                    </button>
+                  </article>
+                );
+              }) : (
+                <div className="kr-local-filter-empty">
+                  <strong>No findings in this group.</strong>
+                  <span>Choose another filter to view the rest of the packet review.</span>
+                </div>
+              )}
+              <small className="kr-local-resolve-note">Resolved marks are only for this browser review. They do not approve or change a shipment record.</small>
             </div>
-            <div className="kr-local-evidence">
-              <span className="kr-local-kicker">SOURCE EVIDENCE</span>
+
+            <aside className="kr-local-evidence" aria-label="Selected source evidence">
+              <span className="kr-local-kicker">SOURCE EVIDENCE &amp; QUICK FIX</span>
               {selectedFlag ? (
                 <>
                   <strong>{selectedFlag.title}</strong>
+                  <p className="kr-local-evidence-intro">{selectedFlag.message}</p>
                   {selectedFlag.evidence.map((citation) => (
                     <article key={citation.documentId + ":" + citation.pageNumber + ":" + citation.lineNumber}>
-                      <small>{citation.fileName} · page {citation.pageNumber} · line {citation.lineNumber}{citation.yCoordinate !== null ? " · y " + citation.yCoordinate.toFixed(1) : ""}</small>
-                      <p>{citation.sourceLine}</p>
+                      <div className="kr-local-evidence-meta">
+                        <strong>{citation.fileName}</strong>
+                        <span>Page {citation.pageNumber} · Line {citation.lineNumber}</span>
+                      </div>
+                      <pre><code>{renderEvidenceLine(citation.sourceLine, selectedFlag)}</code></pre>
                     </article>
                   ))}
+                  <div className="kr-local-copy-actions">
+                    <button type="button" onClick={() => void copyFix(false)}>Copy Email Fix</button>
+                    <button type="button" onClick={() => void copyFix(true)}>Copy for WhatsApp / WeChat</button>
+                  </div>
+                  {copyStatus ? <p className="kr-local-copy-status" role="status">{copyStatus}</p> : null}
                 </>
               ) : (
-                <p>The local rule engine did not find a mismatch in the available source text.</p>
+                <>
+                  <strong>No finding selected</strong>
+                  <p>Select a finding to see the exact source line, page and a ready-to-copy correction request.</p>
+                </>
               )}
-              <p className="kr-local-footnote">No flags means no configured rule fired on the readable text. It is not customs clearance, a dangerous-goods classification or proof that the source document is genuine. Blank or image-only pages still require manual inspection or local OCR.</p>
-            </div>
+              <p className="kr-local-footnote">Source text is shown as extracted. Confirm the original PDF before asking a supplier to amend a document.</p>
+            </aside>
           </div>
         </div>
       ) : null}
-      <p className="kr-local-disclaimer">Local mode does not save to your workspace or send a correction. To create an auditable shipment record, use the authenticated workspace&apos;s separate upload, review and human approval steps.</p>
+      <p className="kr-local-disclaimer">Local mode does not save to your workspace or send a correction. Use the secure workspace review steps to approve and record shipment changes.</p>
     </section>
   );
 }

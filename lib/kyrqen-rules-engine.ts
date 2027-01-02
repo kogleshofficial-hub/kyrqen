@@ -193,7 +193,7 @@ const INCOTERMS = new Set([
   "EXW", "FCA", "FAS", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"
 ]);
 
-const CONTAINER_PATTERN = /\b[A-Z]{3}[UJZ][0-9]{7}\b/g;
+const CONTAINER_PATTERN = /\b([A-Z]{3}[UJZ])\s?-?(\d{6})\s?-?(\d)\b/g;
 const AWB_PATTERN = /\b[0-9]{3}-?[0-9]{8}\b/g;
 const HS_PATTERN = /\b[0-9]{4}\.[0-9]{2}(?:\.[0-9]{2,4})?\b/g;
 const DG_PATTERN = /\b(?:lithium|battery|UN\s?\d{4}|flammable|aerosol|corrosive|hazmat)\b/i;
@@ -262,13 +262,10 @@ function matches(record: SourceRecord, pattern: RegExp): RegExpMatchArray[] {
 }
 
 function extractContainers(records: SourceRecord[]) {
-  return records.flatMap((source) => {
-    const labelled = source.line.text.match(/\b(?:CONTAINER(?:\s+(?:NO|NUMBER))?|CNTR)\s*[:#=]?\s*([A-Z0-9-]{4,16})\b/i);
-    const values = labelled
-      ? [labelled[1]]
-      : matches(source, CONTAINER_PATTERN).map((match) => match[0]);
-    return values.map((value) => ({ value: value.toUpperCase(), source }));
-  });
+  return records.flatMap((source) => matches(source, CONTAINER_PATTERN).map((match) => ({
+    value: (match[1] + match[2] + match[3]).toUpperCase(),
+    source
+  })));
 }
 
 function extractAirWaybills(records: SourceRecord[]) {
@@ -420,19 +417,43 @@ export function analyzeFreightPacket(documents: LocalFreightDocument[]): Freight
   const flags: FreightRuleFlag[] = [];
   const records = flattenDocuments(documents);
 
-  // 01–02: ISO 6346 container identification and check digit.
+  // 01–02: Only strict ISO 6346-shaped tokens enter container checks.
+  // Repeated values are grouped so one bad identifier produces one flag with every source line.
   const containers = extractContainers(records);
+  const containerGroups = new Map<string, SourceRecord[]>();
   for (const item of containers) {
-    const result = validateISO6346ContainerNumber(item.value);
-    if (!result.formatValid) {
-      makeFlag(flags, "CONTAINER_FORMAT", "red", "Container number format needs review", result.error ?? "The container identifier does not match the ISO 6346 structure.", [item.source], CARRIER_RISK);
-    } else if (!result.valid) {
-      makeFlag(flags, "CONTAINER_CHECK_DIGIT", "red", "Container check digit does not match", item.value + " has supplied digit " + result.suppliedCheckDigit + "; ISO 6346 calculates " + result.calculatedCheckDigit + ". Check the printed source before requesting a correction.", [item.source], CARRIER_RISK);
-    }
+    const key = item.value.replace(/[\s-]/g, "");
+    const existing = containerGroups.get(key) ?? [];
+    existing.push(item.source);
+    containerGroups.set(key, existing);
   }
-  const uniqueContainers = compareValues(containers, (value) => value.replace(/[\s-]/g, ""));
-  if (uniqueContainers.length) {
-    makeFlag(flags, "CONTAINER_CHECK_DIGIT", "amber", "Container identifiers differ across the packet", "The documents contain different container identifiers. Confirm that every file belongs to the same booking and container set.", uniqueContainers, CARRIER_RISK);
+
+  for (const [container, sources] of containerGroups) {
+    const result = validateISO6346ContainerNumber(container);
+    // The strict extractor already enforces the ISO 6346 shape. If the validator
+    // rejects a token for any other reason, ignore it rather than flag normal text.
+    if (!result.formatValid || result.valid) continue;
+    makeFlag(
+      flags,
+      "CONTAINER_CHECK_DIGIT",
+      "red",
+      "Container check digit does not match",
+      container + " has supplied digit " + result.suppliedCheckDigit + "; ISO 6346 calculates " + result.calculatedCheckDigit + ". Check the printed source before requesting a correction.",
+      uniqueSources(sources),
+      CARRIER_RISK
+    );
+  }
+
+  if (containerGroups.size > 1) {
+    makeFlag(
+      flags,
+      "CONTAINER_CHECK_DIGIT",
+      "amber",
+      "Container identifiers differ across the packet",
+      "The documents contain different container identifiers. Confirm that every file belongs to the same booking and container set.",
+      uniqueSources(containers.map((item) => item.source)),
+      CARRIER_RISK
+    );
   }
 
   // 03–04: Master AWB format and Mod-7 digit. House AWBs are not inferred as MAWBs.
