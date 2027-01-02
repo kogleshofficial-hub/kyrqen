@@ -88,12 +88,13 @@ function getPlanDailyLimit(plan: CopilotPlan): number {
   return plan === "starter" ? STARTER_DAILY_LIMIT : Number.POSITIVE_INFINITY;
 }
 
-function getDailyUsageKey(): string {
+function getDailyUsageKey(userEmail?: string): string {
   const now = new Date();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
-  return "kyrqen_ai_usage_" + year + "-" + month + "-" + day;
+  const account = encodeURIComponent((userEmail || "browser").trim().toLowerCase());
+  return "kyrqen_ai_usage_" + year + "-" + month + "-" + day + "_" + account;
 }
 
 
@@ -306,7 +307,7 @@ export default function OperationsCopilot({
   const [showEmail, setShowEmail] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [localModeEnabled, setLocalModeEnabled] = useState(true);
+  const [localModeEnabled, setLocalModeEnabled] = useState(localOnly);
   const [localProgress, setLocalProgress] = useState("");
   const [localProgressPercent, setLocalProgressPercent] = useState(0);
   const [dailyUsage, setDailyUsage] = useState(0);
@@ -336,9 +337,13 @@ export default function OperationsCopilot({
 
   useEffect(() => {
     if (!open || typeof window === "undefined") return;
-    const stored = Number(window.localStorage.getItem(getDailyUsageKey()) ?? "0");
-    setDailyUsage(Number.isFinite(stored) && stored > 0 ? stored : 0);
-  }, [open]);
+    try {
+      const stored = Number(window.localStorage.getItem(getDailyUsageKey(context?.userEmail)) ?? "0");
+      setDailyUsage(Number.isFinite(stored) && stored > 0 ? stored : 0);
+    } catch {
+      setDailyUsage(0);
+    }
+  }, [open, context?.userEmail]);
 
   const emailDraft = useMemo(
     () => context ? createCorrectionEmail(emailLanguage, context) : "",
@@ -368,13 +373,19 @@ export default function OperationsCopilot({
     };
   }
 
-  async function answerWithLocalModel(prompt: string, assistantId: string, conversationHistory: Message[]) {
+  async function answerWithLocalModel(
+    prompt: string,
+    assistantId: string,
+    conversationHistory: Message[],
+    serverContext?: { toolFacts?: unknown; workspaceSummary?: unknown; localSummary?: string; badges?: string[] }
+  ) {
     const snapshot = makeLocalWorkspaceSnapshot();
     const toolPrompt = conversationHistory.filter((item) => item.role === "user").map((item) => item.content).join("\n");
     const checked = runKyrqenAgentTools(toolPrompt || prompt, snapshot, emailLanguage);
+    const baseBadges = serverContext?.badges?.length ? serverContext.badges : checked.badges;
     const localBadges = localOnly
-      ? checked.badges.map((badge) => badge.replace("workspace file(s)", "sample file(s)"))
-      : checked.badges;
+      ? baseBadges.map((badge) => badge.replace("workspace file(s)", "sample file(s)"))
+      : baseBadges;
     const safeWorkspace = {
       workspaceName: context?.workspaceName ?? "Workspace",
       shipmentCount: context?.shipmentCount ?? 0,
@@ -385,6 +396,8 @@ export default function OperationsCopilot({
       shipments: context?.shipments.slice(0, 20) ?? [],
       discrepancies: context?.discrepancies.slice(0, 20) ?? []
     };
+    const verifiedToolFacts = serverContext?.toolFacts ?? checked.verifiedFacts;
+    const verifiedWorkspace = serverContext?.workspaceSummary ?? safeWorkspace;
     const localSystemPrompt = [
       "You are Kyrqen Helper, a freight document assistant.",
       ...(localOnly ? ["This is an example workspace, not a real customer shipment."] : []),
@@ -397,10 +410,10 @@ export default function OperationsCopilot({
       "Format the answer with short paragraphs, bold key points, and simple bullet lists when helpful.",
       "",
       "VERIFIED_TOOL_FACTS:",
-      JSON.stringify(checked.verifiedFacts),
+      JSON.stringify(verifiedToolFacts),
       "",
       "WORKSPACE_CONTEXT:",
-      JSON.stringify(safeWorkspace)
+      JSON.stringify(verifiedWorkspace)
     ].join("\n");
     const history: BrowserAIChatMessage[] = conversationHistory
       .filter((item) => item.content.trim())
@@ -471,7 +484,7 @@ export default function OperationsCopilot({
       setMessages((current) => current.map((item) => item.id === assistantId
         ? {
             ...item,
-            content: checked.localSummary + "\n\nThe local model could not load, so this reply shows verified checks only.",
+            content: (serverContext?.localSummary || checked.localSummary) + "\n\nThe local model could not load, so this reply shows verified checks only.",
             badges: localBadges,
             source: "verified-local-tools"
           }
@@ -481,15 +494,22 @@ export default function OperationsCopilot({
   }
 
   function recordDailyQuestion(): boolean {
-    const key = getDailyUsageKey();
-    const stored = Number(window.localStorage.getItem(key) ?? "0");
-    const current = Number.isFinite(stored) && stored > 0 ? stored : 0;
     const limit = getPlanDailyLimit("starter");
-    if (current >= limit) return false;
-    const next = current + 1;
-    window.localStorage.setItem(key, String(next));
-    setDailyUsage(next);
-    return true;
+    let current = dailyUsage;
+    try {
+      const key = getDailyUsageKey(context?.userEmail);
+      const stored = Number(window.localStorage.getItem(key) ?? "0");
+      current = Number.isFinite(stored) && stored > 0 ? stored : dailyUsage;
+      if (current >= limit) return false;
+      const next = current + 1;
+      window.localStorage.setItem(key, String(next));
+      setDailyUsage(next);
+      return true;
+    } catch {
+      if (current >= limit) return false;
+      setDailyUsage(current + 1);
+      return true;
+    }
   }
 
   async function submitPrompt(value: string, historyOverride?: Message[]) {
@@ -548,6 +568,8 @@ export default function OperationsCopilot({
 
       const payload = await response.json() as {
         fallbackToBrowserAI?: boolean;
+        toolFacts?: unknown;
+        workspaceSummary?: unknown;
         localSummary?: string;
         badges?: string[];
       };
@@ -555,15 +577,13 @@ export default function OperationsCopilot({
         throw new Error("The server did not return verified local checks.");
       }
 
-      setMessages((current) => current.map((item) => item.id === assistantId
-        ? {
-            ...item,
-            content: payload.localSummary || "The workspace checks finished, but no summary was returned.",
-            badges: Array.isArray(payload.badges) ? payload.badges : [],
-            source: "verified-local-tools"
-          }
-        : item
-      ));
+      setLocalModeEnabled(true);
+      await answerWithLocalModel(prompt, assistantId, conversationHistory, {
+        toolFacts: payload.toolFacts,
+        workspaceSummary: payload.workspaceSummary,
+        localSummary: payload.localSummary,
+        badges: payload.badges
+      });
     } catch (error) {
       const stopped = localStopRef.current || (error instanceof DOMException && error.name === "AbortError");
       if (stopped) {
