@@ -3,7 +3,8 @@ import { validateIataAirWaybillNumber } from "./compliance/tradeValidator.ts";
 
 export type AgentDocument = { shipment_id?: string | null; document_type?: string | null; file_name: string; extraction_review_status?: string | null; missing_fields?: string[] | null; processing_error?: string | null; extracted_data?: Record<string, unknown> | null };
 export type AgentShipment = { reference?: string | null; bill_of_lading_number?: string | null; air_waybill_number?: string | null; container_numbers?: string[] | null; incoterms?: string | null; freight_payment_terms?: string | null; origin_unlocode?: string | null; destination_unlocode?: string | null; gross_weight?: number | null; weight_unit?: string | null; net_weight?: number | null; net_weight_unit?: string | null };
-export type AgentDiscrepancy = { id?: string; shipment_id?: string; title: string; description: string; field_key: string; severity: string; rule_code: string; observed_values?: unknown; source_document_ids?: string[]; status?: string };\nexport type WorkspaceSnapshot = { workspaceName: string; shipmentCount: number; documentCount: number; pendingCount: number; discrepancyCount: number; documents: AgentDocument[]; shipments: AgentShipment[]; discrepancies: AgentDiscrepancy[] };
+export type AgentDiscrepancy = { id?: string; shipment_id?: string; title: string; description: string; field_key: string; severity: string; rule_code: string; observed_values?: unknown; source_document_ids?: string[]; status?: string };
+export type WorkspaceSnapshot = { workspaceName: string; shipmentCount: number; documentCount: number; pendingCount: number; discrepancyCount: number; documents: AgentDocument[]; shipments: AgentShipment[]; discrepancies: AgentDiscrepancy[] };
 export type AgentToolResult = { verifiedFacts: Record<string, unknown>; badges: string[]; localSummary: string };
 
 const PORTS: Record<string, { name: string; country: string }> = {
@@ -52,7 +53,8 @@ export function runKyrqenAgentTools(prompt: string, workspace: WorkspaceSnapshot
   const upper = text.toUpperCase();
   const facts: Record<string, unknown> = {
     workspace: workspace.workspaceName,
-    counts: { shipments: workspace.shipmentCount, documents: workspace.documentCount, pending: workspace.pendingCount, openDiscrepancies: workspace.discrepancyCount },\n    openDiscrepancies: workspace.discrepancies.slice(0, 30)
+    counts: { shipments: workspace.shipmentCount, documents: workspace.documentCount, pending: workspace.pendingCount, openDiscrepancies: workspace.discrepancyCount },
+    openDiscrepancies: workspace.discrepancies.slice(0, 30)
   };
   const badges: string[] = ["Read " + workspace.documents.length + " workspace file(s)"];
   const summaries: string[] = [];
@@ -124,6 +126,7 @@ export function runKyrqenAgentTools(prompt: string, workspace: WorkspaceSnapshot
     badges.push("Prepared a supplier correction draft");
   }
   if (!summaries.length) summaries.push("No container, AWB, weight, Incoterms or known port values were found in the question or latest workspace records.");
-  summaries.push("Workspace: " + workspace.shipmentCount + " shipments, " + workspace.documentCount + " documents, " + workspace.pendingCount + " pending, " + workspace.discrepancyCount + " open discrepancy records.");\n  if (workspace.discrepancies.length) summaries.push("Open flags: " + workspace.discrepancies.slice(0, 8).map(item => item.title + " (" + item.severity + ")").join("; "));
+  summaries.push("Workspace: " + workspace.shipmentCount + " shipments, " + workspace.documentCount + " documents, " + workspace.pendingCount + " pending, " + workspace.discrepancyCount + " open discrepancy records.");
+  if (workspace.discrepancies.length) summaries.push("Open flags: " + workspace.discrepancies.slice(0, 8).map(item => item.title + " (" + item.severity + ")").join("; "));
   return { verifiedFacts: facts, badges, localSummary: summaries.join("\n") };
 }
