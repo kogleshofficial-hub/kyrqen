@@ -496,7 +496,7 @@ export default function OperationsCopilot({
     const prompt = value.trim();
     if (!prompt || !context || sending) return;
     const baseHistory = historyOverride ?? messages;
-    const conversationHistory: Message[] = [...baseHistory, { id: "pending-user", role: "user", content: prompt }].slice(-20);
+    const conversationHistory: Message[] = [...baseHistory, { id: "pending-user", role: "user" as const, content: prompt }].slice(-20);
     const sequence = messageSequence.current + 1;
     messageSequence.current = sequence;
     const userMessage: Message = { id: "user-" + sequence, role: "user", content: prompt };
