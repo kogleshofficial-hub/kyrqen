@@ -137,7 +137,7 @@ export async function POST(request: Request) {
   }
 
   const language = typeof body.language === "string"
-    && Object.hasOwn(LANGUAGE_NAMES, body.language)
+    && ["en", "ms", "zh", "es"].includes(body.language)
     ? body.language
     : "en";
   const includeWorkspaceContext = body.includeWorkspaceContext !== false;
