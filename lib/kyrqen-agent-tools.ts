@@ -1,0 +1,105 @@
+import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
+
+export type AgentDocument = { file_name: string; extraction_review_status?: string | null; missing_fields?: string[] | null; processing_error?: string | null; extracted_data?: Record<string, unknown> | null };
+export type AgentShipment = { reference?: string | null; bill_of_lading_number?: string | null; air_waybill_number?: string | null; container_numbers?: string[] | null; incoterms?: string | null; freight_payment_terms?: string | null; origin_unlocode?: string | null; destination_unlocode?: string | null; gross_weight?: number | null; weight_unit?: string | null; net_weight?: number | null; net_weight_unit?: string | null };
+export type WorkspaceSnapshot = { workspaceName: string; shipmentCount: number; documentCount: number; pendingCount: number; discrepancyCount: number; documents: AgentDocument[]; shipments: AgentShipment[] };
+export type AgentToolResult = { verifiedFacts: Record<string, unknown>; badges: string[]; localSummary: string };
+
+const PORTS: Record<string, { name: string; country: string }> = {
+  MYPKG: { name: "Port Klang", country: "Malaysia" }, SGSIN: { name: "Singapore", country: "Singapore" },
+  CNSHA: { name: "Shanghai", country: "China" }, NLRTM: { name: "Rotterdam", country: "Netherlands" },
+  USLAX: { name: "Los Angeles", country: "United States" }, DEHAM: { name: "Hamburg", country: "Germany" },
+  KRPUS: { name: "Busan", country: "South Korea" }, AEJEA: { name: "Jebel Ali", country: "United Arab Emirates" }
+};
+const toKg = (n: number, unit: string): number | null => {
+  const u = unit.toLowerCase().replace(/s$/, "");
+  if (u === "kg") return n;
+  if (u === "lb") return n * 0.45359237;
+  if (["mt", "t", "tonne"].includes(u)) return n * 1000;
+  return null;
+};
+const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
+
+function makeSupplierDraft(language: string, filename: string, issues: string[]) {
+  const details = issues.join("; ") || "please confirm the shipment details against the source record";
+  const drafts: Record<string, { email: string; chat: string }> = {
+    en: { email: "Subject: Please check and correct " + filename + "\n\nHello,\n\nOur document check found details that need your review: " + details + ". Please compare these details with the original records and send a corrected copy if needed. Please do not guess missing values.\n\nThank you,\nOperations Team", chat: "Hello, could you please check " + filename + "?\n• Please confirm: " + details + ".\n• Compare with the original records and send an updated copy if needed. Thank you." },
+    ms: { email: "Subjek: Mohon semak dan betulkan " + filename + "\n\nSalam sejahtera,\n\nSemakan dokumen kami menemui maklumat yang perlu disahkan: " + details + ". Sila bandingkan dengan rekod asal dan hantar salinan yang dibetulkan jika perlu. Jangan meneka maklumat yang tiada.\n\nTerima kasih,\nPasukan Operasi", chat: "Salam, boleh semak " + filename + "?\n• Sila sahkan: " + details + ".\n• Bandingkan dengan rekod asal dan hantar salinan terkini jika perlu. Terima kasih." },
+    zh: { email: "主题：请核对并更正 " + filename + "\n\n您好，\n\n文件检查发现以下信息需要确认：" + details + "。请对照原始记录核实，并在需要时发送更正后的文件。请勿猜测缺失信息。\n\n谢谢，\n运营团队", chat: "您好，请协助核对 " + filename + "。\n• 需要确认：" + details + "。\n• 请对照原始记录，必要时发送更新文件。谢谢。" },
+    es: { email: "Asunto: Revisar y corregir " + filename + "\n\nHola,\n\nLa revisión del documento encontró datos que necesitan confirmación: " + details + ". Compare estos datos con los registros originales y envíe una copia corregida si hace falta. No suponga los datos que faltan.\n\nGracias,\nEquipo de Operaciones", chat: "Hola, ¿podrían revisar " + filename + "?\n• Confirmen: " + details + ".\n• Comparen con los registros originales y envíen una copia actualizada si hace falta. Gracias." }
+  };
+  return drafts[language] ?? drafts.en;
+}
+
+export function runKyrqenAgentTools(prompt: string, workspace: WorkspaceSnapshot, language = "en"): AgentToolResult {
+  const text = [prompt, ...workspace.documents.map(d => [d.file_name, ...(d.missing_fields ?? []), d.processing_error ?? "", JSON.stringify(d.extracted_data ?? {})].join(" ")), ...workspace.shipments.map(s => JSON.stringify(s))].join("\n");
+  const upper = text.toUpperCase();
+  const facts: Record<string, unknown> = {
+    workspace: workspace.workspaceName,
+    counts: { shipments: workspace.shipmentCount, documents: workspace.documentCount, pending: workspace.pendingCount, openDiscrepancies: workspace.discrepancyCount }
+  };
+  const badges: string[] = ["Read " + workspace.documents.length + " workspace file(s)"];
+  const summaries: string[] = [];
+  const containers = [...new Set(upper.match(/\b[A-Z]{3}[UJZ][0-9]{7}\b/g) ?? [])].slice(0, 30);
+  if (containers.length) {
+    const checks = containers.map(container => {
+      const r = validateISO6346ContainerNumber(container);
+      return { container, formatValid: r.formatValid, valid: r.valid, suppliedDigit: r.suppliedCheckDigit, expectedDigit: r.calculatedCheckDigit, suggestedCorrection: r.suggestedCorrection };
+    });
+    facts.containerChecks = checks;
+    badges.push("Checked ISO 6346 container math");
+    summaries.push(...checks.map(c => c.container + ": " + (c.formatValid ? (c.valid ? "check digit matches" : "check digit mismatch, supplied " + c.suppliedDigit + ", expected " + c.expectedDigit) : "invalid format") + "."));
+  }
+  const awbs = [...new Set(text.match(/\b\d{3}-?\d{8}\b/g) ?? [])].slice(0, 30);
+  if (awbs.length) {
+    const checks = awbs.map(awb => {
+      const r = validateIataAirWaybillNumber(awb);
+      return { awb: r.normalized, formatValid: r.formatValid, valid: r.valid, airlinePrefix: r.airlinePrefix, serialNumber: r.serialNumber, suppliedDigit: r.suppliedCheckDigit, expectedDigit: r.expectedCheckDigit };
+    });
+    facts.airWaybillChecks = checks;
+    badges.push("Checked Master AWB Mod-7 math");
+    summaries.push(...checks.map(c => c.awb + ": " + (c.formatValid ? (c.valid ? "Mod-7 digit matches" : "Mod-7 mismatch, supplied " + c.suppliedDigit + ", expected " + c.expectedDigit) : "invalid format") + "."));
+  }
+  const weights: Array<{ label: string; value: number; unit: string; kg: number }> = [];
+  const re = /\b(gross|net|vgm|tare)\s*(?:weight)?\s*[:=]?\s*([\d,]+(?:\.\d+)?)\s*(kg|kgs|lb|lbs|mt|t|tonne|tonnes)\b/gi;
+  for (const m of text.matchAll(re)) {
+    const value = Number(m[2].replace(/,/g, "")); const kg = toKg(value, m[3]);
+    if (kg !== null && Number.isFinite(value)) weights.push({ label: m[1].toLowerCase(), value, unit: m[3].toUpperCase(), kg });
+  }
+  if (weights.length) {
+    facts.weights = weights.map(w => ({ ...w, kg: Number(w.kg.toFixed(6)) }));
+    const gross = weights.find(w => w.label === "gross"), net = weights.find(w => w.label === "net");
+    if (gross && net) {
+      const diff = net.kg - gross.kg;
+      facts.netGrossComparison = { grossKg: gross.kg, netKg: net.kg, differenceKg: Number(diff.toFixed(6)), netExceedsGross: diff > 0, variancePercent: gross.kg > 0 ? Number((Math.abs(diff) / gross.kg * 100).toFixed(4)) : null };
+      summaries.push("Gross " + fmt(gross.kg) + " kg; net " + fmt(net.kg) + " kg; difference " + fmt(diff) + " kg." + (diff > 0 ? " Net exceeds gross and needs review." : ""));
+    }
+    badges.push("Converted weights to kilograms");
+  }
+  const terms = [...new Set([...text.matchAll(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/gi)].map(m => m[1].toUpperCase()))];
+  const payments = [...new Set([...text.matchAll(/\b(PREPAID|COLLECT)\b/gi)].map(m => m[1].toUpperCase()))];
+  if (terms.length) {
+    facts.incoterms = terms.map(term => ({ term, sellerArrangesMainCarriage: ["CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"].includes(term), sellerProvidesInsurance: ["CIF", "CIP"].includes(term), note: "Check the named place, Incoterms edition and sales contract. Freight wording alone does not prove a contradiction." }));
+    if (payments.length) facts.freightPaymentTerms = payments;
+    badges.push("Checked Incoterms and freight wording");
+    summaries.push("Incoterms found: " + terms.join(", ") + (payments.length ? ". Freight wording: " + payments.join(", ") : "") + ". Compare the contract and named place before calling this a mismatch.");
+  }
+  const ports = [...new Set(upper.match(/\b[A-Z]{2}[A-Z2-9]{3}\b/g) ?? [])].filter(code => PORTS[code]);
+  if (ports.length) {
+    facts.ports = ports.map(code => ({ code, ...PORTS[code] }));
+    badges.push("Looked up known port codes");
+    summaries.push(...ports.map(code => code + " is " + PORTS[code].name + ", " + PORTS[code].country + "."));
+  }
+  const pending = workspace.documents.filter(d => d.extraction_review_status === "pending");
+  facts.pendingDocuments = pending.slice(0, 12).map(d => ({ fileName: d.file_name, missingFields: d.missing_fields ?? [], processingError: d.processing_error, extractedData: d.extracted_data ?? {} }));
+  if (/whatsapp|wechat|supplier|carrier|shipper|draft.*message/i.test(prompt) && pending.length) {
+    const doc = pending[0]; const issues = [...(doc.missing_fields ?? [])]; if (doc.processing_error) issues.push(doc.processing_error);
+    const draft = makeSupplierDraft(language, doc.file_name, issues);
+    facts.supplierCorrectionDraft = { fileName: doc.file_name, language, email: draft.email, chat: draft.chat, sent: false };
+    badges.push("Prepared a supplier correction draft");
+  }
+  if (!summaries.length) summaries.push("No container, AWB, weight, Incoterms or known port values were found in the question or latest workspace records.");
+  summaries.push("Workspace: " + workspace.shipmentCount + " shipments, " + workspace.documentCount + " documents, " + workspace.pendingCount + " pending, " + workspace.discrepancyCount + " open discrepancy records.");
+  return { verifiedFacts: facts, badges, localSummary: summaries.join("\n") };
+}
