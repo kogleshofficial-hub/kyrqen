@@ -74,3 +74,12 @@
 @media(max-width:640px){.copilot-beta-pill{margin:7px 0 0 0;font-size:8px}.copilot-header>div:first-child{flex-wrap:wrap}}
 
 .copilot-local-progress{margin:0 16px 10px;padding:8px 10px;border:1px solid #dbeafe;border-radius:8px;color:#1d4ed8;background:#eff6ff;font-size:10px;line-height:1.45}
+
+
+/* Local browser AI status and download progress. */
+.copilot-engine-pill{display:inline-flex;align-items:center;margin-left:8px;padding:5px 9px;border:1px solid #bfdbfe;border-radius:999px;color:#1d4ed8;background:#eff6ff;font-size:9px;font-weight:750;white-space:nowrap}
+.copilot-usage-count{display:inline-flex;align-items:center;margin-left:6px;color:#64748b;font-size:9px;font-weight:650;white-space:nowrap}
+.copilot-local-progress{display:grid;gap:6px;margin:8px 16px 10px;padding:8px 10px;border:1px solid #dbeafe;border-radius:8px;color:#1d4ed8;background:#eff6ff;font-size:10px;line-height:1.45}
+.copilot-local-progress progress{width:100%;height:7px;accent-color:#0f766e}
+.copilot-local-progress small{margin:0;color:#0f766e;font-size:10px;line-height:1.4}
+@media(max-width:640px){.copilot-usage-count{font-size:8px}}
