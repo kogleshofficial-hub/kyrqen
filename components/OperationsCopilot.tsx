@@ -27,7 +27,7 @@ type CopilotDocument = {
     origin_unlocode: string | null;
     destination_unlocode: string | null;
   };
-  created_at: string;
+  created_at?: string;
 };
 
 type CopilotShipment = {
@@ -221,12 +221,14 @@ export default function OperationsCopilot({
   open,
   onClose,
   context,
-  contextError
+  contextError,
+  localOnly = false
 }: {
   open: boolean;
   onClose: () => void;
   context: OperationsCopilotContext | null;
   contextError: string;
+  localOnly?: boolean;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -234,7 +236,7 @@ export default function OperationsCopilot({
   const [showEmail, setShowEmail] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [localModeEnabled, setLocalModeEnabled] = useState(false);
+  const [localModeEnabled, setLocalModeEnabled] = useState(localOnly);
   const [localProgress, setLocalProgress] = useState("");
   const [localError, setLocalError] = useState("");
   const [copied, setCopied] = useState("");
@@ -486,29 +488,35 @@ export default function OperationsCopilot({
         {showSettings ? (
           <section className="copilot-settings-popover" aria-label="Kyrqen Helper settings">
             <strong>Copilot settings</strong>
-            <label className="copilot-local-toggle">
-              <input
-                type="checkbox"
-                checked={localModeEnabled}
-                onChange={(event) => {
-                  if (event.target.checked) {
-                    const gpu = (navigator as Navigator & { gpu?: unknown }).gpu;
-                    if (!gpu) {
-                      setLocalError("WebGPU is not available in this browser. Use a recent browser with WebGPU support.");
-                      setLocalModeEnabled(false);
-                      return;
-                    }
-                    setLocalError("");
-                    setLocalModeEnabled(true);
-                  } else {
-                    setLocalModeEnabled(false);
-                    setLocalError("");
-                  }
-                }}
-              />
-              <span>Run AI Locally in Browser (WebGPU · Zero Cloud)</span>
-            </label>
-            <p>Your questions and workspace summary are answered on this device, not by Groq, OpenRouter or Pollinations. Kyrqen still loads workspace data through your signed-in account. The first use downloads the model files to this browser.</p>
+            {localOnly ? (
+              <p className="copilot-sample-local-note">The public sample always uses the model in this browser. Prompts are not sent to a cloud AI provider.</p>
+            ) : (
+              <>
+                <label className="copilot-local-toggle">
+                  <input
+                    type="checkbox"
+                    checked={localModeEnabled}
+                    onChange={(event) => {
+                      if (event.target.checked) {
+                        const gpu = (navigator as Navigator & { gpu?: unknown }).gpu;
+                        if (!gpu) {
+                          setLocalError("WebGPU is not available in this browser. Use a recent browser with WebGPU support.");
+                          setLocalModeEnabled(false);
+                          return;
+                        }
+                        setLocalError("");
+                        setLocalModeEnabled(true);
+                      } else {
+                        setLocalModeEnabled(false);
+                        setLocalError("");
+                      }
+                    }}
+                  />
+                  <span>Run AI Locally in Browser (WebGPU · Zero Cloud)</span>
+                </label>
+                <p>Your questions and workspace summary are answered on this device, not by Groq, OpenRouter or Pollinations. Kyrqen still loads workspace data through your signed-in account. The first use downloads the model files to this browser.</p>
+              </>
+            )}
             {localProgress ? <small role="status">{localProgress}</small> : null}
             {localError ? <small className="copilot-local-error" role="alert">{localError}</small> : null}
           </section>
@@ -577,7 +585,7 @@ export default function OperationsCopilot({
           <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask about your files, shipment or freight rules..." aria-label="Ask Kyrqen Helper" disabled={!context || sending} />
           <button type="submit" disabled={!context || !input.trim() || sending}>{sending ? "Checking..." : "Send"}</button>
         </form>
-        <p className="copilot-disclaimer">{localModeEnabled ? "Local mode is on. Your prompts and workspace summary go to the model running in this browser, not to a cloud AI provider. Kyrqen still loads workspace data through your signed-in account. First use downloads model files. Full PDFs and private file links are not sent." : "Selected file names, extracted shipment fields and chat text may be sent to the text provider. Full PDFs and private file links are not sent. Always check the source file before approval."}</p>
+        <p className="copilot-disclaimer">{localModeEnabled ? (localOnly ? "Public sample mode is local-only. Your prompts and the displayed sample details are processed by the model in this browser. First use downloads model files. No customer PDFs or private workspace data are loaded." : "Local mode is on. Your prompts and workspace summary go to the model running in this browser, not to a cloud AI provider. Kyrqen still loads workspace data through your signed-in account. First use downloads model files. Full PDFs and private file links are not sent.") : "Selected file names, extracted shipment fields and chat text may be sent to the text provider. Full PDFs and private file links are not sent. Always check the source file before approval."}</p>
       </aside>
     </div>
   );

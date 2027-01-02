@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import OperationsCopilot, { type OperationsCopilotContext } from "@/components/OperationsCopilot";
 
 type DocumentId = "bl" | "invoice" | "packing";
 type Language = "en" | "ms" | "zh" | "es";
@@ -122,7 +123,130 @@ export function PublicReviewWorkbench() {
   const [emailCopyState, setEmailCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [chatCopyState, setChatCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [shareCopyState, setShareCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [copilotOpen, setCopilotOpen] = useState(false);
   const workbenchRef = useRef<HTMLDivElement>(null);
+  const sampleCopilotContext = useMemo<OperationsCopilotContext>(() => ({
+    userEmail: "",
+    workspaceName: "Illustrative Sample",
+    shipmentCount: 1,
+    documentCount: 3,
+    pendingCount: 2,
+    discrepancyCount: 2,
+    documents: [
+      {
+        id: "sample-bl",
+        shipment_id: "sample-shipment",
+        file_name: "master-bill-of-lading.pdf",
+        document_type: "bill_of_lading",
+        processing_status: "complete",
+        extraction_review_status: "pending",
+        missing_fields: [],
+        processing_error: null,
+        extracted_data: {
+          shipment_reference: "GLOBAL-OCEAN-0148",
+          bill_of_lading_number: null,
+          air_waybill_number: null,
+          container_numbers: ["MSKU9048215"],
+          gross_weight: 18450,
+          weight_unit: "kg",
+          net_weight: null,
+          net_weight_unit: "kg",
+          incoterms: null,
+          freight_payment_terms: "PREPAID",
+          origin_unlocode: "CNSHA",
+          destination_unlocode: "NLRTM"
+        }
+      },
+      {
+        id: "sample-invoice",
+        shipment_id: "sample-shipment",
+        file_name: "commercial-invoice.pdf",
+        document_type: "commercial_invoice",
+        processing_status: "complete",
+        extraction_review_status: "approved",
+        missing_fields: [],
+        processing_error: null,
+        extracted_data: {
+          shipment_reference: "GLOBAL-OCEAN-0148",
+          bill_of_lading_number: null,
+          air_waybill_number: null,
+          container_numbers: [],
+          gross_weight: null,
+          weight_unit: "kg",
+          net_weight: null,
+          net_weight_unit: "kg",
+          incoterms: "FOB",
+          freight_payment_terms: null,
+          origin_unlocode: "CNSHA",
+          destination_unlocode: "NLRTM"
+        }
+      },
+      {
+        id: "sample-packing",
+        shipment_id: "sample-shipment",
+        file_name: "packing-list.pdf",
+        document_type: "packing_list",
+        processing_status: "complete",
+        extraction_review_status: "pending",
+        missing_fields: [],
+        processing_error: null,
+        extracted_data: {
+          shipment_reference: "GLOBAL-OCEAN-0148",
+          bill_of_lading_number: null,
+          air_waybill_number: null,
+          container_numbers: ["MSKU9048215"],
+          gross_weight: 18570,
+          weight_unit: "kg",
+          net_weight: 17900,
+          net_weight_unit: "kg",
+          incoterms: null,
+          freight_payment_terms: null,
+          origin_unlocode: "CNSHA",
+          destination_unlocode: "NLRTM"
+        }
+      }
+    ],
+    shipments: [{
+      reference: "GLOBAL-OCEAN-0148",
+      bill_of_lading_number: null,
+      air_waybill_number: null,
+      container_numbers: ["MSKU9048215"],
+      incoterms: "FOB",
+      freight_payment_terms: "PREPAID",
+      origin_unlocode: "CNSHA",
+      destination_unlocode: "NLRTM",
+      gross_weight: 18450,
+      weight_unit: "kg",
+      net_weight: 17900,
+      net_weight_unit: "kg"
+    }],
+    discrepancies: [
+      {
+        id: "sample-container-check",
+        shipment_id: "sample-shipment",
+        title: "Container check digit needs review",
+        description: "The sample Bill of Lading shows MSKU9048215. The supplied check digit is 5 and the calculated digit is 1.",
+        field_key: "container_numbers",
+        severity: "critical",
+        rule_code: "CONTAINER_CHECK_DIGIT",
+        observed_values: { container: "MSKU9048215", suppliedDigit: 5, expectedDigit: 1 },
+        source_document_ids: ["sample-bl"],
+        status: "open"
+      },
+      {
+        id: "sample-weight-variance",
+        shipment_id: "sample-shipment",
+        title: "Gross weight variance",
+        description: "The Bill of Lading shows 18,450 KG and the Packing List shows 18,570 KG. The sample difference is 120 KG.",
+        field_key: "gross_weight",
+        severity: "warning",
+        rule_code: "CROSS_DOCUMENT_GROSS_WEIGHT",
+        observed_values: { billOfLadingKg: 18450, packingListKg: 18570, differenceKg: 120 },
+        source_document_ids: ["sample-bl", "sample-packing"],
+        status: "open"
+      }
+    ]
+  }), []);
 
   const containerCheck = useMemo(() => validateISO6346ContainerNumber("MSKU9048215"), []);
   const selectedSource = documents.find((document) => document.id === selectedDocument) ?? documents[0];
@@ -277,6 +401,13 @@ export function PublicReviewWorkbench() {
       <div className="kr-workflow-line" id="how-it-works">
         <strong>1. Drop files</strong><span>→</span><strong>2. Review flags</strong><span>→</span><strong>3. Approve &amp; send</strong>
         <small>Local checks prepare evidence. An authorized person owns the decision.</small>
+      </div>
+      <div className="kr-copilot-demo-launch">
+        <div>
+          <strong>Ask Kyrqen Helper about this sample</strong>
+          <span>Try a real browser AI answer grounded in the three sample files and their two review flags.</span>
+        </div>
+        <button type="button" onClick={() => setCopilotOpen(true)}>Open Kyrqen Helper</button>
       </div>
 
       <div className="kr-mobile-tabs lg:hidden" role="tablist" aria-label="Kyrqen workflow steps">
@@ -436,6 +567,13 @@ export function PublicReviewWorkbench() {
         <span>Flags link to source-line evidence</span>
         <span>Production approvals stay in the authenticated workspace</span>
       </div>
+      <OperationsCopilot
+        open={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        context={sampleCopilotContext}
+        contextError=""
+        localOnly
+      />
     </div>
   );
 }
