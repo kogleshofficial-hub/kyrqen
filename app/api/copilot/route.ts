@@ -66,7 +66,8 @@ async function loadWorkspace(supabase: Awaited<ReturnType<typeof createClient>>)
         return { shipment_reference: data.shipment_reference ?? null, bill_of_lading_number: data.bill_of_lading_number ?? null, air_waybill_number: data.air_waybill_number ?? null, container_numbers: Array.isArray(data.container_numbers) ? data.container_numbers.filter((value): value is string => typeof value === "string").slice(0, 30) : [], gross_weight: data.gross_weight ?? null, weight_unit: data.weight_unit ?? null, net_weight: data.net_weight ?? null, net_weight_unit: data.net_weight_unit ?? data.weight_unit ?? null, incoterms: data.incoterms ?? null, freight_payment_terms: data.freight_payment_terms ?? null, origin_unlocode: data.origin_unlocode ?? null, destination_unlocode: data.destination_unlocode ?? null };
       })()
     })),
-    shipments: shipments.data ?? []
+    shipments: shipments.data ?? [],
+    discrepancies: discrepancies.data ?? []
   };
 }
 function getProviders(): Provider[] {
