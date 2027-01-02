@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
-import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
 
 type CopilotDocument = {
   id: string;
@@ -35,13 +34,13 @@ export type OperationsCopilotContext = {
   documents: CopilotDocument[];
 };
 
-type Message = { id: string; role: "assistant" | "user"; content: string };
+type Message = { id: string; role: "assistant" | "user"; content: string; badges?: string[]; source?: string };
 
 const quickActions = [
-  "Check my pending file",
-  "Why did this container fail?",
-  "Write WhatsApp fix message",
-  "Explain FOB vs CIF freight terms"
+  "Why is my uploaded file flagged right now?",
+  "Check container MSKU9048215 and explain the math",
+  "Write a short WhatsApp message to fix a 120 KG weight gap",
+  "What is the difference between FOB and CIF on a Bill of Lading?"
 ];
 
 function label(value: string) {
@@ -72,42 +71,6 @@ function explainWorkspace(context: OperationsCopilotContext) {
     + examples.join(" ")
     + (pending.length > 3 ? " And " + (pending.length - 3) + " more." : "")
     + " Open Needs Review to inspect the source evidence before approving anything.";
-}
-
-function toKilograms(value: number, unit: string) {
-  const normalized = unit.toLowerCase();
-  if (normalized === "lb" || normalized === "lbs") return value * 0.45359237;
-  if (normalized === "mt" || normalized === "t" || normalized === "tonne" || normalized === "tonnes") return value * 1000;
-  return value;
-}
-
-function formatWeight(kg: number) {
-  return kg.toLocaleString("en-US", { maximumFractionDigits: 3 }) + " kg · "
-    + (kg * 2.20462262185).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " lb · "
-    + (kg / 1000).toLocaleString("en-US", { maximumFractionDigits: 4 }) + " mt";
-}
-
-function workspaceFlagSummary(context: OperationsCopilotContext) {
-  const flagged = pendingDocuments(context);
-  if (!flagged.length) return "No pending document is currently flagged in the latest workspace snapshot.";
-  return flagged.slice(0, 5).map((document) => {
-    const reasons = [...document.missing_fields.map(label)];
-    if (document.processing_error) reasons.push(document.processing_error);
-    for (const number of document.extracted_data.container_numbers) {
-      const check = validateISO6346ContainerNumber(number);
-      if (check.formatValid && !check.valid) {
-        reasons.push(number + " has a check-digit mismatch; calculated digit " + check.calculatedCheckDigit + ".");
-      }
-    }
-    const gross = document.extracted_data.gross_weight;
-    const net = document.extracted_data.net_weight;
-    if (typeof gross === "number" && typeof net === "number") {
-      const grossKg = toKilograms(gross, document.extracted_data.weight_unit || "kg");
-      const netKg = toKilograms(net, document.extracted_data.net_weight_unit || "kg");
-      if (netKg > grossKg) reasons.push("net weight exceeds gross weight after unit conversion");
-    }
-    return document.file_name + ": " + (reasons.length ? reasons.join("; ") : "pending operator review") + ".";
-  }).join("\n");
 }
 
 function createCorrectionEmail(language: string, context: OperationsCopilotContext) {
@@ -179,98 +142,21 @@ function createCorrectionChat(language: string, context: OperationsCopilotContex
     + "\n\nPlease check the original records and share an updated source document if needed. No document has been changed.";
 }
 
-function respondTo(prompt: string, context: OperationsCopilotContext) {
-  const awbNumbers = prompt.match(/\b[0-9]{3}-?[0-9]{8}\b/g) ?? [];
-  if (awbNumbers.length && /\b(?:AWB|AIR\s*WAYBILL|MASTER)\b/i.test(prompt)) {
-    return awbNumbers.map((number) => {
-      const check = validateIataAirWaybillNumber(number);
-      if (!check.formatValid) return number + ": format needs review. " + (check.error ?? "");
-      return number + ": " + (check.valid ? "Master AWB Mod-7 check digit matches" : "Master AWB Mod-7 check-digit mismatch")
-        + ". Airline prefix: " + check.airlinePrefix
-        + "; supplied digit: " + check.suppliedCheckDigit
-        + "; expected digit: " + check.expectedCheckDigit + ". "
-        + "This checks the number format and Mod-7 digit only. It does not confirm airline allocation or shipment existence.";
-    }).join("\n\n");
-  }
 
-  const containerNumbers = prompt.toUpperCase().match(/\b[A-Z]{3}[UJZ][0-9]{7}\b/g) ?? [];
-  if (containerNumbers.length) {
-    return containerNumbers.map((number) => {
-      const check = validateISO6346ContainerNumber(number);
-      if (!check.formatValid) return number + ": format needs review. " + (check.error ?? "");
-      return number + ": " + (check.valid ? "check digit matches" : "check-digit mismatch")
-        + ". Supplied digit: " + check.suppliedCheckDigit
-        + "; calculated digit: " + check.calculatedCheckDigit + ". "
-        + "This verifies the identifier format and check digit only; it does not confirm registration or physical container identity.";
-    }).join("\n\n");
-  }
-
-  const conversionMatch = prompt.match(/\b([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\s*(?:to|in)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b/i);
-  if (conversionMatch) {
-    const sourceValue = Number(conversionMatch[1].replace(/,/g, ""));
-    const sourceUnit = conversionMatch[2];
-    const targetUnit = conversionMatch[3];
-    const kilograms = toKilograms(sourceValue, sourceUnit);
-    const normalizedTarget = targetUnit.toLowerCase();
-    const converted = normalizedTarget === "lb" || normalizedTarget === "lbs"
-      ? kilograms * 2.20462262185
-      : normalizedTarget === "mt" || normalizedTarget === "t" || normalizedTarget.startsWith("tonne")
-        ? kilograms / 1000
-        : kilograms;
-    const targetLabel = normalizedTarget === "lb" || normalizedTarget === "lbs" ? "lb"
-      : normalizedTarget === "mt" || normalizedTarget === "t" || normalizedTarget.startsWith("tonne") ? "mt" : "kg";
-    if (Number.isFinite(converted)) {
-      return sourceValue.toLocaleString("en-US") + " " + sourceUnit.toUpperCase()
-        + " = " + converted.toLocaleString("en-US", { maximumFractionDigits: 4 }) + " " + targetLabel
-        + "\nEquivalent: " + formatWeight(kilograms) + ". Confirm the unit against the source document.";
-    }
-  }
-
-  const weightMatch = prompt.match(/gross(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b[\s,;|\/-]{0,24}net(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b/i);
-  if (weightMatch) {
-    const grossKg = toKilograms(Number(weightMatch[1].replace(/,/g, "")), weightMatch[2]);
-    const netKg = toKilograms(Number(weightMatch[3].replace(/,/g, "")), weightMatch[4]);
-    if (Number.isFinite(grossKg) && Number.isFinite(netKg)) {
-      return "Weight comparison (normalized to kilograms):\nGross: " + formatWeight(grossKg)
-        + "\nNet: " + formatWeight(netKg)
-        + "\n" + (netKg > grossKg
-          ? "Review required: net weight is greater than gross weight by " + formatWeight(netKg - grossKg) + "."
-          : "Arithmetic check: net weight does not exceed gross weight. Confirm both values against the source documents.");
-    }
-  }
-
-  const lower = prompt.toLowerCase();
-  if (lower.includes("fob") || lower.includes("cif") || lower.includes("incoterm")) {
-    return "FOB means the seller delivers the goods on board the vessel at the named port of shipment. Under CIF, the seller also arranges and pays the cost and insurance to the named destination port. Risk usually passes to the buyer when goods are on board in both cases. Check the exact Incoterms rule, named port and contract year. Kyrqen can flag a freight payment term that appears inconsistent, but it cannot decide what your contract means.";
-  }
-  if (lower.includes("check my pending file") || lower.includes("pending file")) {
-    return workspaceFlagSummary(context);
-  }
-  if (lower.includes("check a master awb") || lower.includes("check an awb") || lower.includes("check awb")) {
-    return "Paste the complete 11-digit Master Air Waybill number, including its 3-digit airline prefix. Kyrqen will calculate the serial-number Mod-7 check digit locally. House AWB references use a different forwarder-defined format.";
-  }
-  if (lower.includes("whatsapp") || lower.includes("wechat") || lower.includes("chat message")) {
-    return "A concise four-language WhatsApp / WeChat correction draft is ready below. Choose a language, review the source details and copy it. The message is not sent.";
-  }
-  if (lower.includes("flag") || lower.includes("missing field") || lower.includes("why")) {
-    return workspaceFlagSummary(context);
-  }
-  if (lower.includes("check a container")) {
-    return "Paste the full 11-character container identifier (for example, MSKU9048215). I will check its ISO 6346 format and calculate the supplied check digit. A passing digit does not prove that the container is registered or physically present.";
-  }
-  if (lower.includes("link") || lower.includes("packing list") || lower.includes("bill of lading") || lower.includes("invoice")) {
-    return "Link the packet using an explicit shared shipment identity, such as the same shipment reference, B/L number or container number. Open the source draft, use the existing-shipment association only when the evidence matches, then review the invoice and packing-list values against the B/L. Do not link documents merely because the shipper or destination looks similar. Kyrqen keeps each source file and its evidence visible for operator review.";
-  }
-  if (lower.includes("iso") || lower.includes("check digit")) {
-    return "ISO 6346 uses the first ten characters of the container identifier (owner code, equipment category and serial) to calculate a weighted remainder. The eleventh character is the check digit. A match catches some transcription errors, but it does not prove that a container is registered or physically present. Paste an 11-character identifier and I will calculate its check digit.";
-  }
-  if (lower.includes("draft") || lower.includes("supplier") || lower.includes("email")) {
-    return "I have prepared a correction-email draft using the latest pending document and its recorded review reason. Choose a language in the draft card below, then copy it for your own review.";
-  }
-  if (lower.includes("upload") || lower.includes("start")) {
-    return "Start on Dashboard: choose a PDF or use the sample packet. Kyrqen extracts a draft, checks container identifiers and basic weight consistency, then keeps the record pending until an authorized operator reviews and approves it.";
-  }
-  return "I can diagnose the live review queue, explain source-document flags, calculate ISO 6346 check digits, compare gross and net weights, explain packet linking, and draft a supplier correction email. Ask one of those questions or choose a quick action.";
+function renderInline(value: string) {
+  return value.split(/(\*\*[^*]+\*\*|\x60[^\x60]+\x60)/g).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("\x60") && part.endsWith("\x60")) return <code key={index}>{part.slice(1, -1)}</code>;
+    return <span key={index}>{part}</span>;
+  });
+}
+function renderMessage(content: string) {
+  return content.split(/(\x60\x60\x60[\s\S]*?\x60\x60\x60)/g).map((block, index) => {
+    if (block.startsWith("\x60\x60\x60")) return <pre key={index}><code>{block.replace(/^\x60\x60\x60[^\n]*\n?/, "").replace(/\x60\x60\x60$/, "")}</code></pre>;
+    return <div key={index}>{block.split("\n").map((line, lineIndex) => line.startsWith("- ") || line.startsWith("• ")
+      ? <div key={lineIndex} className="copilot-markdown-list">• {renderInline(line.slice(2))}</div>
+      : <p key={lineIndex}>{renderInline(line)}</p>)}</div>;
+  });
 }
 
 export default function OperationsCopilot({
@@ -290,6 +176,7 @@ export default function OperationsCopilot({
   const [showEmail, setShowEmail] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [copied, setCopied] = useState("");
+  const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const messageSequence = useRef(0);
   const visibleMessages: Message[] = messages.length > 0
@@ -313,39 +200,66 @@ export default function OperationsCopilot({
 
   if (!open) return null;
 
-  function submitPrompt(value: string) {
+  async function submitPrompt(value: string) {
     const prompt = value.trim();
-    if (!prompt || !context) return;
+    if (!prompt || !context || sending) return;
     const sequence = messageSequence.current + 1;
     messageSequence.current = sequence;
     const userMessage: Message = { id: "user-" + sequence, role: "user", content: prompt };
-    const lower = prompt.toLowerCase();
-    const wantsChat = lower.includes("whatsapp") || lower.includes("wechat") || lower.includes("chat message");
-    const wantsEmail = !wantsChat && (lower.includes("draft") || lower.includes("supplier") || lower.includes("email"));
     const assistantId = "assistant-" + sequence;
-    const assistantMessage: Message = {
-      id: assistantId,
-      role: "assistant",
-      content: respondTo(prompt, context)
-    };
-    setMessages((current) => [...current, userMessage, assistantMessage]);
+    const assistantMessage: Message = { id: assistantId, role: "assistant", content: "", badges: [] };
+    const lower = prompt.toLowerCase();
+    const wantsChat = lower.includes("whatsapp") || lower.includes("wechat");
+    const wantsEmail = !wantsChat && (lower.includes("draft") || lower.includes("supplier") || lower.includes("email"));
+    setMessages(current => [...current, userMessage, assistantMessage]);
     if (wantsEmail) setShowEmail(true);
     if (wantsChat) setShowChat(true);
     setInput("");
-    fetch("/api/copilot", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify({ prompt })
-    }).then(async response => {
-      const payload = await response.json();
-      if (!response.ok || typeof payload.answer !== "string") return;
-      setMessages(current => current.map(message => message.id === assistantId ? { ...message, content: payload.answer } : message));
-    }).catch(() => {
-      // Keep the immediate local answer visible when the optional endpoint is unavailable.
-    });
+    setSending(true);
+    try {
+      const history = [...messages, userMessage].slice(-20).map(item => ({ role: item.role, content: item.content }));
+      const response = await fetch("/api/copilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        credentials: "same-origin",
+        body: JSON.stringify({ messages: history, language: emailLanguage })
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(typeof payload.error === "string" ? payload.error : "The helper request failed.");
+      }
+      if (!response.body) throw new Error("The browser did not receive a reply stream.");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data:")) continue;
+          try {
+            const payload = JSON.parse(line.slice(5).trim()) as { type?: string; token?: string; badges?: string[]; source?: string; name?: string };
+            if (payload.type === "meta" && Array.isArray(payload.badges)) {
+              setMessages(current => current.map(item => item.id === assistantId ? { ...item, badges: payload.badges } : item));
+            } else if (payload.type === "token" && typeof payload.token === "string") {
+              setMessages(current => current.map(item => item.id === assistantId ? { ...item, content: item.content + payload.token } : item));
+            } else if (payload.type === "provider" && payload.name) {
+              setMessages(current => current.map(item => item.id === assistantId ? { ...item, badges: [...(item.badges ?? []), payload.name + " unavailable, trying next service"] } : item));
+            } else if (payload.type === "done" && payload.source) {
+              setMessages(current => current.map(item => item.id === assistantId ? { ...item, source: payload.source } : item));
+            }
+          } catch { /* Ignore incomplete or unrelated stream lines. */ }
+        }
+      }
+    } catch (error) {
+      setMessages(current => current.map(item => item.id === assistantId ? { ...item, content: "I could not complete this request. " + (error instanceof Error ? error.message : "Please try again.") } : item));
+    } finally {
+      setSending(false);
+    }
   }
-
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     submitPrompt(input);
@@ -367,11 +281,12 @@ export default function OperationsCopilot({
     }}>
       <aside className="copilot-drawer" role="dialog" aria-modal="true" aria-labelledby="copilot-title">
         <header className="copilot-header">
-          <div><span className="copilot-spark">✦</span><div><h2 id="copilot-title">Kyrqen Copilot</h2><p>{context ? context.workspaceName + " · Uses your workspace and local freight checks" : "Workspace operations assistant"}</p></div></div>
-          <button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Copilot">×</button>
+          <div><span className="copilot-spark">✦</span><div><h2 id="copilot-title">Kyrqen Helper</h2><p>{context ? context.workspaceName + " · Live workspace records" : "Workspace assistant"}</p></div></div>
+          <div className="copilot-header-actions"><button type="button" onClick={() => { setMessages([]); setShowEmail(false); setShowChat(false); setCopied(""); }} disabled={!messages.length}>Clear chat</button><button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Helper">×</button></div>
         </header>
         {context ? (
           <div className="copilot-snapshot">
+            <span className="copilot-connected">● Connected to Workspace ({context.workspaceName} · {context.documentCount} files)</span>
             <span><strong>{context.pendingCount}</strong> pending</span>
             <span><strong>{context.documentCount}</strong> documents</span>
             <span><strong>{context.discrepancyCount}</strong> open signals</span>
@@ -381,8 +296,9 @@ export default function OperationsCopilot({
           {visibleMessages.map((message) => (
             <article className={"copilot-message copilot-message-" + message.role} key={message.id}>
               <span className="copilot-message-label">{message.role === "assistant" ? "KYRQEN" : "YOU"}</span>
-              <p className={/[A-Z]{3}[UJZ][0-9]{7}|Weight comparison|Equivalent:/i.test(message.content) ? "copilot-message-output" : undefined}>{message.content}</p>
-              {message.role === "assistant" ? <button type="button" onClick={() => copyText(message.id, message.content)}>{copied === message.id ? "Copied" : copied === "copy-error" ? "Copy unavailable" : "Copy"}</button> : null}
+              {message.badges?.length ? <div className="copilot-tool-badges">{message.badges.map((badge, index) => <span key={badge + index}>✓ {badge}</span>)}</div> : null}
+              <div className={/[A-Z]{3}[UJZ][0-9]{7}/i.test(message.content) ? "copilot-message-output copilot-markdown" : "copilot-markdown"}>{message.content ? renderMessage(message.content) : (sending && message.role === "assistant" ? "Checking your workspace..." : "")}</div>
+              {message.role === "assistant" && message.content ? <div className="copilot-message-actions"><button type="button" onClick={() => copyText(message.id, message.content)}>{copied === message.id ? "Copied ✓" : copied === "copy-error" ? "Copy unavailable" : "Copy reply"}</button><button type="button" onClick={() => copyText(message.id + "-chat", message.content.replace(/\n{3,}/g, "\n\n"))}>{copied === message.id + "-chat" ? "Copied ✓" : "Copy as WhatsApp / WeChat note"}</button><small>{message.source ? (message.source === "verified-local-tools" ? "Verified local checks only" : "Answered by " + message.source) : "Reply in progress"}</small></div> : null}
             </article>
           ))}
           {showEmail && context ? (
@@ -415,7 +331,7 @@ export default function OperationsCopilot({
           ) : null}
         </div>
         <div className="copilot-quick-actions">
-          {quickActions.map((action) => <button type="button" key={action} onClick={() => {
+          {quickActions.map((action) => <button type="button" key={action} disabled={sending} onClick={() => {
             const lowerAction = action.toLowerCase();
             if (lowerAction.includes("whatsapp") || lowerAction.includes("wechat")) {
               setShowChat(true);
@@ -429,10 +345,10 @@ export default function OperationsCopilot({
           }}>{action}</button>)}
         </div>
         <form className="copilot-input-row" onSubmit={handleSubmit}>
-          <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask anything about your shipment, container number, or rules..." aria-label="Ask Kyrqen Copilot" disabled={!context} />
-          <button type="submit" disabled={!context || !input.trim()}>Send</button>
+          <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask about your files, shipment or freight rules..." aria-label="Ask Kyrqen Helper" disabled={!context || sending} />
+          <button type="submit" disabled={!context || !input.trim() || sending}>{sending ? "Checking..." : "Send"}</button>
         </form>
-        <p className="copilot-disclaimer">Rule-based assistance from workspace records. Verify source documents and keep approval decisions with an authorized operator.</p>
+        <p className="copilot-disclaimer">Selected file names, extracted shipment fields and chat text may be sent to the text provider. Full PDFs and private file links are not sent. Always check the source file before approval.</p>
       </aside>
     </div>
   );
