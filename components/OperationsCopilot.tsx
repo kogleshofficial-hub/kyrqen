@@ -317,7 +317,7 @@ export default function OperationsCopilot({
         extracted_data: document.extracted_data as unknown as Record<string, unknown>
       })),
       shipments: context.shipments,
-      discrepancies: context.discrepancies
+      discrepancies: context.discrepancies.map(item => ({ ...item, shipment_id: item.shipment_id ?? undefined }))
     };
   }
 
