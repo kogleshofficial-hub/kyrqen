@@ -1,5 +1,5 @@
-import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
-import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
+import { validateISO6346ContainerNumber } from "./compliance/iso6346";
+import { validateIataAirWaybillNumber } from "./compliance/tradeValidator";
 
 export type AgentDocument = { file_name: string; extraction_review_status?: string | null; missing_fields?: string[] | null; processing_error?: string | null; extracted_data?: Record<string, unknown> | null };
 export type AgentShipment = { reference?: string | null; bill_of_lading_number?: string | null; air_waybill_number?: string | null; container_numbers?: string[] | null; incoterms?: string | null; freight_payment_terms?: string | null; origin_unlocode?: string | null; destination_unlocode?: string | null; gross_weight?: number | null; weight_unit?: string | null; net_weight?: number | null; net_weight_unit?: string | null };
@@ -33,7 +33,22 @@ function makeSupplierDraft(language: string, filename: string, issues: string[])
 }
 
 export function runKyrqenAgentTools(prompt: string, workspace: WorkspaceSnapshot, language = "en"): AgentToolResult {
-  const text = [prompt, ...workspace.documents.map(d => [d.file_name, ...(d.missing_fields ?? []), d.processing_error ?? "", JSON.stringify(d.extracted_data ?? {})].join(" ")), ...workspace.shipments.map(s => JSON.stringify(s))].join("\n");
+  const structuredWeights = [
+    ...workspace.documents.flatMap(doc => {
+      const data = doc.extracted_data ?? {};
+      const values: string[] = [];
+      if (data.gross_weight !== null && data.gross_weight !== undefined) values.push("gross " + String(data.gross_weight) + " " + String(data.weight_unit ?? "kg"));
+      if (data.net_weight !== null && data.net_weight !== undefined) values.push("net " + String(data.net_weight) + " " + String(data.net_weight_unit ?? data.weight_unit ?? "kg"));
+      return values;
+    }),
+    ...workspace.shipments.flatMap(shipment => {
+      const values: string[] = [];
+      if (shipment.gross_weight !== null && shipment.gross_weight !== undefined) values.push("gross " + String(shipment.gross_weight) + " " + String(shipment.weight_unit ?? "kg"));
+      if (shipment.net_weight !== null && shipment.net_weight !== undefined) values.push("net " + String(shipment.net_weight) + " " + String(shipment.net_weight_unit ?? shipment.weight_unit ?? "kg"));
+      return values;
+    })
+  ];
+  const text = [prompt, ...structuredWeights, ...workspace.documents.map(d => [d.file_name, ...(d.missing_fields ?? []), d.processing_error ?? "", JSON.stringify(d.extracted_data ?? {})].join(" ")), ...workspace.shipments.map(s => JSON.stringify(s))].join("\n");
   const upper = text.toUpperCase();
   const facts: Record<string, unknown> = {
     workspace: workspace.workspaceName,
