@@ -189,7 +189,7 @@ class IndexedDBModelCache {
     const fallback = await this.fallbackCache();
     if (!fallback) return [];
     try {
-      return await fallback.keys();
+      return Array.from(await fallback.keys());
     } catch {
       return [];
     }
