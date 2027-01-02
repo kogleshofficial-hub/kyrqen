@@ -96,6 +96,42 @@ export function runKyrqenAgentTools(prompt: string, workspace: WorkspaceSnapshot
   }
   const promptPair = prompt.match(/gross(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b[\s,;|\/-]{0,24}net(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b/i);
   if (promptPair) addComparison("Question values", Number(promptPair[1].replace(/,/g, "")), promptPair[2], Number(promptPair[3].replace(/,/g, "")), promptPair[4]);
+  const documentsByShipment = new Map<string, AgentDocument[]>();
+  for (const doc of workspace.documents) {
+    if (!doc.shipment_id) continue;
+    const group = documentsByShipment.get(doc.shipment_id) ?? [];
+    group.push(doc);
+    documentsByShipment.set(doc.shipment_id, group);
+  }
+  const crossDocumentWeightComparisons: Array<{ shipmentId: string; field: string; sourceFile: string; comparedFile: string; sourceKg: number; comparedKg: number; differenceKg: number; variancePercent: number | null }> = [];
+  for (const [shipmentId, docs] of documentsByShipment) {
+    for (const field of ["gross_weight", "net_weight"] as const) {
+      const unitField = field === "gross_weight" ? "weight_unit" : "net_weight_unit";
+      const entries = docs.flatMap(doc => {
+        const data = doc.extracted_data ?? {};
+        const value = Number(data[field]);
+        const kg = Number.isFinite(value) ? toKg(value, String(data[unitField] ?? data.weight_unit ?? "kg")) : null;
+        return kg === null ? [] : [{ file: doc.file_name, documentType: doc.document_type ?? "unknown", kg }];
+      });
+      if (entries.length < 2) continue;
+      const source = entries[0];
+      for (const compared of entries.slice(1)) {
+        if (source.documentType === compared.documentType) continue;
+        const differenceKg = compared.kg - source.kg;
+        crossDocumentWeightComparisons.push({
+          shipmentId, field, sourceFile: source.file, comparedFile: compared.file,
+          sourceKg: Number(source.kg.toFixed(6)), comparedKg: Number(compared.kg.toFixed(6)),
+          differenceKg: Number(differenceKg.toFixed(6)),
+          variancePercent: source.kg > 0 ? Number((Math.abs(differenceKg) / source.kg * 100).toFixed(4)) : null
+        });
+      }
+    }
+  }
+  if (crossDocumentWeightComparisons.length) {
+    facts.crossDocumentWeightComparisons = crossDocumentWeightComparisons;
+    badges.push("Compared weights across linked files");
+    summaries.push(...crossDocumentWeightComparisons.map(item => item.field + " differs between " + item.sourceFile + " and " + item.comparedFile + " by " + fmt(item.differenceKg) + " kg."));
+  }
   if (comparisons.length) {
     facts.weightComparisons = comparisons;
     badges.push("Converted weights to kilograms");
