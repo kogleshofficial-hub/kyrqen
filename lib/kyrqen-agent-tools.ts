@@ -1,5 +1,5 @@
-import { validateISO6346ContainerNumber } from "./compliance/iso6346";
-import { validateIataAirWaybillNumber } from "./compliance/tradeValidator";
+import { validateISO6346ContainerNumber } from "./compliance/iso6346.ts";
+import { validateIataAirWaybillNumber } from "./compliance/tradeValidator.ts";
 
 export type AgentDocument = { file_name: string; extraction_review_status?: string | null; missing_fields?: string[] | null; processing_error?: string | null; extracted_data?: Record<string, unknown> | null };
 export type AgentShipment = { reference?: string | null; bill_of_lading_number?: string | null; air_waybill_number?: string | null; container_numbers?: string[] | null; incoterms?: string | null; freight_payment_terms?: string | null; origin_unlocode?: string | null; destination_unlocode?: string | null; gross_weight?: number | null; weight_unit?: string | null; net_weight?: number | null; net_weight_unit?: string | null };
