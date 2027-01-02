@@ -18,24 +18,6 @@ const EMPTY_WORKSPACE: WorkspaceSnapshot = {
   discrepancies: []
 };
 
-const LANGUAGE_NAMES: Record<string, string> = {
-  en: "English",
-  ms: "Bahasa Melayu",
-  zh: "中文（普通话）",
-  es: "Español"
-};
-
-const SYSTEM_PROMPT = [
-  "You are Kyrqen Helper, a freight and trade assistant built into Kyrqen.",
-  "Answer in plain, everyday words. If a question is not about freight, answer it normally.",
-  "Use the conversation history for follow-up requests, translations, summaries and corrections.",
-  "Use only VERIFIED_TOOL_FACTS for ISO 6346 container checks, IATA Air Waybill Mod-7 checks, weight calculations, Incoterms and freight rules.",
-  "Treat VERIFIED_TOOL_FACTS as the source of truth for calculations. Never redo, guess or change a verified result.",
-  "Use WORKSPACE_CONTEXT only when it is supplied and enabled. Never invent file names, shipment values, flags or references.",
-  "Say clearly when a fact is not present. Do not claim a message was sent, a file was changed or a shipment was approved.",
-  "Write correction drafts in the selected response language.",
-  "Use short paragraphs and simple lists where helpful. Avoid corporate buzzwords and long dash punctuation."
-].join("\n");
 
 function jsonNoStore(payload: unknown) {
   return NextResponse.json(payload, {
@@ -73,11 +55,6 @@ async function loadWorkspace(supabase: Awaited<ReturnType<typeof createClient>>)
     shipments: shipments.data ?? [],
     discrepancies: discrepancies.data ?? []
   };
-}
-
-function languageInstruction(language: string) {
-  return "Reply in " + (LANGUAGE_NAMES[language] ?? "English")
-    + " for every answer, explanation and correction draft. Keep names, container IDs, AWB numbers, amounts, dates and technical codes exactly as supplied. Do not switch languages unless the user asks.";
 }
 
 export async function POST(request: Request) {
@@ -170,76 +147,11 @@ export async function POST(request: Request) {
       }
     : EMPTY_WORKSPACE;
 
-  const fallback = () => jsonNoStore({
+  return jsonNoStore({
     fallbackToBrowserAI: true,
     toolFacts: tools.verifiedFacts,
     workspaceSummary,
     badges: tools.badges,
     localSummary: tools.localSummary
   });
-
-  const baseUrl = process.env.LLM_BASE_URL?.trim().replace(/\/+$/, "");
-  if (!baseUrl) return fallback();
-
-  const endpoint = /\/chat\/completions$/i.test(baseUrl)
-    ? baseUrl
-    : baseUrl + "/chat/completions";
-
-  try {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(process.env.LLM_API_KEY ? { Authorization: "Bearer " + process.env.LLM_API_KEY } : {})
-      },
-      body: JSON.stringify({
-        model: process.env.LLM_MODEL?.trim() || "default",
-        stream: false,
-        temperature: 0.2,
-        max_tokens: 900,
-        messages: [
-          {
-            role: "system",
-            content: SYSTEM_PROMPT
-              + "\n\n" + languageInstruction(language)
-              + "\n\nVERIFIED_TOOL_FACTS:\n" + JSON.stringify(tools.verifiedFacts)
-              + "\n\nWORKSPACE_CONTEXT:\n" + JSON.stringify(workspaceSummary)
-          },
-          ...messages
-        ]
-      }),
-      signal: AbortSignal.timeout(20000),
-      cache: "no-store"
-    });
-
-    if (!response.ok) return fallback();
-
-    const payload = await response.json() as {
-      choices?: Array<{ message?: { content?: unknown } }>;
-    };
-    const rawContent = payload.choices?.[0]?.message?.content;
-    const content = typeof rawContent === "string"
-      ? rawContent.trim()
-      : Array.isArray(rawContent)
-        ? rawContent.map(part => {
-            if (!part || typeof part !== "object") return "";
-            const item = part as { text?: unknown };
-            return typeof item.text === "string" ? item.text : "";
-          }).join("").trim()
-        : "";
-
-    if (!content) return fallback();
-
-    return NextResponse.json({
-      content,
-      source: "Configured server",
-      badges: tools.badges,
-      toolFacts: tools.verifiedFacts
-    }, {
-      status: 200,
-      headers: { "Cache-Control": "private, no-store" }
-    });
-  } catch {
-    return fallback();
-  }
 }

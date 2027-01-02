@@ -201,17 +201,22 @@ type GenerationOutput = {
   generated_text?: string | GeneratedMessage[];
 };
 
-type TextGenerator = (
+type TextGenerator = ((
   messages: BrowserAIMessage[],
   options: {
     max_new_tokens: number;
     temperature: number;
     do_sample: boolean;
     return_full_text: boolean;
+    streamer?: unknown;
   }
-) => Promise<GenerationOutput[]>;
+) => Promise<GenerationOutput[]>) & { tokenizer: unknown };
 
 type TransformersModule = {
+  TextStreamer: new (
+    tokenizer: unknown,
+    options: { skip_prompt: boolean; skip_special_tokens: boolean; callback_function: (text: string) => void }
+  ) => unknown;
   env: {
     useBrowserCache?: boolean;
     useCustomCache?: boolean;
@@ -299,14 +304,22 @@ async function loadGenerator(onProgress: (progress: BrowserAIProgress) => void):
 
 export async function generateBrowserLocalReply(
   messages: BrowserAIMessage[],
-  onProgress: (progress: BrowserAIProgress) => void
+  onProgress: (progress: BrowserAIProgress) => void,
+  onToken?: (token: string) => void
 ): Promise<string> {
   const model = await loadGenerator(onProgress);
+  const transformers = await import("@huggingface/transformers") as unknown as TransformersModule;
+  const streamer = new transformers.TextStreamer(model.tokenizer, {
+    skip_prompt: true,
+    skip_special_tokens: true,
+    callback_function: (text: string) => onToken?.(text)
+  });
   const results = await model(messages, {
     max_new_tokens: 700,
     temperature: 0.2,
     do_sample: false,
-    return_full_text: false
+    return_full_text: false,
+    streamer
   });
   const generated = results[0]?.generated_text;
   let reply = "";
