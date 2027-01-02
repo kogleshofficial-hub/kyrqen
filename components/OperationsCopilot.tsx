@@ -341,7 +341,13 @@ export default function OperationsCopilot({
   const visibleMessages: Message[] = messages.length > 0
     ? messages
     : context
-      ? [{ id: "welcome", role: "assistant", content: explainWorkspace(context) }]
+      ? [{
+          id: "welcome",
+          role: "assistant",
+          content: includeWorkspaceContext
+            ? explainWorkspace(context)
+            : "Workspace context is off. Ask a question or enter a freight reference to run a check."
+        }]
       : [];
 
   useEffect(() => {
@@ -384,13 +390,28 @@ export default function OperationsCopilot({
     if (open) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [open, messages, showEmail, showChat, context]);
 
+  const draftContext = useMemo(() => {
+    if (!context) return null;
+    if (includeWorkspaceContext) return context;
+    return {
+      ...context,
+      workspaceName: "Workspace context is off",
+      shipmentCount: 0,
+      documentCount: 0,
+      pendingCount: 0,
+      discrepancyCount: 0,
+      documents: [],
+      shipments: [],
+      discrepancies: []
+    };
+  }, [context, includeWorkspaceContext]);
   const emailDraft = useMemo(
-    () => context ? createCorrectionEmail(emailLanguage, context) : "",
-    [context, emailLanguage]
+    () => draftContext ? createCorrectionEmail(emailLanguage, draftContext) : "",
+    [draftContext, emailLanguage]
   );
   const chatDraft = useMemo(
-    () => context ? createCorrectionChat(emailLanguage, context) : "",
-    [context, emailLanguage]
+    () => draftContext ? createCorrectionChat(emailLanguage, draftContext) : "",
+    [draftContext, emailLanguage]
   );
 
   if (!open) return null;
@@ -448,7 +469,9 @@ export default function OperationsCopilot({
       discrepancies: snapshot.discrepancies.slice(0, 20)
     } : emptyWorkspaceSnapshot();
 
-    const languageName = LANGUAGE_OPTIONS.find(option => option.value === emailLanguage)?.label ?? "English";
+    const languageName = emailLanguage === "zh"
+      ? "Mandarin Chinese"
+      : LANGUAGE_OPTIONS.find(option => option.value === emailLanguage)?.label ?? "English";
     const localSystemPrompt = [
       "You are Kyrqen Helper, a freight and trade assistant built into Kyrqen.",
       ...(localOnly ? ["This is an illustrative public sample packet, not a real customer shipment."] : []),
@@ -711,14 +734,18 @@ export default function OperationsCopilot({
           </section>
         ) : null}
         {context ? (
-          <div className="copilot-snapshot">
-            <span className="copilot-connected">● Connected to Workspace ({context.workspaceName} · {context.documentCount} files)</span>
-            <span><strong>{context.pendingCount}</strong> pending</span>
-            <span><strong>{context.documentCount}</strong> documents</span>
-            <span><strong>{context.discrepancyCount}</strong> open signals</span>
-          </div>
+          includeWorkspaceContext ? (
+            <div className="copilot-snapshot">
+              <span className="copilot-connected">● Connected to Workspace ({context.workspaceName} · {context.documentCount} files)</span>
+              <span><strong>{context.pendingCount}</strong> pending</span>
+              <span><strong>{context.documentCount}</strong> documents</span>
+              <span><strong>{context.discrepancyCount}</strong> open signals</span>
+            </div>
+          ) : (
+            <div className="copilot-snapshot"><span>Workspace files &amp; flags are off for Copilot</span></div>
+          )
         ) : <div className="copilot-loading" role="status">{contextError || "Loading workspace snapshot…"}</div>}
-        {providerAdminHint ? <div className="copilot-admin-hint" role="status">⚙ {providerAdminHint}</div> : null}
+        {localProgress && sending ? <div className="copilot-local-progress" role="status">{localProgress}</div> : null}
         <div className="copilot-messages" ref={scrollRef} aria-live="polite">
           {visibleMessages.map((message) => {
             const isLastAssistant = message.role === "assistant" && message.id === [...messages].reverse().find(item => item.role === "assistant")?.id;
