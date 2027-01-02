@@ -62,3 +62,16 @@
 .copilot-composer .copilot-send-button{position:absolute;right:23px;bottom:20px;display:grid;width:32px;min-width:32px;height:32px;place-items:center;border:0;border-radius:50%;padding:0;color:#fff;background:#0f172a;font-size:20px;line-height:1;cursor:pointer}
 .copilot-composer .copilot-send-button:disabled{opacity:.3;cursor:not-allowed}
 @media(max-width:640px){.copilot-drawer,.copilot-drawer-wide{width:100%}.copilot-header-actions{gap:4px}.copilot-header-actions>button{padding:6px 7px;font-size:9px}.copilot-messages{padding:14px}.copilot-message-user{max-width:90%}}
+
+
+/* Local browser AI and beta status. */
+.copilot-header{align-items:center}
+.copilot-header-status{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-left:auto}
+.copilot-beta-pill,.copilot-engine-pill{display:inline-flex;align-items:center;min-height:24px;border:1px solid #cbd5e1;border-radius:999px;padding:4px 8px;color:#334155;background:#f8fafc;font-size:9px;font-weight:750;white-space:nowrap}
+.copilot-beta-pill{border-color:#bbf7d0;color:#166534;background:#f0fdf4}
+.copilot-engine-pill{border-color:#bfdbfe;color:#1d4ed8;background:#eff6ff}
+.copilot-header-status small{color:#64748b;font-size:9px;white-space:nowrap}
+.copilot-settings-popover .copilot-local-progress{display:grid;gap:6px;margin-top:10px}
+.copilot-local-progress progress{width:100%;height:7px;accent-color:#0f766e}
+.copilot-local-progress small{margin:0;color:#0f766e;font-size:10px}
+@media(max-width:640px){.copilot-header-status{order:3;width:100%;margin-left:0}.copilot-header-status small{font-size:8px}}
