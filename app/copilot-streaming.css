@@ -62,3 +62,13 @@
 .copilot-composer .copilot-send-button{position:absolute;right:23px;bottom:20px;display:grid;width:32px;min-width:32px;height:32px;place-items:center;border:0;border-radius:50%;padding:0;color:#fff;background:#0f172a;font-size:20px;line-height:1;cursor:pointer}
 .copilot-composer .copilot-send-button:disabled{opacity:.3;cursor:not-allowed}
 @media(max-width:640px){.copilot-drawer,.copilot-drawer-wide{width:100%}.copilot-header-actions{gap:4px}.copilot-header-actions>button{padding:6px 7px;font-size:9px}.copilot-messages{padding:14px}.copilot-message-user{max-width:90%}}
+
+
+/* Copilot settings and beta status. */
+.copilot-beta-pill{display:inline-flex;align-items:center;white-space:nowrap;margin-left:10px;padding:5px 9px;border:1px solid rgba(5,150,105,.22);border-radius:999px;color:#047857;background:#ecfdf5;font-size:9px;font-weight:750;letter-spacing:.1px}
+.copilot-settings-field{display:grid;gap:6px;margin-top:13px;color:#334155;font-size:11px;font-weight:700}
+.copilot-settings-field select{width:100%;min-height:36px;border:1px solid #cbd5e1;border-radius:8px;padding:7px 9px;color:#1e293b;background:#fff;font-size:12px}
+.copilot-workspace-toggle{margin-top:14px}
+.copilot-settings-popover .copilot-workspace-toggle+ p{margin-top:6px}
+.copilot-settings-popover small{color:#64748b}
+@media(max-width:640px){.copilot-beta-pill{margin:7px 0 0 0;font-size:8px}.copilot-header>div:first-child{flex-wrap:wrap}}
