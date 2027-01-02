@@ -354,7 +354,6 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
   }
 
   async function loadPreset(id: PresetId) {
-    const startedAt = performance.now();
     const documents = samplePackets[id];
     setResolvedFlagIds([]);
     setActiveFilter("all");
@@ -367,7 +366,7 @@ export function LocalPdfPacketCheck({ mode = "public" }: { mode?: "public" | "wo
     const totalPages = documents.reduce((total, document) => total + document.pages.length, 0);
     setState({ status: "working", message: "Checking container digits... Checking weights & terms..." });
     await new Promise<void>((resolve) => window.setTimeout(resolve, 450));
-    const scanTimeMs = Math.max(1, Math.round(performance.now() - startedAt));
+    const scanTimeMs = 450;
     setSelectedFlagId(result.flags[0]?.id ?? null);
     setState({ status: "done", documents, flags: result.flags, engineVersion: result.version, pagesWithText, totalPages, scanTimeMs });
   }
