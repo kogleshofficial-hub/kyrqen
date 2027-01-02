@@ -72,3 +72,10 @@
 .copilot-settings-popover .copilot-workspace-toggle+ p{margin-top:6px}
 .copilot-settings-popover small{color:#64748b}
 @media(max-width:640px){.copilot-beta-pill{margin:7px 0 0 0;font-size:8px}.copilot-header>div:first-child{flex-wrap:wrap}}
+
+
+/* Browser AI status and download progress. */
+.copilot-engine-pill{display:inline-flex;align-items:center;margin-left:8px;padding:5px 9px;border:1px solid #bfdbfe;border-radius:999px;color:#1d4ed8;background:#eff6ff;font-size:9px;font-weight:750;white-space:nowrap}
+.copilot-local-progress{display:grid;gap:6px;margin-top:8px}
+.copilot-local-progress progress{width:100%;height:7px;accent-color:#0f766e}
+.copilot-local-progress small{margin:0;color:#0f766e;font-size:10px}
