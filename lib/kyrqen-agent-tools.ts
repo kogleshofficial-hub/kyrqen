@@ -120,7 +120,8 @@ export function runKyrqenAgentTools(prompt: string, workspace: WorkspaceSnapshot
   const pending = workspace.documents.filter(d => d.extraction_review_status === "pending");
   facts.pendingDocuments = pending.slice(0, 12).map(d => ({ fileName: d.file_name, documentType: d.document_type, shipmentId: d.shipment_id, missingFields: d.missing_fields ?? [], processingError: d.processing_error, extractedData: d.extracted_data ?? {} }));
   if (/whatsapp|wechat|supplier|carrier|shipper|draft.*message/i.test(prompt) && pending.length) {
-    const doc = pending[0]; const issues = [...(doc.missing_fields ?? [])]; if (doc.processing_error) issues.push(doc.processing_error);\n    for (const discrepancy of workspace.discrepancies.filter(item => !doc.shipment_id || item.shipment_id === doc.shipment_id)) issues.push(discrepancy.title + ": " + discrepancy.description);
+    const doc = pending[0]; const issues = [...(doc.missing_fields ?? [])]; if (doc.processing_error) issues.push(doc.processing_error);
+    for (const discrepancy of workspace.discrepancies.filter(item => !doc.shipment_id || item.shipment_id === doc.shipment_id)) issues.push(discrepancy.title + ": " + discrepancy.description);
     const draft = makeSupplierDraft(language, doc.file_name, issues);
     facts.supplierCorrectionDraft = { fileName: doc.file_name, language, email: draft.email, chat: draft.chat, sent: false };
     badges.push("Prepared a supplier correction draft");
