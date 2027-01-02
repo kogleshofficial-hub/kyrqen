@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
-import { validateIataAirWaybillNumber } from "@/lib/compliance/tradeValidator";
 
 type CopilotDocument = {
   id: string;
@@ -72,42 +71,6 @@ function explainWorkspace(context: OperationsCopilotContext) {
     + examples.join(" ")
     + (pending.length > 3 ? " And " + (pending.length - 3) + " more." : "")
     + " Open Needs Review to inspect the source evidence before approving anything.";
-}
-
-function toKilograms(value: number, unit: string) {
-  const normalized = unit.toLowerCase();
-  if (normalized === "lb" || normalized === "lbs") return value * 0.45359237;
-  if (normalized === "mt" || normalized === "t" || normalized === "tonne" || normalized === "tonnes") return value * 1000;
-  return value;
-}
-
-function formatWeight(kg: number) {
-  return kg.toLocaleString("en-US", { maximumFractionDigits: 3 }) + " kg · "
-    + (kg * 2.20462262185).toLocaleString("en-US", { maximumFractionDigits: 2 }) + " lb · "
-    + (kg / 1000).toLocaleString("en-US", { maximumFractionDigits: 4 }) + " mt";
-}
-
-function workspaceFlagSummary(context: OperationsCopilotContext) {
-  const flagged = pendingDocuments(context);
-  if (!flagged.length) return "No pending document is currently flagged in the latest workspace snapshot.";
-  return flagged.slice(0, 5).map((document) => {
-    const reasons = [...document.missing_fields.map(label)];
-    if (document.processing_error) reasons.push(document.processing_error);
-    for (const number of document.extracted_data.container_numbers) {
-      const check = validateISO6346ContainerNumber(number);
-      if (check.formatValid && !check.valid) {
-        reasons.push(number + " has a check-digit mismatch; calculated digit " + check.calculatedCheckDigit + ".");
-      }
-    }
-    const gross = document.extracted_data.gross_weight;
-    const net = document.extracted_data.net_weight;
-    if (typeof gross === "number" && typeof net === "number") {
-      const grossKg = toKilograms(gross, document.extracted_data.weight_unit || "kg");
-      const netKg = toKilograms(net, document.extracted_data.net_weight_unit || "kg");
-      if (netKg > grossKg) reasons.push("net weight exceeds gross weight after unit conversion");
-    }
-    return document.file_name + ": " + (reasons.length ? reasons.join("; ") : "pending operator review") + ".";
-  }).join("\n");
 }
 
 function createCorrectionEmail(language: string, context: OperationsCopilotContext) {
