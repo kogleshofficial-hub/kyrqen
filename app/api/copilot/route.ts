@@ -47,7 +47,7 @@ async function loadWorkspace(supabase: Awaited<ReturnType<typeof createClient>>)
   if (!ids.length) return { workspaceName: "Workspace", shipmentCount: 0, documentCount: 0, pendingCount: 0, discrepancyCount: 0, documents: [], shipments: [] };
   const [shipments, docs, pending, discrepancies] = await Promise.all([
     supabase.from("shipments").select("reference,bill_of_lading_number,air_waybill_number,container_numbers,incoterms,freight_payment_terms,origin_unlocode,destination_unlocode,gross_weight,weight_unit,net_weight,net_weight_unit", { count: "exact" }).in("organization_id", ids).order("created_at", { ascending: false }).limit(40),
-    supabase.from("documents").select("id,file_name,extraction_review_status,missing_fields,processing_error,extracted_data", { count: "exact" }).in("organization_id", ids).order("created_at", { ascending: false }).limit(40),
+    supabase.from("documents").select("id,shipment_id,document_type,file_name,extraction_review_status,missing_fields,processing_error,extracted_data", { count: "exact" }).in("organization_id", ids).order("created_at", { ascending: false }).limit(40),
     supabase.from("documents").select("id", { count: "exact", head: true }).in("organization_id", ids).eq("extraction_review_status", "pending"),
     supabase.from("shipment_discrepancies").select("id", { count: "exact", head: true }).in("organization_id", ids).eq("status", "open")
   ]);
@@ -59,9 +59,12 @@ async function loadWorkspace(supabase: Awaited<ReturnType<typeof createClient>>)
     pendingCount: pending.count ?? 0,
     discrepancyCount: discrepancies.count ?? 0,
     documents: (docs.data ?? []).map(row => ({
-      id: row.id, file_name: row.file_name, extraction_review_status: row.extraction_review_status,
+      id: row.id, shipment_id: row.shipment_id, document_type: row.document_type, file_name: row.file_name, extraction_review_status: row.extraction_review_status,
       missing_fields: row.missing_fields, processing_error: row.processing_error,
-      extracted_data: row.extracted_data && typeof row.extracted_data === "object" && !Array.isArray(row.extracted_data) ? row.extracted_data as Record<string, unknown> : {}
+      extracted_data: (() => {
+        const data = row.extracted_data && typeof row.extracted_data === "object" && !Array.isArray(row.extracted_data) ? row.extracted_data as Record<string, unknown> : {};
+        return { shipment_reference: data.shipment_reference ?? null, bill_of_lading_number: data.bill_of_lading_number ?? null, air_waybill_number: data.air_waybill_number ?? null, container_numbers: Array.isArray(data.container_numbers) ? data.container_numbers.filter((value): value is string => typeof value === "string").slice(0, 30) : [], gross_weight: data.gross_weight ?? null, weight_unit: data.weight_unit ?? null, net_weight: data.net_weight ?? null, net_weight_unit: data.net_weight_unit ?? data.weight_unit ?? null, incoterms: data.incoterms ?? null, freight_payment_terms: data.freight_payment_terms ?? null, origin_unlocode: data.origin_unlocode ?? null, destination_unlocode: data.destination_unlocode ?? null };
+      })()
     })),
     shipments: shipments.data ?? []
   };

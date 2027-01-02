@@ -76,21 +76,28 @@ export function runKyrqenAgentTools(prompt: string, workspace: WorkspaceSnapshot
     badges.push("Checked Master AWB Mod-7 math");
     summaries.push(...checks.map(c => c.awb + ": " + (c.formatValid ? (c.valid ? "Mod-7 digit matches" : "Mod-7 mismatch, supplied " + c.suppliedDigit + ", expected " + c.expectedDigit) : "invalid format") + "."));
   }
-  const weights: Array<{ label: string; value: number; unit: string; kg: number }> = [];
-  const re = /\b(gross|net|vgm|tare)\s*(?:weight)?\s*[:=]?\s*([\d,]+(?:\.\d+)?)\s*(kg|kgs|lb|lbs|mt|t|tonne|tonnes)\b/gi;
-  for (const m of text.matchAll(re)) {
-    const value = Number(m[2].replace(/,/g, "")); const kg = toKg(value, m[3]);
-    if (kg !== null && Number.isFinite(value)) weights.push({ label: m[1].toLowerCase(), value, unit: m[3].toUpperCase(), kg });
+  const comparisons: Array<{ source: string; grossKg: number; netKg: number; differenceKg: number; netExceedsGross: boolean; variancePercent: number | null }> = [];
+  const addComparison = (source: string, grossValue: unknown, grossUnit: unknown, netValue: unknown, netUnit: unknown) => {
+    const gross = Number(grossValue), net = Number(netValue);
+    if (!Number.isFinite(gross) || !Number.isFinite(net) || gross < 0 || net < 0) return;
+    const grossKg = toKg(gross, String(grossUnit ?? "kg")), netKg = toKg(net, String(netUnit ?? grossUnit ?? "kg"));
+    if (grossKg === null || netKg === null) return;
+    const differenceKg = netKg - grossKg;
+    comparisons.push({ source, grossKg: Number(grossKg.toFixed(6)), netKg: Number(netKg.toFixed(6)), differenceKg: Number(differenceKg.toFixed(6)), netExceedsGross: differenceKg > 0, variancePercent: grossKg > 0 ? Number((Math.abs(differenceKg) / grossKg * 100).toFixed(4)) : null });
+  };
+  for (const doc of workspace.documents) {
+    const data = doc.extracted_data ?? {};
+    addComparison(doc.file_name, data.gross_weight, data.weight_unit, data.net_weight, data.net_weight_unit);
   }
-  if (weights.length) {
-    facts.weights = weights.map(w => ({ ...w, kg: Number(w.kg.toFixed(6)) }));
-    const gross = weights.find(w => w.label === "gross"), net = weights.find(w => w.label === "net");
-    if (gross && net) {
-      const diff = net.kg - gross.kg;
-      facts.netGrossComparison = { grossKg: gross.kg, netKg: net.kg, differenceKg: Number(diff.toFixed(6)), netExceedsGross: diff > 0, variancePercent: gross.kg > 0 ? Number((Math.abs(diff) / gross.kg * 100).toFixed(4)) : null };
-      summaries.push("Gross " + fmt(gross.kg) + " kg; net " + fmt(net.kg) + " kg; difference " + fmt(diff) + " kg." + (diff > 0 ? " Net exceeds gross and needs review." : ""));
-    }
+  for (const shipment of workspace.shipments) {
+    addComparison(shipment.reference || shipment.bill_of_lading_number || shipment.air_waybill_number || "Shipment record", shipment.gross_weight, shipment.weight_unit, shipment.net_weight, shipment.net_weight_unit);
+  }
+  const promptPair = prompt.match(/gross(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b[\s,;|\/-]{0,24}net(?:\s+weight)?\s*[:=]?\s*([\d,.]+)\s*(kg|kgs|lb|lbs|mt|t|tonnes?)\b/i);
+  if (promptPair) addComparison("Question values", Number(promptPair[1].replace(/,/g, "")), promptPair[2], Number(promptPair[3].replace(/,/g, "")), promptPair[4]);
+  if (comparisons.length) {
+    facts.weightComparisons = comparisons;
     badges.push("Converted weights to kilograms");
+    summaries.push(...comparisons.map(item => item.source + ": gross " + fmt(item.grossKg) + " kg; net " + fmt(item.netKg) + " kg; difference " + fmt(item.differenceKg) + " kg." + (item.netExceedsGross ? " Net exceeds gross and needs review." : "")));
   }
   const terms = [...new Set([...text.matchAll(/\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/gi)].map(m => m[1].toUpperCase()))];
   const payments = [...new Set([...text.matchAll(/\b(PREPAID|COLLECT)\b/gi)].map(m => m[1].toUpperCase()))];

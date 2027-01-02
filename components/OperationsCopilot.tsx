@@ -179,6 +179,23 @@ function createCorrectionChat(language: string, context: OperationsCopilotContex
     + "\n\nPlease check the original records and share an updated source document if needed. No document has been changed.";
 }
 
+
+function renderInline(value: string) {
+  return value.split(/(\*\*[^*]+\*\*|\x60[^\x60]+\x60)/g).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("\x60") && part.endsWith("\x60")) return <code key={index}>{part.slice(1, -1)}</code>;
+    return <span key={index}>{part}</span>;
+  });
+}
+function renderMessage(content: string) {
+  return content.split(/(\x60\x60\x60[\s\S]*?\x60\x60\x60)/g).map((block, index) => {
+    if (block.startsWith("\x60\x60\x60")) return <pre key={index}><code>{block.replace(/^\x60\x60\x60[^\n]*\n?/, "").replace(/\x60\x60\x60$/, "")}</code></pre>;
+    return <div key={index}>{block.split("\n").map((line, lineIndex) => line.startsWith("- ") || line.startsWith("• ")
+      ? <div key={lineIndex} className="copilot-markdown-list">• {renderInline(line.slice(2))}</div>
+      : <p key={lineIndex}>{renderInline(line)}</p>)}</div>;
+  });
+}
+
 export default function OperationsCopilot({
   open,
   onClose,
@@ -317,7 +334,7 @@ export default function OperationsCopilot({
             <article className={"copilot-message copilot-message-" + message.role} key={message.id}>
               <span className="copilot-message-label">{message.role === "assistant" ? "KYRQEN" : "YOU"}</span>
               {message.badges?.length ? <div className="copilot-tool-badges">{message.badges.map((badge, index) => <span key={badge + index}>✓ {badge}</span>)}</div> : null}
-              <p className={/[A-Z]{3}[UJZ][0-9]{7}|Weight comparison|Equivalent:/i.test(message.content) ? "copilot-message-output" : undefined} style={{ whiteSpace: "pre-wrap" }}>{message.content || (sending && message.role === "assistant" ? "Checking your workspace..." : "")}</p>
+              <div className={/[A-Z]{3}[UJZ][0-9]{7}/i.test(message.content) ? "copilot-message-output copilot-markdown" : "copilot-markdown"}>{message.content ? renderMessage(message.content) : (sending && message.role === "assistant" ? "Checking your workspace..." : "")}</div>
               {message.role === "assistant" && message.content ? <div className="copilot-message-actions"><button type="button" onClick={() => copyText(message.id, message.content)}>{copied === message.id ? "Copied ✓" : copied === "copy-error" ? "Copy unavailable" : "Copy reply"}</button><button type="button" onClick={() => copyText(message.id + "-chat", message.content.replace(/\n{3,}/g, "\n\n"))}>{copied === message.id + "-chat" ? "Copied ✓" : "Copy as WhatsApp / WeChat note"}</button><small>{message.source ? (message.source === "verified-local-tools" ? "Verified local checks only" : "Answered by " + message.source) : "Reply in progress"}</small></div> : null}
             </article>
           ))}
