@@ -348,7 +348,7 @@ export default function OperationsCopilot({
           <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask about your files, shipment or freight rules..." aria-label="Ask Kyrqen Helper" disabled={!context || sending} />
           <button type="submit" disabled={!context || !input.trim() || sending}>{sending ? "Checking..." : "Send"}</button>
         </form>
-        <p className="copilot-disclaimer">AI replies use workspace records and exact checks shown above. Always check the source file before approval.</p>
+        <p className="copilot-disclaimer">Selected file names, extracted shipment fields and chat text may be sent to the text provider. Full PDFs and private file links are not sent. Always check the source file before approval.</p>
       </aside>
     </div>
   );

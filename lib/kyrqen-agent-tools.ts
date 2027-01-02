@@ -1,9 +1,9 @@
 import { validateISO6346ContainerNumber } from "./compliance/iso6346.ts";
 import { validateIataAirWaybillNumber } from "./compliance/tradeValidator.ts";
 
-export type AgentDocument = { file_name: string; extraction_review_status?: string | null; missing_fields?: string[] | null; processing_error?: string | null; extracted_data?: Record<string, unknown> | null };
+export type AgentDocument = { shipment_id?: string | null; document_type?: string | null; file_name: string; extraction_review_status?: string | null; missing_fields?: string[] | null; processing_error?: string | null; extracted_data?: Record<string, unknown> | null };
 export type AgentShipment = { reference?: string | null; bill_of_lading_number?: string | null; air_waybill_number?: string | null; container_numbers?: string[] | null; incoterms?: string | null; freight_payment_terms?: string | null; origin_unlocode?: string | null; destination_unlocode?: string | null; gross_weight?: number | null; weight_unit?: string | null; net_weight?: number | null; net_weight_unit?: string | null };
-export type WorkspaceSnapshot = { workspaceName: string; shipmentCount: number; documentCount: number; pendingCount: number; discrepancyCount: number; documents: AgentDocument[]; shipments: AgentShipment[] };
+export type AgentDiscrepancy = { id?: string; shipment_id?: string; title: string; description: string; field_key: string; severity: string; rule_code: string; observed_values?: unknown; source_document_ids?: string[]; status?: string };\nexport type WorkspaceSnapshot = { workspaceName: string; shipmentCount: number; documentCount: number; pendingCount: number; discrepancyCount: number; documents: AgentDocument[]; shipments: AgentShipment[]; discrepancies: AgentDiscrepancy[] };
 export type AgentToolResult = { verifiedFacts: Record<string, unknown>; badges: string[]; localSummary: string };
 
 const PORTS: Record<string, { name: string; country: string }> = {
@@ -48,11 +48,11 @@ export function runKyrqenAgentTools(prompt: string, workspace: WorkspaceSnapshot
       return values;
     })
   ];
-  const text = [prompt, ...structuredWeights, ...workspace.documents.map(d => [d.file_name, ...(d.missing_fields ?? []), d.processing_error ?? "", JSON.stringify(d.extracted_data ?? {})].join(" ")), ...workspace.shipments.map(s => JSON.stringify(s))].join("\n");
+  const text = [prompt, ...structuredWeights, ...workspace.documents.map(d => [d.file_name, ...(d.missing_fields ?? []), d.processing_error ?? "", JSON.stringify(d.extracted_data ?? {})].join(" ")), ...workspace.shipments.map(s => JSON.stringify(s)), ...workspace.discrepancies.map(d => JSON.stringify(d))].join("\n");
   const upper = text.toUpperCase();
   const facts: Record<string, unknown> = {
     workspace: workspace.workspaceName,
-    counts: { shipments: workspace.shipmentCount, documents: workspace.documentCount, pending: workspace.pendingCount, openDiscrepancies: workspace.discrepancyCount }
+    counts: { shipments: workspace.shipmentCount, documents: workspace.documentCount, pending: workspace.pendingCount, openDiscrepancies: workspace.discrepancyCount },\n    openDiscrepancies: workspace.discrepancies.slice(0, 30)
   };
   const badges: string[] = ["Read " + workspace.documents.length + " workspace file(s)"];
   const summaries: string[] = [];
@@ -104,8 +104,10 @@ export function runKyrqenAgentTools(prompt: string, workspace: WorkspaceSnapshot
   if (terms.length) {
     facts.incoterms = terms.map(term => ({ term, sellerArrangesMainCarriage: ["CFR", "CIF", "CPT", "CIP", "DAP", "DPU", "DDP"].includes(term), sellerProvidesInsurance: ["CIF", "CIP"].includes(term), note: "Check the named place, Incoterms edition and sales contract. Freight wording alone does not prove a contradiction." }));
     if (payments.length) facts.freightPaymentTerms = payments;
+    const paymentConflicts = terms.filter(term => ["CIF", "CFR"].includes(term) && payments.includes("COLLECT"));
+    facts.incotermFreightReview = { terms, paymentTerms: payments, potentialConflicts: paymentConflicts, note: "A possible wording conflict is a review signal, not a final contract decision. Check the Incoterms edition, named port and sales contract." };
     badges.push("Checked Incoterms and freight wording");
-    summaries.push("Incoterms found: " + terms.join(", ") + (payments.length ? ". Freight wording: " + payments.join(", ") : "") + ". Compare the contract and named place before calling this a mismatch.");
+    summaries.push("Incoterms found: " + terms.join(", ") + (payments.length ? ". Freight wording: " + payments.join(", ") : "") + (paymentConflicts.length ? ". Potential conflict: " + paymentConflicts.join(", ") + " with freight collect. Check the named port and contract." : ". Compare the contract and named place before calling this a mismatch."));
   }
   const ports = [...new Set(upper.match(/\b[A-Z]{2}[A-Z2-9]{3}\b/g) ?? [])].filter(code => PORTS[code]);
   if (ports.length) {
@@ -114,14 +116,14 @@ export function runKyrqenAgentTools(prompt: string, workspace: WorkspaceSnapshot
     summaries.push(...ports.map(code => code + " is " + PORTS[code].name + ", " + PORTS[code].country + "."));
   }
   const pending = workspace.documents.filter(d => d.extraction_review_status === "pending");
-  facts.pendingDocuments = pending.slice(0, 12).map(d => ({ fileName: d.file_name, missingFields: d.missing_fields ?? [], processingError: d.processing_error, extractedData: d.extracted_data ?? {} }));
+  facts.pendingDocuments = pending.slice(0, 12).map(d => ({ fileName: d.file_name, documentType: d.document_type, shipmentId: d.shipment_id, missingFields: d.missing_fields ?? [], processingError: d.processing_error, extractedData: d.extracted_data ?? {} }));
   if (/whatsapp|wechat|supplier|carrier|shipper|draft.*message/i.test(prompt) && pending.length) {
-    const doc = pending[0]; const issues = [...(doc.missing_fields ?? [])]; if (doc.processing_error) issues.push(doc.processing_error);
+    const doc = pending[0]; const issues = [...(doc.missing_fields ?? [])]; if (doc.processing_error) issues.push(doc.processing_error);\n    for (const discrepancy of workspace.discrepancies.filter(item => !doc.shipment_id || item.shipment_id === doc.shipment_id)) issues.push(discrepancy.title + ": " + discrepancy.description);
     const draft = makeSupplierDraft(language, doc.file_name, issues);
     facts.supplierCorrectionDraft = { fileName: doc.file_name, language, email: draft.email, chat: draft.chat, sent: false };
     badges.push("Prepared a supplier correction draft");
   }
   if (!summaries.length) summaries.push("No container, AWB, weight, Incoterms or known port values were found in the question or latest workspace records.");
-  summaries.push("Workspace: " + workspace.shipmentCount + " shipments, " + workspace.documentCount + " documents, " + workspace.pendingCount + " pending, " + workspace.discrepancyCount + " open discrepancy records.");
+  summaries.push("Workspace: " + workspace.shipmentCount + " shipments, " + workspace.documentCount + " documents, " + workspace.pendingCount + " pending, " + workspace.discrepancyCount + " open discrepancy records.");\n  if (workspace.discrepancies.length) summaries.push("Open flags: " + workspace.discrepancies.slice(0, 8).map(item => item.title + " (" + item.severity + ")").join("; "));
   return { verifiedFacts: facts, badges, localSummary: summaries.join("\n") };
 }
