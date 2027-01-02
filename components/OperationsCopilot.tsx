@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
 import { runKyrqenAgentTools, type WorkspaceSnapshot } from "@/lib/kyrqen-agent-tools";
+import { generateBrowserLocalReply, type BrowserAIMessage, type BrowserAIProgress } from "@/lib/browser-local-ai";
 
 type CopilotDocument = {
   id: string;
@@ -71,29 +72,39 @@ export type OperationsCopilotContext = {
 };
 
 type Message = { id: string; role: "assistant" | "user"; content: string; badges?: string[]; source?: string; adminHint?: string };
-type LocalChatRole = "system" | "user" | "assistant";
-type LocalEngineChunk = { choices?: Array<{ delta?: { content?: string | null } }> };
-type LocalEngine = {
-  interruptGenerate?: () => void;
-  chat: {
-    completions: {
-      create: (input: {
-        messages: Array<{ role: LocalChatRole; content: string }>;
-        stream: true;
-        temperature: number;
-        max_tokens: number;
-      }) => Promise<AsyncIterable<LocalEngineChunk>>;
-    };
+type BrowserFallback = {
+  toolFacts?: Record<string, unknown>;
+  workspaceSummary?: WorkspaceSnapshot;
+  badges?: string[];
+  localSummary?: string;
+};
+
+const STARTER_DAILY_LIMIT = 15;
+const GLOBAL_BETA_UNLIMITED = true;
+const LANGUAGE_OPTIONS = [
+  { value: "en", label: "English" },
+  { value: "ms", label: "Bahasa Melayu" },
+  { value: "zh", label: "中文 · Mandarin" },
+  { value: "es", label: "Español" }
+] as const;
+
+function localDayKey() {
+  const now = new Date();
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+}
+
+function emptyWorkspaceSnapshot(): WorkspaceSnapshot {
+  return {
+    workspaceName: "Workspace context is off",
+    shipmentCount: 0,
+    documentCount: 0,
+    pendingCount: 0,
+    discrepancyCount: 0,
+    documents: [],
+    shipments: [],
+    discrepancies: []
   };
-};
-type WebLLMModule = {
-  CreateMLCEngine: (
-    modelId: string,
-    options?: {
-      initProgressCallback?: (report: { text?: string; progress?: number }) => void;
-    }
-  ) => Promise<LocalEngine>;
-};
+}
 
 const quickActions = [
   "Why is my uploaded file flagged right now?",
@@ -308,6 +319,9 @@ export default function OperationsCopilot({
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [emailLanguage, setEmailLanguage] = useState("en");
+  const [includeWorkspaceContext, setIncludeWorkspaceContext] = useState(true);
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [todayUsage, setTodayUsage] = useState(0);
   const [showEmail, setShowEmail] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -324,8 +338,6 @@ export default function OperationsCopilot({
   const messagesRef = useRef<Message[]>([]);
   const requestAbortRef = useRef<AbortController | null>(null);
   const localStopRef = useRef(false);
-  const localEngineRef = useRef<LocalEngine | null>(null);
-  const localEnginePromiseRef = useRef<Promise<LocalEngine> | null>(null);
   const visibleMessages: Message[] = messages.length > 0
     ? messages
     : context
@@ -335,6 +347,38 @@ export default function OperationsCopilot({
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  useEffect(() => {
+    try {
+      const savedLanguage = window.localStorage.getItem("kyrqen-copilot-language");
+      if (LANGUAGE_OPTIONS.some(option => option.value === savedLanguage)) {
+        setEmailLanguage(savedLanguage ?? "en");
+      }
+      const savedWorkspace = window.localStorage.getItem("kyrqen-copilot-include-workspace");
+      if (savedWorkspace !== null) setIncludeWorkspaceContext(savedWorkspace === "true");
+      const savedUsage = window.localStorage.getItem("kyrqen-copilot-usage");
+      if (savedUsage) {
+        const parsed = JSON.parse(savedUsage) as { day?: string; count?: number };
+        if (parsed.day === localDayKey() && typeof parsed.count === "number") {
+          setTodayUsage(Math.max(0, parsed.count));
+        }
+      }
+    } catch {
+      // Settings stay usable when browser storage is blocked.
+    } finally {
+      setSettingsReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!settingsReady) return;
+    try {
+      window.localStorage.setItem("kyrqen-copilot-language", emailLanguage);
+      window.localStorage.setItem("kyrqen-copilot-include-workspace", String(includeWorkspaceContext));
+    } catch {
+      // The current setting still works for this open session.
+    }
+  }, [emailLanguage, includeWorkspaceContext, settingsReady]);
 
   useEffect(() => {
     if (open) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -350,46 +394,6 @@ export default function OperationsCopilot({
   );
 
   if (!open) return null;
-
-  async function getLocalEngine(): Promise<LocalEngine> {
-    if (localEngineRef.current) return localEngineRef.current;
-    if (localEnginePromiseRef.current) return localEnginePromiseRef.current;
-
-    const task = (async () => {
-      const gpu = (navigator as Navigator & { gpu?: unknown }).gpu;
-      if (!gpu) throw new Error("WebGPU is not available in this browser. Turn off local mode to use the regular helper.");
-      if (!window.isSecureContext) throw new Error("Local mode needs a secure HTTPS page.");
-
-      setLocalError("");
-      setLocalProgress("Loading the browser model library...");
-      const moduleUrl = "https://esm.run/@mlc-ai/web-llm@0.2.89";
-      const library = await import(/* webpackIgnore: true */ moduleUrl) as unknown as WebLLMModule;
-      if (typeof library.CreateMLCEngine !== "function") {
-        throw new Error("The browser model library did not load correctly.");
-      }
-
-      setLocalProgress("Preparing the local model. The first download can be large.");
-      const engine = await library.CreateMLCEngine(
-        "Llama-3.2-1B-Instruct-q4f16_1-MLC",
-        {
-          initProgressCallback: (report) => {
-            setLocalProgress(report.text || "Preparing the local model...");
-          }
-        }
-      );
-      localEngineRef.current = engine;
-      setLocalProgress("Local model ready.");
-      return engine;
-    })();
-
-    localEnginePromiseRef.current = task;
-    try {
-      return await task;
-    } catch (error) {
-      localEnginePromiseRef.current = null;
-      throw error;
-    }
-  }
 
   function makeLocalWorkspaceSnapshot(): WorkspaceSnapshot {
     if (!context) throw new Error("Workspace context is not loaded.");
@@ -408,76 +412,81 @@ export default function OperationsCopilot({
     };
   }
 
-  async function answerWithLocalModel(prompt: string, assistantId: string, conversationHistory: Message[]) {
-    const snapshot = makeLocalWorkspaceSnapshot();
-    const toolPrompt = conversationHistory.filter(item => item.role === "user").map(item => item.content).join("\n");
+  async function answerWithLocalModel(
+    prompt: string,
+    assistantId: string,
+    conversationHistory: Message[],
+    fallback?: BrowserFallback
+  ) {
+    const snapshot = includeWorkspaceContext
+      ? (fallback?.workspaceSummary ?? makeLocalWorkspaceSnapshot())
+      : emptyWorkspaceSnapshot();
+    const toolPrompt = conversationHistory
+      .filter(item => item.role === "user")
+      .map(item => item.content)
+      .join("\n");
     const checked = runKyrqenAgentTools(toolPrompt || prompt, snapshot, emailLanguage);
+    const verifiedFacts = fallback?.toolFacts ?? checked.verifiedFacts;
+    const badges = [...new Set([...(fallback?.badges ?? checked.badges), "Local browser AI"])];
     const localBadges = localOnly
-      ? checked.badges.map(badge => badge.replace("workspace file(s)", "sample file(s)"))
-      : checked.badges;
+      ? badges.map(badge => badge.replace("workspace file(s)", "sample file(s)"))
+      : badges;
+
     setMessages(current => current.map(item => item.id === assistantId
-      ? { ...item, badges: [...localBadges, "Local browser model selected"] }
+      ? { ...item, badges: localBadges }
       : item
     ));
 
-    const engine = await getLocalEngine();
-    if (localStopRef.current) {
-      setMessages(current => current.map(item => item.id === assistantId ? { ...item, source: "Stopped" } : item));
-      return;
-    }
-    const safeWorkspace = {
-      workspaceName: context?.workspaceName,
-      shipmentCount: context?.shipmentCount,
-      documentCount: context?.documentCount,
-      pendingCount: context?.pendingCount,
-      discrepancyCount: context?.discrepancyCount,
-      documents: context?.documents.slice(0, 12),
-      shipments: context?.shipments.slice(0, 20),
-      discrepancies: context?.discrepancies.slice(0, 20)
-    };
+    const safeWorkspace = includeWorkspaceContext ? {
+      workspaceName: snapshot.workspaceName,
+      shipmentCount: snapshot.shipmentCount,
+      documentCount: snapshot.documentCount,
+      pendingCount: snapshot.pendingCount,
+      discrepancyCount: snapshot.discrepancyCount,
+      documents: snapshot.documents.slice(0, 12),
+      shipments: snapshot.shipments.slice(0, 20),
+      discrepancies: snapshot.discrepancies.slice(0, 20)
+    } : emptyWorkspaceSnapshot();
+
+    const languageName = LANGUAGE_OPTIONS.find(option => option.value === emailLanguage)?.label ?? "English";
     const localSystemPrompt = [
-      "You are Kyrqen Helper, an intelligent freight and trade assistant built into Kyrqen.",
+      "You are Kyrqen Helper, a freight and trade assistant built into Kyrqen.",
       ...(localOnly ? ["This is an illustrative public sample packet, not a real customer shipment."] : []),
-      "Answer any question clearly and naturally in simple everyday words, including questions that are not about freight.",
-      "Remember the conversation history and handle follow-up requests such as translation, shortening and reformatting without losing the earlier facts.",
-      "Format answers with short paragraphs, bold key points, bullet lists and numbered steps where useful.",
-      "Do not use corporate buzzwords or long dash punctuation.",
-      "Use VERIFIED_TOOL_FACTS for container check digits, Air Waybill Mod-7 checks, weight math, freight wording and known port details.",
-      "Use only the supplied WORKSPACE_CONTEXT for shipment files, flags and references. Say when a detail is missing.",
+      "Reply in " + languageName + " for every answer and correction draft. Keep shipment IDs, container codes, AWB numbers, amounts and dates exactly as supplied.",
+      "Answer clearly in simple everyday words, including questions that are not about freight.",
+      "Remember the conversation history and handle follow-up requests such as translation, shortening and reformatting without losing earlier facts.",
+      "Use short paragraphs and simple lists where useful. Do not use corporate buzzwords or long dash punctuation.",
+      "Use VERIFIED_TOOL_FACTS as the only source for ISO 6346 container checks, IATA Air Waybill Mod-7 checks, weight calculations, Incoterms and freight rules. Do not guess or recalculate a verified result.",
+      "Use only WORKSPACE_CONTEXT for workspace files, shipment records and flags. The workspace context is off when its summary says so. Say when a detail is missing.",
       "Do not claim a document was changed, a message was sent or a shipment was approved.",
-      "Keep the answer clear and useful for a busy shipping clerk.",
+      "Keep the answer useful for an operations worker.",
       "",
       "VERIFIED_TOOL_FACTS:",
-      JSON.stringify(checked.verifiedFacts),
+      JSON.stringify(verifiedFacts),
+      "",
+      "FREIGHT_TOOL_SUMMARY:",
+      fallback?.localSummary ?? checked.localSummary,
       "",
       "WORKSPACE_CONTEXT:",
       JSON.stringify(safeWorkspace)
     ].join("\n");
-    const history = conversationHistory
+
+    const history: BrowserAIMessage[] = conversationHistory
       .filter(item => item.content.trim())
       .slice(-20)
-      .map(item => ({ role: item.role as "user" | "assistant", content: item.content }));
-    const stream = await engine.chat.completions.create({
-      messages: [
-        { role: "system", content: localSystemPrompt },
-        ...history
-      ],
-      stream: true,
-      temperature: 0.2,
-      max_tokens: 900
+      .map(item => ({ role: item.role, content: item.content }));
+
+    setLocalProgress("Loading local browser AI...");
+    const reply = await generateBrowserLocalReply([
+      { role: "system", content: localSystemPrompt },
+      ...history
+    ], (progress: BrowserAIProgress) => {
+      if (progress.status) setLocalProgress(progress.status);
+      else if (typeof progress.progress === "number") {
+        setLocalProgress("Loading local browser AI... " + Math.round(progress.progress) + "%");
+      }
     });
 
-    let tokenCount = 0;
-    for await (const chunk of stream) {
-      if (localStopRef.current) break;
-      const token = chunk.choices?.[0]?.delta?.content;
-      if (typeof token !== "string" || !token) continue;
-      tokenCount += token.length;
-      setMessages(current => current.map(item => item.id === assistantId
-        ? { ...item, content: item.content + token }
-        : item
-      ));
-    }
     if (localStopRef.current) {
       setMessages(current => current.map(item => item.id === assistantId
         ? { ...item, source: "Stopped" }
@@ -485,11 +494,12 @@ export default function OperationsCopilot({
       ));
       return;
     }
-    if (!tokenCount) throw new Error("The local model returned no text. Try again or turn off local mode.");
+
     setMessages(current => current.map(item => item.id === assistantId
-      ? { ...item, source: "Local browser model" }
+      ? { ...item, content: reply, source: "Local browser model" }
       : item
     ));
+    setLocalProgress("Local browser AI is ready.");
   }
 
   async function submitPrompt(value: string, historyOverride?: Message[]) {
@@ -513,6 +523,15 @@ export default function OperationsCopilot({
     setProviderAdminHint("");
     localStopRef.current = false;
     setSending(true);
+    setTodayUsage(current => {
+      const next = current + 1;
+      try {
+        window.localStorage.setItem("kyrqen-copilot-usage", JSON.stringify({ day: localDayKey(), count: next }));
+      } catch {
+        // Usage display is local to this browser.
+      }
+      return next;
+    });
     try {
       if (localModeEnabled) {
         await answerWithLocalModel(prompt, assistantId, conversationHistory);
@@ -524,45 +543,44 @@ export default function OperationsCopilot({
       requestAbortRef.current = abortController;
       const response = await fetch("/api/copilot", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
         credentials: "same-origin",
         signal: abortController.signal,
-        body: JSON.stringify({ messages: history, language: emailLanguage })
+        body: JSON.stringify({
+          messages: history,
+          language: emailLanguage,
+          includeWorkspaceContext
+        })
       });
+      const payload = await response.json().catch(() => ({})) as {
+        error?: string;
+        fallbackToBrowserAI?: boolean;
+        toolFacts?: Record<string, unknown>;
+        workspaceSummary?: WorkspaceSnapshot;
+        badges?: string[];
+        localSummary?: string;
+        content?: string;
+        source?: string;
+      };
       if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
         throw new Error(typeof payload.error === "string" ? payload.error : "The helper request failed.");
       }
-      if (!response.body) throw new Error("The browser did not receive a reply stream.");
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-        for (const line of lines) {
-          if (!line.startsWith("data:")) continue;
-          try {
-            const payload = JSON.parse(line.slice(5).trim()) as { type?: string; token?: string; badges?: string[]; source?: string; name?: string; adminHint?: string; message?: string };
-            if (payload.type === "meta" && Array.isArray(payload.badges)) {
-              setMessages(current => current.map(item => item.id === assistantId ? { ...item, badges: payload.badges, adminHint: payload.adminHint } : item));
-              if (payload.adminHint) setProviderAdminHint(payload.adminHint);
-            } else if (payload.type === "diagnostic" && typeof payload.message === "string") {
-              setProviderAdminHint(payload.message);
-              setMessages(current => current.map(item => item.id === assistantId ? { ...item, adminHint: payload.message } : item));
-            } else if (payload.type === "token" && typeof payload.token === "string") {
-              setMessages(current => current.map(item => item.id === assistantId ? { ...item, content: item.content + payload.token } : item));
-            } else if (payload.type === "provider" && payload.name) {
-              setMessages(current => current.map(item => item.id === assistantId ? { ...item, badges: [...(item.badges ?? []), payload.name + " unavailable, trying next service"] } : item));
-            } else if (payload.type === "done" && payload.source) {
-              setMessages(current => current.map(item => item.id === assistantId ? { ...item, source: payload.source } : item));
-            }
-          } catch { /* Ignore incomplete or unrelated stream lines. */ }
-        }
+      if (payload.fallbackToBrowserAI) {
+        setMessages(current => current.map(item => item.id === assistantId
+          ? { ...item, badges: [...(payload.badges ?? []), "Switching to browser-local AI"] }
+          : item
+        ));
+        await answerWithLocalModel(prompt, assistantId, conversationHistory, payload);
+        return;
       }
+      if (typeof payload.content !== "string" || !payload.content.trim()) {
+        await answerWithLocalModel(prompt, assistantId, conversationHistory);
+        return;
+      }
+      setMessages(current => current.map(item => item.id === assistantId
+        ? { ...item, content: payload.content ?? "", badges: payload.badges ?? [], source: payload.source ?? "Configured server" }
+        : item
+      ));
     } catch (error) {
       const stopped = localStopRef.current || (error instanceof DOMException && error.name === "AbortError");
       if (stopped) {
@@ -609,7 +627,6 @@ export default function OperationsCopilot({
   function stopGeneration() {
     localStopRef.current = true;
     requestAbortRef.current?.abort();
-    localEngineRef.current?.interruptGenerate?.();
   }
 
   function regenerateLast() {
@@ -650,14 +667,14 @@ export default function OperationsCopilot({
     }}>
       <aside className={"copilot-drawer" + (wideMode ? " copilot-drawer-wide" : "")} role="dialog" aria-modal="true" aria-labelledby="copilot-title">
         <header className="copilot-header">
-          <div><span className="copilot-spark">✦</span><div><h2 id="copilot-title">Kyrqen Helper</h2><p>{context ? context.workspaceName + " · Live workspace records" : "Workspace assistant"}</p></div></div>
+          <div><span className="copilot-spark">✦</span><div><h2 id="copilot-title">Kyrqen Helper</h2><p>{context ? context.workspaceName + " · Live workspace records" : "Workspace assistant"}</p></div><span className="copilot-beta-pill" title={todayUsage + " requests today. Starter limit: " + STARTER_DAILY_LIMIT + (GLOBAL_BETA_UNLIMITED ? ". Beta access is unlimited." : ".")}>Global Beta · Unlimited Free</span></div>
           <div className="copilot-header-actions"><button type="button" onClick={() => setWideMode(value => !value)} aria-pressed={wideMode}>{wideMode ? "Narrow" : "Expand"}</button><button type="button" onClick={() => setShowSettings(value => !value)} aria-expanded={showSettings}>Settings</button><button type="button" onClick={() => { setMessages([]); setShowEmail(false); setShowChat(false); setCopied(""); setProviderAdminHint(""); }} disabled={!messages.length}>Clear chat</button><button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Helper">×</button></div>
         </header>
         {showSettings ? (
           <section className="copilot-settings-popover" aria-label="Kyrqen Helper settings">
             <strong>Copilot settings</strong>
             {localOnly ? (
-              <p className="copilot-sample-local-note">The public sample always uses the model in this browser. Prompts are not sent to a cloud AI provider.</p>
+              <p className="copilot-sample-local-note">The public sample always uses the model in this browser. Prompts stay on this device.</p>
             ) : (
               <>
                 <label className="copilot-local-toggle">
@@ -665,26 +682,30 @@ export default function OperationsCopilot({
                     type="checkbox"
                     checked={localModeEnabled}
                     onChange={(event) => {
-                      if (event.target.checked) {
-                        const gpu = (navigator as Navigator & { gpu?: unknown }).gpu;
-                        if (!gpu) {
-                          setLocalError("WebGPU is not available in this browser. Use a recent browser with WebGPU support.");
-                          setLocalModeEnabled(false);
-                          return;
-                        }
-                        setLocalError("");
-                        setLocalModeEnabled(true);
-                      } else {
-                        setLocalModeEnabled(false);
-                        setLocalError("");
-                      }
+                      setLocalError("");
+                      setLocalModeEnabled(event.target.checked);
                     }}
                   />
-                  <span>Run AI Locally in Browser (WebGPU · Zero Cloud)</span>
+                  <span>Local Browser AI Mode (Zero Cloud)</span>
                 </label>
-                <p>Your questions and workspace summary are answered on this device, not by Groq, OpenRouter or Pollinations. Kyrqen still loads workspace data through your signed-in account. The first use downloads the model files to this browser.</p>
+                <p>When this is on, your question and the selected workspace summary stay in this browser. The first use downloads the model files to this device.</p>
               </>
             )}
+            <label className="copilot-settings-field">
+              <span>Response language</span>
+              <select value={emailLanguage} onChange={(event) => setEmailLanguage(event.target.value)}>
+                {LANGUAGE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>
+            <label className="copilot-local-toggle copilot-workspace-toggle">
+              <input
+                type="checkbox"
+                checked={includeWorkspaceContext}
+                onChange={(event) => setIncludeWorkspaceContext(event.target.checked)}
+              />
+              <span>Include live workspace files &amp; flags</span>
+            </label>
+            <p>Turn this off to answer without using workspace files, shipment records or flags. Checks you type in your question still run.</p>
             {localProgress ? <small role="status">{localProgress}</small> : null}
             {localError ? <small className="copilot-local-error" role="alert">{localError}</small> : null}
           </section>
@@ -730,13 +751,7 @@ export default function OperationsCopilot({
           {showEmail && context ? (
             <section className="copilot-email-card">
               <div className="copilot-email-heading"><strong>Supplier correction email</strong><span>Draft only · not sent</span></div>
-              <label htmlFor="copilot-email-language">Language</label>
-              <select id="copilot-email-language" value={emailLanguage} onChange={(event) => setEmailLanguage(event.target.value)}>
-                <option value="en">English</option>
-                <option value="ms">Bahasa Melayu</option>
-                <option value="zh">Mandarin Chinese</option>
-                <option value="es">Spanish</option>
-              </select>
+              <small>Draft language follows your Copilot setting.</small>
               <pre>{emailDraft}</pre>
               <button type="button" className="copilot-copy-email" onClick={() => copyText("email", emailDraft)}>{copied === "email" ? "Copied to clipboard ✓" : "Copy email draft"}</button>
             </section>
@@ -744,13 +759,7 @@ export default function OperationsCopilot({
           {showChat && context ? (
             <section className="copilot-email-card">
               <div className="copilot-email-heading"><strong>WhatsApp / WeChat correction</strong><span>Draft only · not sent</span></div>
-              <label htmlFor="copilot-chat-language">Language</label>
-              <select id="copilot-chat-language" value={emailLanguage} onChange={(event) => setEmailLanguage(event.target.value)}>
-                <option value="en">English</option>
-                <option value="ms">Bahasa Melayu</option>
-                <option value="zh">Mandarin Chinese</option>
-                <option value="es">Spanish</option>
-              </select>
+              <small>Draft language follows your Copilot setting.</small>
               <pre>{chatDraft}</pre>
               <button type="button" className="copilot-copy-email" onClick={() => copyText("chat", chatDraft)}>{copied === "chat" ? "Copied to clipboard ✓" : "Copy chat message"}</button>
             </section>
@@ -783,7 +792,7 @@ export default function OperationsCopilot({
           />
           <button className="copilot-send-button" type="submit" aria-label="Send message" title="Send message" disabled={!context || !input.trim() || sending}>↑</button>
         </form>
-        <p className="copilot-disclaimer">{localModeEnabled ? (localOnly ? "Public sample mode is local-only. Your prompts and the displayed sample details are processed by the model in this browser. First use downloads model files. No customer PDFs or private workspace data are loaded." : "Local mode is on. Your prompts and workspace summary go to the model running in this browser, not to a cloud AI provider. Kyrqen still loads workspace data through your signed-in account. First use downloads model files. Full PDFs and private file links are not sent.") : "Selected file names, extracted shipment fields and chat text may be sent to the text provider. Full PDFs and private file links are not sent. Always check the source file before approval."}</p>
+        <p className="copilot-disclaimer">{localModeEnabled || localOnly ? "Local mode is on. Your question and selected workspace summary are processed by the model in this browser. First use downloads model files. Full PDFs and private file links are not sent." : "When a server endpoint is configured, it may receive chat text and the selected workspace summary. Full PDFs and private file links are not sent. Always check the source file before approval."}</p>
       </aside>
     </div>
   );
