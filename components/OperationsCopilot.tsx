@@ -326,8 +326,11 @@ export default function OperationsCopilot({
   async function answerWithLocalModel(prompt: string, assistantId: string, userMessage: Message) {
     const snapshot = makeLocalWorkspaceSnapshot();
     const checked = runKyrqenAgentTools(prompt, snapshot, emailLanguage);
+    const localBadges = localOnly
+      ? checked.badges.map(badge => badge.replace("workspace file(s)", "sample file(s)"))
+      : checked.badges;
     setMessages(current => current.map(item => item.id === assistantId
-      ? { ...item, badges: [...checked.badges, "Local browser model selected"] }
+      ? { ...item, badges: [...localBadges, "Local browser model selected"] }
       : item
     ));
 
@@ -344,6 +347,7 @@ export default function OperationsCopilot({
     };
     const localSystemPrompt = [
       "You are Kyrqen Helper, a practical freight document assistant.",
+      ...(localOnly ? ["This is an illustrative public sample packet, not a real customer shipment."] : []),
       "Answer the exact question in simple everyday words.",
       "Do not use corporate buzzwords or long dash punctuation.",
       "Use VERIFIED_TOOL_FACTS for container check digits, Air Waybill Mod-7 checks, weight math, freight wording and known port details.",
