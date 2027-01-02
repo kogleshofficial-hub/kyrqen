@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { validateISO6346ContainerNumber } from "@/lib/compliance/iso6346";
+import { runKyrqenAgentTools, type WorkspaceSnapshot } from "@/lib/kyrqen-agent-tools";
 
 type CopilotDocument = {
   id: string;
@@ -20,8 +21,41 @@ type CopilotDocument = {
     weight_unit: string | null;
     net_weight: number | null;
     net_weight_unit: string | null;
+    air_waybill_number: string | null;
+    incoterms: string | null;
+    freight_payment_terms: string | null;
+    origin_unlocode: string | null;
+    destination_unlocode: string | null;
   };
   created_at: string;
+};
+
+type CopilotShipment = {
+  reference: string | null;
+  bill_of_lading_number: string | null;
+  air_waybill_number: string | null;
+  container_numbers: string[];
+  incoterms: string | null;
+  freight_payment_terms: string | null;
+  origin_unlocode: string | null;
+  destination_unlocode: string | null;
+  gross_weight: number | null;
+  weight_unit: string | null;
+  net_weight: number | null;
+  net_weight_unit: string | null;
+};
+
+type CopilotDiscrepancy = {
+  id: string;
+  shipment_id: string | null;
+  title: string;
+  description: string;
+  field_key: string;
+  severity: string;
+  rule_code: string;
+  observed_values: unknown;
+  source_document_ids: string[];
+  status: string;
 };
 
 export type OperationsCopilotContext = {
@@ -32,9 +66,33 @@ export type OperationsCopilotContext = {
   pendingCount: number;
   discrepancyCount: number;
   documents: CopilotDocument[];
+  shipments: CopilotShipment[];
+  discrepancies: CopilotDiscrepancy[];
 };
 
 type Message = { id: string; role: "assistant" | "user"; content: string; badges?: string[]; source?: string };
+type LocalChatRole = "system" | "user" | "assistant";
+type LocalEngineChunk = { choices?: Array<{ delta?: { content?: string | null } }> };
+type LocalEngine = {
+  chat: {
+    completions: {
+      create: (input: {
+        messages: Array<{ role: LocalChatRole; content: string }>;
+        stream: true;
+        temperature: number;
+        max_tokens: number;
+      }) => Promise<AsyncIterable<LocalEngineChunk>>;
+    };
+  };
+};
+type WebLLMModule = {
+  CreateMLCEngine: (
+    modelId: string,
+    options?: {
+      initProgressCallback?: (report: { text?: string; progress?: number }) => void;
+    }
+  ) => Promise<LocalEngine>;
+};
 
 const quickActions = [
   "Why is my uploaded file flagged right now?",
@@ -175,10 +233,16 @@ export default function OperationsCopilot({
   const [emailLanguage, setEmailLanguage] = useState("en");
   const [showEmail, setShowEmail] = useState(false);
   const [showChat, setShowChat] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [localModeEnabled, setLocalModeEnabled] = useState(false);
+  const [localProgress, setLocalProgress] = useState("");
+  const [localError, setLocalError] = useState("");
   const [copied, setCopied] = useState("");
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const messageSequence = useRef(0);
+  const localEngineRef = useRef<LocalEngine | null>(null);
+  const localEnginePromiseRef = useRef<Promise<LocalEngine> | null>(null);
   const visibleMessages: Message[] = messages.length > 0
     ? messages
     : context
@@ -200,6 +264,128 @@ export default function OperationsCopilot({
 
   if (!open) return null;
 
+  async function getLocalEngine(): Promise<LocalEngine> {
+    if (localEngineRef.current) return localEngineRef.current;
+    if (localEnginePromiseRef.current) return localEnginePromiseRef.current;
+
+    const task = (async () => {
+      const gpu = (navigator as Navigator & { gpu?: unknown }).gpu;
+      if (!gpu) throw new Error("WebGPU is not available in this browser. Turn off local mode to use the regular helper.");
+      if (!window.isSecureContext) throw new Error("Local mode needs a secure HTTPS page.");
+
+      setLocalError("");
+      setLocalProgress("Loading the browser model library...");
+      const moduleUrl = "https://esm.run/@mlc-ai/web-llm@0.2.89";
+      const library = await import(/* webpackIgnore: true */ moduleUrl) as unknown as WebLLMModule;
+      if (typeof library.CreateMLCEngine !== "function") {
+        throw new Error("The browser model library did not load correctly.");
+      }
+
+      setLocalProgress("Preparing the local model. The first download can be large.");
+      const engine = await library.CreateMLCEngine(
+        "Llama-3.2-1B-Instruct-q4f16_1-MLC",
+        {
+          initProgressCallback: (report) => {
+            setLocalProgress(report.text || "Preparing the local model...");
+          }
+        }
+      );
+      localEngineRef.current = engine;
+      setLocalProgress("Local model ready.");
+      return engine;
+    })();
+
+    localEnginePromiseRef.current = task;
+    try {
+      return await task;
+    } catch (error) {
+      localEnginePromiseRef.current = null;
+      throw error;
+    }
+  }
+
+  function makeLocalWorkspaceSnapshot(): WorkspaceSnapshot {
+    if (!context) throw new Error("Workspace context is not loaded.");
+    return {
+      workspaceName: context.workspaceName,
+      shipmentCount: context.shipmentCount,
+      documentCount: context.documentCount,
+      pendingCount: context.pendingCount,
+      discrepancyCount: context.discrepancyCount,
+      documents: context.documents.map(document => ({
+        ...document,
+        extracted_data: document.extracted_data as unknown as Record<string, unknown>
+      })),
+      shipments: context.shipments,
+      discrepancies: context.discrepancies
+    };
+  }
+
+  async function answerWithLocalModel(prompt: string, assistantId: string, userMessage: Message) {
+    const snapshot = makeLocalWorkspaceSnapshot();
+    const checked = runKyrqenAgentTools(prompt, snapshot, emailLanguage);
+    setMessages(current => current.map(item => item.id === assistantId
+      ? { ...item, badges: [...checked.badges, "Local browser model selected"] }
+      : item
+    ));
+
+    const engine = await getLocalEngine();
+    const safeWorkspace = {
+      workspaceName: context?.workspaceName,
+      shipmentCount: context?.shipmentCount,
+      documentCount: context?.documentCount,
+      pendingCount: context?.pendingCount,
+      discrepancyCount: context?.discrepancyCount,
+      documents: context?.documents.slice(0, 12),
+      shipments: context?.shipments.slice(0, 20),
+      discrepancies: context?.discrepancies.slice(0, 20)
+    };
+    const localSystemPrompt = [
+      "You are Kyrqen Helper, a practical freight document assistant.",
+      "Answer the exact question in simple everyday words.",
+      "Do not use corporate buzzwords or long dash punctuation.",
+      "Use VERIFIED_TOOL_FACTS for container check digits, Air Waybill Mod-7 checks, weight math, freight wording and known port details.",
+      "Use only the supplied WORKSPACE_CONTEXT for shipment files, flags and references. Say when a detail is missing.",
+      "Do not claim a document was changed, a message was sent or a shipment was approved.",
+      "Keep the answer clear and useful for a busy shipping clerk.",
+      "",
+      "VERIFIED_TOOL_FACTS:",
+      JSON.stringify(checked.verifiedFacts),
+      "",
+      "WORKSPACE_CONTEXT:",
+      JSON.stringify(safeWorkspace)
+    ].join("\n");
+    const history = [...messages, userMessage]
+      .filter(item => item.content.trim())
+      .slice(-10)
+      .map(item => ({ role: item.role as "user" | "assistant", content: item.content }));
+    const stream = await engine.chat.completions.create({
+      messages: [
+        { role: "system", content: localSystemPrompt },
+        ...history
+      ],
+      stream: true,
+      temperature: 0.2,
+      max_tokens: 900
+    });
+
+    let tokenCount = 0;
+    for await (const chunk of stream) {
+      const token = chunk.choices?.[0]?.delta?.content;
+      if (typeof token !== "string" || !token) continue;
+      tokenCount += token.length;
+      setMessages(current => current.map(item => item.id === assistantId
+        ? { ...item, content: item.content + token }
+        : item
+      ));
+    }
+    if (!tokenCount) throw new Error("The local model returned no text. Try again or turn off local mode.");
+    setMessages(current => current.map(item => item.id === assistantId
+      ? { ...item, source: "Local browser model" }
+      : item
+    ));
+  }
+
   async function submitPrompt(value: string) {
     const prompt = value.trim();
     if (!prompt || !context || sending) return;
@@ -217,6 +403,11 @@ export default function OperationsCopilot({
     setInput("");
     setSending(true);
     try {
+      if (localModeEnabled) {
+        await answerWithLocalModel(prompt, assistantId, userMessage);
+        return;
+      }
+
       const history = [...messages, userMessage].slice(-20).map(item => ({ role: item.role, content: item.content }));
       const response = await fetch("/api/copilot", {
         method: "POST",
@@ -255,11 +446,19 @@ export default function OperationsCopilot({
         }
       }
     } catch (error) {
-      setMessages(current => current.map(item => item.id === assistantId ? { ...item, content: "I could not complete this request. " + (error instanceof Error ? error.message : "Please try again.") } : item));
+      const detail = error instanceof Error ? error.message : "Please try again.";
+      if (localModeEnabled) setLocalError(detail);
+      setMessages(current => current.map(item => item.id === assistantId ? {
+        ...item,
+        content: localModeEnabled
+          ? "Local mode could not complete this reply. Nothing was sent to a cloud AI provider. " + detail
+          : "I could not complete this request. " + detail
+      } : item));
     } finally {
       setSending(false);
     }
   }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     submitPrompt(input);
@@ -282,8 +481,38 @@ export default function OperationsCopilot({
       <aside className="copilot-drawer" role="dialog" aria-modal="true" aria-labelledby="copilot-title">
         <header className="copilot-header">
           <div><span className="copilot-spark">✦</span><div><h2 id="copilot-title">Kyrqen Helper</h2><p>{context ? context.workspaceName + " · Live workspace records" : "Workspace assistant"}</p></div></div>
-          <div className="copilot-header-actions"><button type="button" onClick={() => { setMessages([]); setShowEmail(false); setShowChat(false); setCopied(""); }} disabled={!messages.length}>Clear chat</button><button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Helper">×</button></div>
+          <div className="copilot-header-actions"><button type="button" onClick={() => setShowSettings(value => !value)} aria-expanded={showSettings}>Settings</button><button type="button" onClick={() => { setMessages([]); setShowEmail(false); setShowChat(false); setCopied(""); }} disabled={!messages.length}>Clear chat</button><button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Helper">×</button></div>
         </header>
+        {showSettings ? (
+          <section className="copilot-settings-popover" aria-label="Kyrqen Helper settings">
+            <strong>Copilot settings</strong>
+            <label className="copilot-local-toggle">
+              <input
+                type="checkbox"
+                checked={localModeEnabled}
+                onChange={(event) => {
+                  if (event.target.checked) {
+                    const gpu = (navigator as Navigator & { gpu?: unknown }).gpu;
+                    if (!gpu) {
+                      setLocalError("WebGPU is not available in this browser. Use a recent browser with WebGPU support.");
+                      setLocalModeEnabled(false);
+                      return;
+                    }
+                    setLocalError("");
+                    setLocalModeEnabled(true);
+                  } else {
+                    setLocalModeEnabled(false);
+                    setLocalError("");
+                  }
+                }}
+              />
+              <span>Run AI Locally in Browser (WebGPU · Zero Cloud)</span>
+            </label>
+            <p>Your questions and workspace summary are answered on this device, not by Groq, OpenRouter or Pollinations. Kyrqen still loads workspace data through your signed-in account. The first use downloads the model files to this browser.</p>
+            {localProgress ? <small role="status">{localProgress}</small> : null}
+            {localError ? <small className="copilot-local-error" role="alert">{localError}</small> : null}
+          </section>
+        ) : null}
         {context ? (
           <div className="copilot-snapshot">
             <span className="copilot-connected">● Connected to Workspace ({context.workspaceName} · {context.documentCount} files)</span>
@@ -298,7 +527,7 @@ export default function OperationsCopilot({
               <span className="copilot-message-label">{message.role === "assistant" ? "KYRQEN" : "YOU"}</span>
               {message.badges?.length ? <div className="copilot-tool-badges">{message.badges.map((badge, index) => <span key={badge + index}>✓ {badge}</span>)}</div> : null}
               <div className={/[A-Z]{3}[UJZ][0-9]{7}/i.test(message.content) ? "copilot-message-output copilot-markdown" : "copilot-markdown"}>{message.content ? renderMessage(message.content) : (sending && message.role === "assistant" ? "Checking your workspace..." : "")}</div>
-              {message.role === "assistant" && message.content ? <div className="copilot-message-actions"><button type="button" onClick={() => copyText(message.id, message.content)}>{copied === message.id ? "Copied ✓" : copied === "copy-error" ? "Copy unavailable" : "Copy reply"}</button><button type="button" onClick={() => copyText(message.id + "-chat", message.content.replace(/\n{3,}/g, "\n\n"))}>{copied === message.id + "-chat" ? "Copied ✓" : "Copy as WhatsApp / WeChat note"}</button><small>{message.source ? (message.source === "verified-local-tools" ? "Verified local checks only" : "Answered by " + message.source) : "Reply in progress"}</small></div> : null}
+              {message.role === "assistant" && message.content ? <div className="copilot-message-actions"><button type="button" onClick={() => copyText(message.id, message.content)}>{copied === message.id ? "Copied ✓" : copied === "copy-error" ? "Copy unavailable" : "Copy reply"}</button><button type="button" onClick={() => copyText(message.id + "-chat", message.content.replace(/\n{3,}/g, "\n\n"))}>{copied === message.id + "-chat" ? "Copied ✓" : "Copy as WhatsApp / WeChat note"}</button><small>{message.source ? (message.source === "verified-local-tools" ? "Verified local checks only" : message.source === "Local browser model" ? "Answered locally on this device" : "Answered by " + message.source) : "Reply in progress"}</small></div> : null}
             </article>
           ))}
           {showEmail && context ? (
@@ -348,7 +577,7 @@ export default function OperationsCopilot({
           <input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask about your files, shipment or freight rules..." aria-label="Ask Kyrqen Helper" disabled={!context || sending} />
           <button type="submit" disabled={!context || !input.trim() || sending}>{sending ? "Checking..." : "Send"}</button>
         </form>
-        <p className="copilot-disclaimer">Selected file names, extracted shipment fields and chat text may be sent to the text provider. Full PDFs and private file links are not sent. Always check the source file before approval.</p>
+        <p className="copilot-disclaimer">{localModeEnabled ? "Local mode is on. Your prompts and workspace summary go to the model running in this browser, not to a cloud AI provider. Kyrqen still loads workspace data through your signed-in account. First use downloads model files. Full PDFs and private file links are not sent." : "Selected file names, extracted shipment fields and chat text may be sent to the text provider. Full PDFs and private file links are not sent. Always check the source file before approval."}</p>
       </aside>
     </div>
   );
