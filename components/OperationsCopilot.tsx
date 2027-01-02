@@ -93,6 +93,37 @@ function localDayKey() {
   return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
 }
 
+function readStoredLanguage() {
+  try {
+    const saved = window.localStorage.getItem("kyrqen-copilot-language");
+    return LANGUAGE_OPTIONS.some(option => option.value === saved) ? saved! : "en";
+  } catch {
+    return "en";
+  }
+}
+
+function readStoredWorkspacePreference() {
+  try {
+    const saved = window.localStorage.getItem("kyrqen-copilot-include-workspace");
+    return saved === null ? true : saved === "true";
+  } catch {
+    return true;
+  }
+}
+
+function readStoredUsage() {
+  try {
+    const saved = window.localStorage.getItem("kyrqen-copilot-usage");
+    if (!saved) return 0;
+    const parsed = JSON.parse(saved) as { day?: string; count?: number };
+    return parsed.day === localDayKey() && typeof parsed.count === "number"
+      ? Math.max(0, parsed.count)
+      : 0;
+  } catch {
+    return 0;
+  }
+}
+
 function emptyWorkspaceSnapshot(): WorkspaceSnapshot {
   return {
     workspaceName: "Workspace context is off",
@@ -318,10 +349,9 @@ export default function OperationsCopilot({
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
-  const [emailLanguage, setEmailLanguage] = useState("en");
-  const [includeWorkspaceContext, setIncludeWorkspaceContext] = useState(true);
-  const [settingsReady, setSettingsReady] = useState(false);
-  const [todayUsage, setTodayUsage] = useState(0);
+  const [emailLanguage, setEmailLanguage] = useState(readStoredLanguage);
+  const [includeWorkspaceContext, setIncludeWorkspaceContext] = useState(readStoredWorkspacePreference);
+  const [todayUsage, setTodayUsage] = useState(readStoredUsage);
   const [showEmail, setShowEmail] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -331,7 +361,6 @@ export default function OperationsCopilot({
   const [copied, setCopied] = useState("");
   const [sending, setSending] = useState(false);
   const [wideMode, setWideMode] = useState(false);
-  const [providerAdminHint, setProviderAdminHint] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messageSequence = useRef(0);
@@ -356,35 +385,12 @@ export default function OperationsCopilot({
 
   useEffect(() => {
     try {
-      const savedLanguage = window.localStorage.getItem("kyrqen-copilot-language");
-      if (LANGUAGE_OPTIONS.some(option => option.value === savedLanguage)) {
-        setEmailLanguage(savedLanguage ?? "en");
-      }
-      const savedWorkspace = window.localStorage.getItem("kyrqen-copilot-include-workspace");
-      if (savedWorkspace !== null) setIncludeWorkspaceContext(savedWorkspace === "true");
-      const savedUsage = window.localStorage.getItem("kyrqen-copilot-usage");
-      if (savedUsage) {
-        const parsed = JSON.parse(savedUsage) as { day?: string; count?: number };
-        if (parsed.day === localDayKey() && typeof parsed.count === "number") {
-          setTodayUsage(Math.max(0, parsed.count));
-        }
-      }
-    } catch {
-      // Settings stay usable when browser storage is blocked.
-    } finally {
-      setSettingsReady(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!settingsReady) return;
-    try {
       window.localStorage.setItem("kyrqen-copilot-language", emailLanguage);
       window.localStorage.setItem("kyrqen-copilot-include-workspace", String(includeWorkspaceContext));
     } catch {
       // The current setting still works for this open session.
     }
-  }, [emailLanguage, includeWorkspaceContext, settingsReady]);
+  }, [emailLanguage, includeWorkspaceContext]);
 
   useEffect(() => {
     if (open) scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -543,7 +549,6 @@ export default function OperationsCopilot({
     if (wantsChat) setShowChat(true);
     setInput("");
     if (textareaRef.current) textareaRef.current.style.height = "auto";
-    setProviderAdminHint("");
     localStopRef.current = false;
     setSending(true);
     setTodayUsage(current => {
@@ -691,7 +696,7 @@ export default function OperationsCopilot({
       <aside className={"copilot-drawer" + (wideMode ? " copilot-drawer-wide" : "")} role="dialog" aria-modal="true" aria-labelledby="copilot-title">
         <header className="copilot-header">
           <div><span className="copilot-spark">✦</span><div><h2 id="copilot-title">Kyrqen Helper</h2><p>{context ? context.workspaceName + " · Live workspace records" : "Workspace assistant"}</p></div><span className="copilot-beta-pill" title={todayUsage + " requests today. Starter limit: " + STARTER_DAILY_LIMIT + (GLOBAL_BETA_UNLIMITED ? ". Beta access is unlimited." : ".")}>Global Beta · Unlimited Free</span></div>
-          <div className="copilot-header-actions"><button type="button" onClick={() => setWideMode(value => !value)} aria-pressed={wideMode}>{wideMode ? "Narrow" : "Expand"}</button><button type="button" onClick={() => setShowSettings(value => !value)} aria-expanded={showSettings}>Settings</button><button type="button" onClick={() => { setMessages([]); setShowEmail(false); setShowChat(false); setCopied(""); setProviderAdminHint(""); }} disabled={!messages.length}>Clear chat</button><button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Helper">×</button></div>
+          <div className="copilot-header-actions"><button type="button" onClick={() => setWideMode(value => !value)} aria-pressed={wideMode}>{wideMode ? "Narrow" : "Expand"}</button><button type="button" onClick={() => setShowSettings(value => !value)} aria-expanded={showSettings}>Settings</button><button type="button" onClick={() => { setMessages([]); setShowEmail(false); setShowChat(false); setCopied(""); }} disabled={!messages.length}>Clear chat</button><button type="button" className="copilot-close" onClick={onClose} aria-label="Close Kyrqen Helper">×</button></div>
         </header>
         {showSettings ? (
           <section className="copilot-settings-popover" aria-label="Kyrqen Helper settings">
