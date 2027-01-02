@@ -4,6 +4,7 @@ import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import WorkspaceNavigation from "@/components/workspace-navigation";
 import "./globals.css";
 import "./design-system.css";
+import "./copilot-streaming.css";
 import "./kyrqen-refresh.css";
 import "./kyrqen-global.css";
 import "./public-light.css";
