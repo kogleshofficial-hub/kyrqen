@@ -72,3 +72,5 @@
 .copilot-settings-popover .copilot-workspace-toggle+ p{margin-top:6px}
 .copilot-settings-popover small{color:#64748b}
 @media(max-width:640px){.copilot-beta-pill{margin:7px 0 0 0;font-size:8px}.copilot-header>div:first-child{flex-wrap:wrap}}
+
+.copilot-local-progress{margin:0 16px 10px;padding:8px 10px;border:1px solid #dbeafe;border-radius:8px;color:#1d4ed8;background:#eff6ff;font-size:10px;line-height:1.45}
